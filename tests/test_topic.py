@@ -166,6 +166,38 @@ rep = T.build(LIB, TOPIC)
 check("★ topic 动作写出骨架（账本里有 kcs.json）",
       os.path.isfile(os.path.join(LIB, TOPIC, ".ledger", "kcs.json")),
       "\n".join(rep))
+
+# 一个**假靶子工程**：单元页的「现场证据」与检查按钮都拿它来验。
+# 为什么用假的：真靶子是用户的项目（`D:\数智作品\signal-commander`），
+# 测试不该依赖它在不在、也不该去扫它 —— 真靶子的扫描由 test_targets 有条件下验。
+FAKE = os.path.join(LIB, "_假靶子")
+os.makedirs(os.path.join(FAKE, "js"), exist_ok=True)
+os.makedirs(os.path.join(FAKE, "test"), exist_ok=True)
+
+
+def _wf(rel: str, text: str) -> None:
+    with open(os.path.join(FAKE, rel), "w", encoding="utf-8", newline="\n") as f:
+        f.write(text)
+
+
+_wf("index.html", '<!DOCTYPE html>\n<html><body>\n'
+                  '<script src="js/prng.js"></script>\n'
+                  '<script src="js/engine.js"></script>\n</body></html>\n')
+_wf("js/prng.js", "/* 为什么不用 Math.random()：不可复现 */\n"
+                  "(function (g) { g.FourYears = g.FourYears || {};\n"
+                  "  FourYears.PRNG = { next: function () {} }; })(this);\n")
+_wf("js/engine.js", "(function (g) { g.FourYears = g.FourYears || {};\n"
+                    "  FourYears.Engine = { step: function () {\n"
+                    "    return FourYears.PRNG.next(); } };\n"
+                    "})(this);\n")
+_wf("js/孤独.js", "/* 没人引用它 */\n"
+                 "(function (g) { g.FourYears = g.FourYears || {};\n"
+                 "  FourYears.Lonely = {}; })(this);\n")
+_wf("test/run.js", 'console.log("假靶子的测试：全过"); process.exit(0);\n')
+with open(os.path.join(LIB, ".targets.json"), "w", encoding="utf-8") as f:
+    json.dump({"game": {"dir": FAKE}}, f, ensure_ascii=False)
+check("  假靶子就位（本机配置把 game 指到沙箱里，不去碰用户的项目）",
+      os.path.isfile(os.path.join(LIB, ".targets.json")))
 check("★ 专题**没有** source.json（这就是工作台区分课程/专题的判据）",
       not os.path.isfile(os.path.join(LIB, TOPIC, ".ledger", "source.json")))
 
@@ -261,6 +293,39 @@ check("★ 塞进 <script> 的 JSON 会掐掉 `</`（否则整页 JS 静默不�
 idx = T.render_index(LIB, TOPIC)
 check("★ 8 周路线页有 8 个单元入口", idx.count('class="unit"') == 8,
       str(idx.count('class="unit"')))
+
+# ------------------------------------------------- 3b 现场证据（知识与操作集成）
+
+ev = T.render_unit(LIB, TOPIC, "W1")
+check("★ 单元页有「现场证据」块 —— 事实是**现扫**的，不是抄进内容的",
+      "现场证据" in ev and os.path.basename(FAKE) in ev, ev[ev.index("现场证据"):][:160]
+      if "现场证据" in ev else "没有这一块")
+check("★ 扫出来的是**真实依赖图**（engine.js → prng.js）",
+      "engine.js → prng.js" in ev)
+check("★ 而且点出了孤立文件（假靶子里那个没人引用的）",
+      "孤立文件" in ev and "孤独.js" in ev,
+      ev[ev.index("孤立文件"):][:80] if "孤立文件" in ev else "没有这一条")
+check("★ 四条检查都有按钮（id 里带靶子名，多处靶子也不串）",
+      all(f'id="ck-game-{c}"' in ev for c in ("deps", "zero-build", "seed", "tests")),
+      str([c for c in ("deps", "zero-build", "seed", "tests")
+           if f'id="ck-game-{c}"' not in ev]))
+check("  每条检查都说清它在验什么（tells）", "验架构特征" in ev or "验「" in ev)
+check("  给 AI 的背景里带上了检查清单（前端照着绑事件）",
+      len(json.loads(re.search(r'type="application/json">(.*?)</script>',
+                               ev, re.S).group(1))["checks"]) == 4)
+
+# W6 起的靶子（后端教具）**还没造** —— 页面必须说实话，而不是摆个空块
+e6 = T.render_unit(LIB, TOPIC, "W6")
+check("★ 靶子还没造时页面说实话（不摆空块、不假装有数据）",
+      "还没就绪" in e6 and "后端教具" in e6,
+      e6[e6.index("还没就绪") - 40:][:120] if "还没就绪" in e6 else "没这句")
+check("  没就绪的靶子不生成检查按钮（点了也没用）",
+      'id="ck-backend-zero-build"' not in e6)
+check("★ 每个单元都声明了靶子（Q10 的落位：1~5 周游戏，6 周起后端）",
+      all(u.get("targets") for u in T.units_of(LIB, TOPIC))
+      and [u["targets"] for u in T.units_of(LIB, TOPIC)[:5]] == [["game"]] * 5
+      and T.units_of(LIB, TOPIC)[5]["targets"] == ["backend"],
+      str([(u["id"], u.get("targets")) for u in T.units_of(LIB, TOPIC)]))
 check("  路线页上有五步节奏与 Q8 的三条硬规矩",
       "每周怎么做" in idx and "什么条件下相反做法更好" in idx)
 check("  路线页报进度（交了 2 个：W2 与 W3）", "已交设计" in idx and "2/8" in idx,
@@ -374,6 +439,21 @@ try:
           S.answers_of(os.path.join(LIB, TOPIC), T.lesson_id(TOPIC, "W1")) == {})
     j2 = post("/api/design", {"course": TOPIC, "lesson": "", "text": "x"})
     check("  缺 lesson 时明确报错、不炸", not j2.get("ok"), json.dumps(j2, ensure_ascii=False))
+
+    # 🧪 现场证据的按钮打的就是这个接口（只跑白名单里的检查）
+    j3 = post("/api/check", {"course": TOPIC, "target": "game", "id": "zero-build"})
+    check("★ POST /api/check 真跑一条检查并回报结论",
+          j3.get("ok") and j3.get("passed") is True
+          and "没有 ES Module" in (j3.get("output") or ""),
+          json.dumps(j3, ensure_ascii=False)[:200])
+    check("★ 结果里带 untouched —— 页面能告诉用户「没动你的项目」",
+          j3.get("untouched") is True, str(j3.get("untouched")))
+    j4 = post("/api/check", {"target": "game", "id": "rm -rf /"})
+    check("★ 不在白名单里的检查一律拒绝（接口不接受命令，只接受 id）",
+          not j4.get("ok") and "白名单" in (j4.get("msg") or ""),
+          json.dumps(j4, ensure_ascii=False)[:160])
+    j5 = post("/api/check", {"target": "根本没有这个靶子", "id": "deps"})
+    check("  未知靶子也拒绝", not j5.get("ok") and "未知靶子" in (j5.get("msg") or ""))
 finally:
     httpd.shutdown()
     httpd.server_close()

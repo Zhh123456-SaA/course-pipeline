@@ -59,6 +59,29 @@ python run.py serve                       # 打开工作台 → 点「专题学�
   ⑤ 收尾写这一周的 ADR。
 - 三条硬规矩（**测试逐条钉住**，不是写在提示词里）：每条输入都标了出处（`书 第 N 章` 或
   `AI 判断`）、都写了「什么条件下相反做法更好」、都给了一个可验证的例子。
+- **改了骨架（`src/topic.py` 的 `UNITS`）要重跑 `topic` 才在页面上生效** ——
+  单元页读的是账本里的骨架，不是内存里的那份（账本唯一真相源）。
+
+## 靶子：把「知识和动手」搬进工作台
+
+专题的设计题要你「去看代码 / 自己去验」，所以单元页的 ① 输入 下面多了一块
+**🧪 现场证据**：打开页面时**现扫你的项目**得到的事实（文件数/行数/真实依赖图/孤立文件/
+入口 HTML 的加载顺序），加几个**能点一下就真跑**的检查。
+
+```powershell
+python run.py --course 架构设计 target     # 命令行里跑一遍：扫事实 + 跑全部检查
+```
+
+| 约束 | 怎么做的 |
+|---|---|
+| **事实不写进骨架** | 骨架只写「看什么/怎么判断」；数字一律现扫。理由是一次真实事故：AI 把 `index.html` 的**加载顺序**当成了依赖关系写进内容，还把 S6 才实现的 `search.js` 桩说成「一条管道」 |
+| **只读你的项目** | 扫描与检查都不写靶子目录；每条检查跑完比对目录指纹，结果里带 `untouched`，页面会告诉你「你的项目一个字节都没动」 |
+| **只跑白名单** | 命令写在 `src/targets.py` 的 `TARGETS` 里；接口只接受 `id`，**不接受命令**，跑完有超时与输出截断 |
+| **配置是本机的** | 靶子目录走 `<库>\.targets.json`（跟 `library.path` 同一性质）；没配就用声明里的兜底位置；目录不存在就给一句人话，不炸 |
+
+`TARGETS` 里现有两个：`game`（第 1~5 周的靶子：游戏项目《四年》）和
+`backend`（第 6 周起的后端**教具**，还没造 —— 计划是一个几十行、本地能跑的报名/审批小服务，
+故意留下「单体 + 脚本堆」的现状，好让 W6 的「现状诊断 → 风格选择」有真东西可诊断）。
 
 ## 学习工作台（第一屏）
 
@@ -287,6 +310,7 @@ python run.py --course <课程名> archive          # 只归档批注（S3）
 python run.py --course <课程名> cards --sync     # 制卡并推进 Anki（S4）
 python run.py --course <课程名> render           # 只渲染笔记
 python run.py --course <专题名> topic            # 生成/更新专题的单元骨架（S5.7）
+python run.py --course <专题名> target           # 扫靶子工程 + 跑它的检查（只读，S5.8）
 python run.py --course <课程名> clean            # 删 assets/ 与 notes/（可从账本重建）
 python run.py --course <课程名> all --force      # 忽略缓存强制重算
 ```
@@ -310,10 +334,11 @@ python tests\test_page_js.py       # 页面 JS **真跑**：node --check + 子�
 python tests\test_threads_note.py  # 对话进笔记：挂对页 + 幂等 + 不碰你写的字
 python tests\test_workbench.py     # 学习工作台：课程/专题分栏 + 继续上次 + 坏账本不炸
 python tests\test_topic.py         # 专题：8 单元骨架口径 + 幂等 + 单元页 + 真起服务的路由
+python tests\test_targets.py       # 靶子：现扫事实 + 检查判得对 + 白名单 + 靶子零改动
 python tests\test_app_launcher.py  # 桌面应用：双击进工作台 + 关窗停服务
 ```
 
-**十七条都必须全绿才算通过**（当前 **1137 项**）。测试**不需要联网、不需要 API Key**；
+**十八条都必须全绿才算通过**（当前 **1194 项**）。测试**不需要联网、不需要 API Key**；
 `test_archive.py` / `test_cards.py` 在数据源或 Anki 不可用时会自动跳过对应段落（不算失败）。
 
 ### 测试不许动你的真实数据
@@ -349,11 +374,12 @@ course-pipeline/          程序
 │   ├── lesson_html.py    知识点 → 可交互 HTML 课（过课件 / 先问后看 / 先教后考）
 │   ├── workbench.py      学习工作台（第一屏：继续上次 / 课程 / 专题 / 复习）
 │   ├── topic.py          专题（骨架型）：8 单元骨架 + 单元页现渲染
-│   ├── serve.py          本地服务（工作台 / 课页 / 阶梯追问 / 账本直写）
+│   ├── targets.py        靶子：现扫事实 + 白名单检查（**只读**你的项目）
+│   ├── serve.py          本地服务（工作台 / 课页 / 阶梯追问 / 账本直写 / 跑检查）
 │   ├── study.py          学习记录入账（自评 / 追问 / 手写图 / 标记 / 设计稿）
 │   └── render.py         账本 → Obsidian 笔记（生成块 + 每页批注位）
 ├── scripts/setup_vendor.py  建依赖库
-├── tests/                十七个测试入口（+ _pick.py 自动挑课程）
+├── tests/                十八个测试入口（+ _pick.py 自动挑课程）
 ├── library.path          本机配置：学习库在哪（不入库）
 └── vendor/               自带的第三方库（脚本生成，不入库）
 

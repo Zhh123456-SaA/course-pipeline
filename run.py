@@ -42,6 +42,7 @@ import study  # noqa: E402
 import source_ingest  # noqa: E402
 import qa  # noqa: E402
 import render  # noqa: E402
+import targets as targets_mod  # noqa: E402
 import topic as topic_mod  # noqa: E402
 
 def library_root() -> str:
@@ -771,6 +772,28 @@ def cmd_topic(course: str) -> list[str]:
     return lines
 
 
+def cmd_target(course: str) -> list[str]:
+    """扫靶子工程 + 把它的检查跑一遍（**只读**，且只跑白名单里的命令）。
+
+    靶子 = 「你自己的项目」（专题里用来做设计题的那个）。这里做两件事：
+      ① **现扫事实**：文件数/行数/依赖图/入口 HTML —— 单元页上的「现场证据」就是它；
+      ② **跑检查**：零构建、可复现、跑它自己的测试……
+         每条跑完比对目录指纹，证明工作台**没动过**你的项目。
+    """
+    ids: list[str] = []
+    if course:
+        for u in topic_mod.units_of(library_root(), course):
+            for tid in u.get("targets") or []:
+                if tid not in ids:
+                    ids.append(tid)
+    if not ids:
+        ids = list(targets_mod.TARGETS)
+    lines: list[str] = []
+    for tid in ids:
+        lines += targets_mod.summary(library_root(), tid)
+    return lines
+
+
 # ---------------------------------------------------------------- study（学习记录）
 
 def cmd_study(course: str, import_path: str | None = None) -> list[str]:
@@ -887,8 +910,8 @@ def main(argv: list[str] | None = None) -> int:
                          "缺省则每个部分各生成一节")
     ap.add_argument("action",
                     choices=["ingest", "render", "archive", "cards", "kcs",
-                             "lesson", "study", "topic", "serve", "all", "check",
-                             "clean"])
+                             "lesson", "study", "topic", "target", "serve", "all",
+                             "check", "clean"])
     args = ap.parse_args(argv)
 
     # serve 不需要指定课程；其余动作都要
@@ -916,6 +939,8 @@ def main(argv: list[str] | None = None) -> int:
         lines += cmd_study(args.course, import_path=args.import_path)
     if args.action == "topic":
         lines += cmd_topic(args.course)
+    if args.action == "target":
+        lines += cmd_target(args.course)
     if args.action in ("cards",):
         lines += cmd_cards(args.course, sync=args.sync, rebuild=args.rebuild,
                            ai=not args.no_ai, prune=args.prune)

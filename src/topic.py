@@ -36,6 +36,7 @@ import urllib.parse
 
 import kcs as kcs_mod
 import study
+import targets
 
 #: 单元页的课型标记（写进 <body data-mode>，也进 study.json 的 lesson id）
 MODE = "topic"
@@ -72,6 +73,7 @@ UNITS: list[dict] = [
         "label": "架构是什么 · 架构思维 · 模块化",
         "read": ["第 1 章 概述", "第 2 章 架构思维", "第 3 章 模块化"],
         "target": TARGET_GAME,
+        "targets": ["game"],
         "goal": "能对着「四年」说出：它的架构由哪几个决策构成、哪个决策最难改；"
                 "并能指出一个模块边界划错了会怎么表现出来。",
         "points": [
@@ -154,6 +156,7 @@ UNITS: list[dict] = [
         "read": ["第 4 章 现有的架构特征", "第 5 章 识别架构特征",
                  "第 6 章 度量和治理架构特征"],
         "target": TARGET_GAME,
+        "targets": ["game"],
         "goal": "能从一句业务话里挑出 2~4 个真正决定成败的架构特征，"
                 "并给每个写一条**能自动跑**的判据。",
         "points": [
@@ -231,6 +234,7 @@ UNITS: list[dict] = [
         "label": "特征的作用域 · 组件化思维 · 架构风格基础",
         "read": ["第 7 章 架构特征的范围", "第 8 章 组件化思维", "第 9 章 基础"],
         "target": TARGET_GAME,
+        "targets": ["game"],
         "goal": "能算出这个系统有几个**架构量子**，并据此判断“该不该拆成分布式”——"
                 "而不是凭感觉。",
         "points": [
@@ -318,6 +322,7 @@ UNITS: list[dict] = [
         "read": ["第 10 章 分层架构风格", "第 11 章 管道架构风格",
                  "第 12 章 微内核架构风格"],
         "target": "游戏项目（但这一周起**当后端系统来设计**）",
+        "targets": ["game"],
         "goal": "能用“架构特征评级”这张表，为**同一个需求**比较三种风格，"
                 "并说出被淘汰那个的致命点。",
         "points": [
@@ -395,6 +400,7 @@ UNITS: list[dict] = [
         "read": ["第 13 章 基于服务的架构风格", "第 14 章 事件驱动的架构风格",
                  "第 15 章 基于空间的架构风格"],
         "target": "游戏项目 → 云存档 / 排行榜",
+        "targets": ["game"],
         "goal": "能判断一个需求该走“请求-应答”还是“事件”，"
                 "并说清异步的代价由谁承担。",
         "points": [
@@ -479,6 +485,7 @@ UNITS: list[dict] = [
         "read": ["第 16 章 编制驱动的面向服务的架构", "第 17 章 微服务架构",
                  "第 18 章 选择合适的架构风格"],
         "target": TARGET_BACKEND,
+        "targets": ["backend"],
         "goal": "面对两个真实系统，各选一次风格，"
                 "并**指名道姓**说出被淘汰风格在什么条件下会赢。",
         "points": [
@@ -561,6 +568,7 @@ UNITS: list[dict] = [
         "read": ["第 19 章 架构决策", "第 20 章 分析架构风险",
                  "第 21 章 架构绘图和演示"],
         "target": TARGET_BOTH,
+        "targets": ["game", "backend"],
         "goal": "把前 6 周的决策收成一份**能被评审**的 ADR 集，"
                 "并画出两张给不同人看的图。",
         "points": [
@@ -635,6 +643,7 @@ UNITS: list[dict] = [
         "read": ["第 22 章 打造高效团队", "第 23 章 谈判和领导能力",
                  "第 24 章 打造职业发展路径"],
         "target": TARGET_BOTH,
+        "targets": ["game", "backend"],
         "goal": "交出一份**陌生人照着能做决定**的设计文档，"
                 "并自己指出第 1 周设计的幼稚处。",
         "points": [
@@ -741,6 +750,7 @@ def chapter_of_unit(u: dict, seq: int) -> dict:
             "read": list(u["read"]),
             "goal": u["goal"],
             "target": u["target"],
+            "targets": list(u.get("targets") or []),
             "points": [dict(p) for p in u["points"]],
             "task": {"title": u["task"]["title"], "brief": u["task"]["brief"],
                      "deliver": list(u["task"]["deliver"])},
@@ -808,13 +818,14 @@ def chapters(library_root: str, topic: str) -> list[dict]:
 
 
 def units_of(library_root: str, topic: str) -> list[dict]:
-    """单元清单（给工作台/专题页用）：只有 id / label / 读哪几章 / 目标。"""
+    """单元清单（给工作台/专题页/CLI 用）：只有 id / label / 读哪几章 / 目标 / 靶子。"""
     out = []
     for c in chapters(library_root, topic):
         u = c.get("unit") or {}
         out.append({"id": c.get("id") or "", "label": c.get("label") or "",
                     "read": list(u.get("read") or []), "goal": u.get("goal") or "",
                     "target": u.get("target") or "",
+                    "targets": list(u.get("targets") or []),
                     "n_kcs": len(c.get("kcs") or [])})
     return [u for u in out if u["id"]]
 
@@ -907,6 +918,16 @@ button.primary:hover{color:#fff;opacity:.9}
 details.past{margin:10px 0;border:1px solid var(--line);border-radius:10px;padding:8px 12px}
 details.past summary{cursor:pointer;color:var(--dim);font-size:13px}
 details.past .turn{margin:6px 0;font-size:14px}
+.ev{margin-top:12px;border:1px solid var(--acc);border-radius:10px;padding:10px 14px;
+  background:var(--acc2)}
+.evhead{font-weight:600;font-size:14px}
+.evrow{font-size:13.5px;margin-top:4px;color:var(--fg)}
+.evrow code{background:var(--card);border:1px solid var(--line);border-radius:6px;
+  padding:1px 6px;font-size:12.5px}
+pre.out{white-space:pre-wrap;word-break:break-word;background:var(--card);
+  border:1px solid var(--line);border-radius:9px;padding:9px 12px;margin:6px 0 12px;
+  font-size:12.5px;line-height:1.6;color:var(--fg);min-height:0}
+pre.out:empty{display:none}
 footer{color:var(--dim);font-size:12.5px;margin-top:26px;border-top:1px solid var(--line);
   padding-top:12px}
 """
@@ -1065,6 +1086,37 @@ document.getElementById("send").addEventListener("click", function(){
   box.value = "";
   ask(v);
 });
+
+// ---- 🧪 现场证据：点一下真跑检查（服务端只跑白名单里的，跑完比对靶子指纹）----
+var _checks = D.checks || [];
+function runCheck(item){
+  var btn = document.getElementById("ck-" + item.target + "-" + item.id);
+  var out = document.getElementById("out-" + item.target + "-" + item.id);
+  if (!btn || !out) return;
+  btn.disabled = true;
+  out.textContent = "跑中…";
+  post("/api/check", { course: D.topic, target: item.target, id: item.id },
+    function(j){
+      btn.disabled = false;
+      if (!j || !j.ok){ out.textContent = "跑不了：" + ((j && j.msg) || "未知错误"); return; }
+      var parts = [];
+      parts.push((j.passed ? "✓ " : "✗ ") + (j.label || j.id)
+        + (j.cmd ? "（跑的是：" + j.cmd + "）" : "（扫描，不跑命令）"));
+      if (j.tells){ parts.push("验的是：" + j.tells); }
+      if (j.detail){ parts.push(j.detail); }
+      parts.push("");
+      parts.push(j.output || "");
+      parts.push(j.untouched ? "（跑完比对过目录指纹：你的项目一个字节都没动）"
+                             : "⚠️ 注意：靶子目录被改动了！");
+      out.textContent = parts.join(String.fromCharCode(10));
+    });
+}
+for (var _i = 0; _i < _checks.length; _i++){
+  (function(item){
+    var b = document.getElementById("ck-" + item.target + "-" + item.id);
+    if (b) b.addEventListener("click", function(){ runCheck(item); });
+  })(_checks[_i]);
+}
 ping();
 """
 
@@ -1077,6 +1129,63 @@ def json_script(payload: dict) -> str:
     `\\/` 在 JSON 里就是 `/`，解回来一模一样。
     """
     return json.dumps(payload, ensure_ascii=False).replace("</", "<\\/")
+
+
+def evidence_html(library_root: str, u: dict, target_ids: list[str]) -> tuple[str, list[dict]]:
+    """「🧪 现场证据」——**现扫靶子工程**得到的事实 + 可点的检查按钮。
+
+    返回 (HTML, 给前端的检查清单)。为什么事实不写进骨架：抄进去的第二天就漂了
+    （本专题真出过这事，见 targets.py 顶部）。
+
+    靶子没就绪时给一句人话，**不摆空块、不炸**：可能是目录没配、也可能是我还没造。
+    """
+    if not target_ids:
+        return "", []
+    blocks: list[str] = []
+    checks: list[dict] = []
+    for tid in target_ids:
+        t = targets.TARGETS.get(tid)
+        if not t:
+            continue
+        d = targets.target_dir(library_root, tid)
+        if not d:
+            blocks.append(
+                f'<div class="hint">🧪 靶子「{esc(t.get("label") or tid)}」还没就绪：'
+                f'{esc(t.get("why") or "")}</div>')
+            continue
+        s = targets.scan(d, tid)
+        if not s.get("ok"):
+            blocks.append(f'<div class="hint">🧪 扫不了靶子：{esc(s.get("msg") or "")}</div>')
+            continue
+        blocks.append(
+            '<div class="ev">'
+            f'<div class="evhead">🧪 现场证据 —— 靶子：{esc(t.get("label") or tid)}'
+            f'<span class="pill">{esc(d)}</span>'
+            f'<span class="pill">commit {esc(s.get("commit") or "?")}</span>'
+            f'<span class="pill">扫于 {esc(s.get("at") or "")}</span></div>'
+            f'<div class="evrow"><b>{s["n_files"]} 个文件 · {s["total_lines"]} 行</b>'
+            f'（现扫的，不是我抄的）</div>'
+            f'<div class="evrow">入口 HTML 的加载顺序：'
+            f'<code>{esc(" → ".join(os.path.basename(x) for x in (s["html"].get("scripts") or [])))}</code></div>'
+            f'<div class="evrow">代码里的真实依赖：<code>{esc(s["deps_text"])}</code></div>'
+            f'<div class="evrow">孤立文件（没人引用、也不引用别人）：'
+            f'<code>{esc("、".join(s["orphans"]) or "（没有）")}</code></div>'
+            '</div>')
+        for c in t.get("checks") or []:
+            cid = c["id"]
+            checks.append({"id": cid, "target": tid})
+            blocks.append(
+                f'<div class="row"><button data-check="{esc(cid)}" '
+                f'id="ck-{esc(tid)}-{esc(cid)}">{esc(c.get("label") or cid)}</button>'
+                f'<span class="hint">{esc(c.get("tells") or "")}</span></div>'
+                f'<pre class="out" id="out-{esc(tid)}-{esc(cid)}"></pre>')
+    if not blocks:
+        return "", []
+    html = ('<div class="hint" style="margin-top:16px"><b>🧪 现场证据</b>：'
+            '下面的事实是**打开这一页时现扫你的项目**得到的（不是我抄进内容的）；'
+            '按钮能真跑检查，跑完会告诉你它有没有动过你的文件。</div>'
+            + "".join(blocks))
+    return html, checks
 
 
 def past_turns_html(library_root: str, topic: str, unit_id: str) -> str:
@@ -1122,6 +1231,8 @@ def render_unit(library_root: str, topic: str, unit_id: str) -> str:
            f"交付：{'；'.join(u['task']['deliver'])}\n")
     payload = {"topic": topic, "lesson": lesson, "unit": unit_id, "page": seq,
                "ctx": ctx}
+    ev_html, checks = evidence_html(library_root, u, list(u.get("targets") or []))
+    payload["checks"] = checks
 
     body = ['<div class="wrap">',
             f'<div class="crumb"><a href="/_t/{_q(topic)}">← {esc(topic)} · 8 周路线</a>'
@@ -1148,7 +1259,7 @@ def render_unit(library_root: str, topic: str, unit_id: str) -> str:
                     f'<div class="src">出处：{esc(p["src"])}</div>'
                     f'<div class="alt">反过来：{bold(esc(alt))}</div>'
                     f'<div class="eg">例：{bold(esc(p["eg"]))}</div></li>')
-    body += ['</ol></section>',
+    body += ['</ol>', ev_html, '</section>',
 
              '<section class="step"><div class="no">②</div><h2>设计题</h2>',
              f'<h3>{bold(esc(u["task"]["title"]))}</h3>',

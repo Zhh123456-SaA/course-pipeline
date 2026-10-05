@@ -43,6 +43,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import engine
 import lesson_html
 import study
+import targets
 import topic as topic_mod
 import workbench
 
@@ -538,6 +539,12 @@ class Handler(BaseHTTPRequestHandler):
                     root6, str(payload.get("lesson") or ""),
                     str(payload.get("qid") or "design"),
                     str(payload.get("text") or "")))
+            # 🧪 跑靶子的一条检查（**只跑 targets.py 里白名单的命令**，跑完比对目录指纹）。
+            #    带上 course 是为了让 library_root 一致；靶子目录从 <库>\.targets.json 解析。
+            if path == "/api/check":
+                return self._json(targets.run_check(
+                    self.library_root, str(payload.get("target") or "game"),
+                    str(payload.get("id") or "")))
             if path == "/api/ask":
                 return self._json(ask_once(os.path.join(self.library_root, course),
                                            payload))
