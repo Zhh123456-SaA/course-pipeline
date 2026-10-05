@@ -301,6 +301,39 @@ def append_ladder(library_root: str, lesson: str, page: int, question: str,
     save_study(library_root, data)
 
 
+def save_answer(library_root: str, lesson: str, qid: str, text: str) -> dict:
+    """把**你写的一段作答**存进账本（专题里是「我交的设计」）。
+
+    为什么必须落账本，而不是只发给 AI：专题的毕业作品 = 一份完整设计文档（Q7），
+    而设计稿是它的原料。只发给 AI 的话，关掉页面就没了 —— 这正是本项目反复踩过的坑
+    （"读完就忘"）。
+
+    空文本**不新建记录**：免得点一下保存就在账本里留下一个空壳课时。
+    """
+    lesson = (lesson or "").strip()
+    qid = (qid or "design").strip() or "design"
+    if not lesson:
+        return {"ok": False, "msg": "缺 lesson"}
+    body = str(text or "")
+    data = load_study(library_root)
+    rec = (data.get("lessons") or {}).get(lesson) or {}
+    old = str((rec.get("answers") or {}).get(qid) or "")
+    if not body.strip() and not old:
+        return {"ok": True, "lesson": lesson, "qid": qid, "chars": 0}
+    rec = data.setdefault("lessons", {}).setdefault(lesson, {})
+    rec.setdefault("answers", {})[qid] = body
+    rec["last_answer_at"] = _now()
+    save_study(library_root, data)
+    return {"ok": True, "lesson": lesson, "qid": qid, "chars": len(body.strip())}
+
+
+def answers_of(library_root: str, lesson: str) -> dict:
+    """把一节的作答读回来（没有就空表，不炸）。"""
+    rec = (load_study(library_root).get("lessons") or {}).get((lesson or "").strip()) or {}
+    out = rec.get("answers") or {}
+    return {str(k): str(v) for k, v in out.items()} if isinstance(out, dict) else {}
+
+
 def _study_roots(root: str) -> list[str]:
     """把 `root` 解析成"真有 study 账本的那些目录"。
 

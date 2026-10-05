@@ -25,8 +25,10 @@ import json
 import os
 import urllib.parse
 
+import topic as topic_mod
+
 MODE_TAG = {"survey": "📖 过课件", "ask-first": "❓ 先问后看",
-            "teach-first": "✍️ 先教后考"}
+            "teach-first": "✍️ 先教后考", "topic": "🧠 单元"}
 
 
 def _load(path: str) -> dict:
@@ -94,11 +96,18 @@ def course_stats(library_root: str, course: str) -> dict:
         for x in rows:
             if (x.get("at") or "") > last_at:
                 last_at, last_page = x.get("at") or "", int(x.get("p") or 0)
+    kind = "topic" if (n_kcs and not n_pages) else "course"
+    # 专题要多两样东西：有几个单元、交了设计的有几个。
+    # 「单元」的口径**只写在 topic.py 一处**（workspace 的教训：两处各写一份必然漂移）。
+    units = topic_mod.units_of(library_root, course) if kind == "topic" else []
+    prog = topic_mod.progress(library_root, course) if kind == "topic" else {}
     return {
         "name": course,
         "dir": cdir,
-        "kind": "topic" if (n_kcs and not n_pages) else "course",
+        "kind": kind,
         "lessons": _lessons_of(cdir),
+        "units": units,
+        "units_done": sum(1 for u in units if (prog.get(u["id"]) or {}).get("done")),
         "pages": n_pages,
         "kcs": n_kcs,
         "threads": threads,
@@ -172,18 +181,31 @@ def _esc(s) -> str:
 
 def _card(c: dict) -> str:
     bits = []
-    if c["pages"]:
-        bits.append(f"{c['pages']} 页")
-    if c["kcs"]:
-        bits.append(f"{c['kcs']} 个知识点")
-    if c["lessons"]:
-        bits.append(f"{len(c['lessons'])} 节课页")
-    bits.append(f"对话 {c['threads']} 段" if c["threads"] else "还没开始")
+    if c.get("kind") == "topic":
+        # 专题没有页数，报它的口径：几个单元、交了几个设计
+        n_u = len(c.get("units") or [])
+        if n_u:
+            bits.append(f"{n_u} 单元")
+            bits.append(f"已交设计 {c.get('units_done', 0)}/{n_u}")
+        bits.append(f"对话 {c['threads']} 段" if c["threads"] else "还没开始")
+    else:
+        if c["pages"]:
+            bits.append(f"{c['pages']} 页")
+        if c["kcs"]:
+            bits.append(f"{c['kcs']} 个知识点")
+        if c["lessons"]:
+            bits.append(f"{len(c['lessons'])} 节课页")
+        bits.append(f"对话 {c['threads']} 段" if c["threads"] else "还没开始")
     if c["cards"]:
         bits.append(f"卡 {c['cards']} 张")
     last = f" · 上次 {_esc(c['last_at'])}" if c["last_at"] else ""
-    # 有课页 → 点进课程页；专题还没做学习入口 → 只显示状态
-    href = (f"/_c/{urllib.parse.quote(c['name'])}" if c["lessons"] else "")
+    # 专题 → 8 周路线页；有课页的课程 → 课程页；
+    # 都没有（还没生成课页）→ 不是链接，免得点进去是 404
+    href = ""
+    if c.get("kind") == "topic" and c.get("units"):
+        href = f"/_t/{urllib.parse.quote(c['name'])}"
+    elif c["lessons"]:
+        href = f"/_c/{urllib.parse.quote(c['name'])}"
     inner = (f'<span class="t">{_esc(c["name"])}</span>'
              f'<span class="m">{" · ".join(bits)}{last}</span>')
     if href:
@@ -203,10 +225,18 @@ def render_home(d: dict) -> str:
     r = d.get("resume")
     if r:
         out.append('<div class="today">')
-        out.append(f'<span class="t">▶ 继续上次：{_esc(r["course"])} · '
-                   f'第 {r["page"]} 页</span>')
-        out.append(f'<div class="m">上次动手：{_esc(r["at"])}'
-                   f'（这门课一共聊过 {r["turns"]} 轮）</div>')
+        if r.get("kind") == "topic":
+            # 专题没有"页"，落点是**单元**
+            out.append(f'<span class="t">▶ 继续上次：{_esc(r["course"])} · '
+                       f'{_esc(r.get("unit") or "")} '
+                       f'{_esc(r.get("unit_label") or "")}</span>')
+            out.append(f'<div class="m">上次动手：{_esc(r["at"])}'
+                       f'（这个专题一共聊过 {r["turns"]} 轮）</div>')
+        else:
+            out.append(f'<span class="t">▶ 继续上次：{_esc(r["course"])} · '
+                       f'第 {r["page"]} 页</span>')
+            out.append(f'<div class="m">上次动手：{_esc(r["at"])}'
+                       f'（这门课一共聊过 {r["turns"]} 轮）</div>')
         if r.get("url"):
             out.append(f'<a class="btn" href="{_esc(r["url"])}">继续</a>')
         out.append('</div>')
@@ -286,19 +316,29 @@ def home_data(library_root: str) -> dict:
             best = c
     data["resume"] = None
     if best:
-        lesson = None
-        # 过课件那一节覆盖全部页；没有就退回第一节
-        for one in best["lessons"]:
-            if one["mode"] == "survey":
-                lesson = one
-                break
-        if lesson is None and best["lessons"]:
-            lesson = best["lessons"][0]
-        data["resume"] = {
-            "course": best["name"], "page": best["last_page"],
-            "at": best["last_at"], "turns": best["turns"],
-            "url": (f"/c/{urllib.parse.quote(best['name'])}/lessons/"
-                    f"{urllib.parse.quote(lesson['file'])}#p{best['last_page']}"
-                    if lesson else ""),
-        }
+        resume = {"course": best["name"], "page": best["last_page"],
+                  "at": best["last_at"], "turns": best["turns"],
+                  "kind": best["kind"], "unit": "", "unit_label": "", "url": ""}
+        if best["kind"] == "topic":
+            # 专题的"页码"就是第几周 —— 落点是 `/_t/<专题>/W<周>`
+            uid = f"W{int(best['last_page'])}" if best["last_page"] else ""
+            lbl = next((u["label"] for u in best["units"] if u["id"] == uid), "")
+            resume["unit"], resume["unit_label"] = uid, lbl
+            if uid and lbl:
+                resume["url"] = (f"/_t/{urllib.parse.quote(best['name'])}/"
+                                 f"{urllib.parse.quote(uid)}")
+        else:
+            lesson = None
+            # 过课件那一节覆盖全部页；没有就退回第一节
+            for one in best["lessons"]:
+                if one["mode"] == "survey":
+                    lesson = one
+                    break
+            if lesson is None and best["lessons"]:
+                lesson = best["lessons"][0]
+            if lesson:
+                resume["url"] = (f"/c/{urllib.parse.quote(best['name'])}/lessons/"
+                                 f"{urllib.parse.quote(lesson['file'])}"
+                                 f"#p{best['last_page']}")
+        data["resume"] = resume
     return data

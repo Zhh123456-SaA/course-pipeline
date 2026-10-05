@@ -43,6 +43,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import engine
 import lesson_html
 import study
+import topic as topic_mod
 import workbench
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -410,9 +411,24 @@ class Handler(BaseHTTPRequestHandler):
         self._send(200, body.encode("utf-8"), "text/html; charset=utf-8")
 
     def _course(self, course: str) -> None:
-        """一门课的页面：统计 + 各节课页入口。"""
+        """一门课的页面：统计 + 各节课页入口。
+
+        专题没有课页（单元页在 `/_t/…` 现渲染）—— 手输 `/_c/<专题>` 时
+        直接给专题页，别让人看到一句"这门课还没有课页"就以为坏了。
+        """
         st = workbench.course_stats(self.library_root, course)
+        if st.get("kind") == "topic":
+            return self._topic(course)
         body = workbench.render_course({}, st)
+        self._send(200, body.encode("utf-8"), "text/html; charset=utf-8")
+
+    def _topic(self, topic: str, unit: str = "") -> None:
+        """专题页（8 周路线）与单元页。内容**从账本现渲染**，不落静态 HTML。"""
+        try:
+            body = (topic_mod.render_unit(self.library_root, topic, unit) if unit
+                    else topic_mod.render_index(self.library_root, topic))
+        except KeyError as e:
+            return self._json({"ok": False, "msg": str(e)}, 404)
         self._send(200, body.encode("utf-8"), "text/html; charset=utf-8")
 
     def course_root(self) -> str:
@@ -434,6 +450,14 @@ class Handler(BaseHTTPRequestHandler):
             m0 = re.match(r"^/_c/([^/]+)$", path)
             if m0:
                 return self._course(urllib.parse.unquote(m0.group(1)))
+            # 专题：`/_t/<专题>` = 8 周路线；`/_t/<专题>/<W3>` = 单元页（Q6 的五步）
+            m0t = re.match(r"^/_t/([^/]+)/([^/]+)$", path)
+            if m0t:
+                return self._topic(urllib.parse.unquote(m0t.group(1)),
+                                   urllib.parse.unquote(m0t.group(2)))
+            m0t = re.match(r"^/_t/([^/]+)$", path)
+            if m0t:
+                return self._topic(urllib.parse.unquote(m0t.group(1)))
             if path == "/api/ping":
                 ok, why = engine.available()
                 return self._json({"ok": True, "engine": ok, "why": why,
@@ -506,6 +530,14 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/grade":
                 return self._json(record(path, "grade", payload,
                                          os.path.join(self.library_root, course)))
+            # 专题里「我交的设计」→ 账本。不落账本的话，毕业作品就没原料了（Q7）。
+            if path == "/api/design":
+                root6 = os.path.join(self.library_root, course) if course \
+                    else self.library_root
+                return self._json(study.save_answer(
+                    root6, str(payload.get("lesson") or ""),
+                    str(payload.get("qid") or "design"),
+                    str(payload.get("text") or "")))
             if path == "/api/ask":
                 return self._json(ask_once(os.path.join(self.library_root, course),
                                            payload))
@@ -568,12 +600,24 @@ def lan_ip() -> str:
         s.close()
 
 
-def serve(library_root: str, course: str = "", host: str = "127.0.0.1",
-          port: int = 8021, open_browser: bool = False) -> None:
+def make_server(library_root: str, course: str = "", host: str = "127.0.0.1",
+                port: int = 8021) -> ThreadingHTTPServer:
+    """建好（但**不启动**）服务对象。
+
+    ★ 为什么要单独一个函数：路由这种事只有**真发一次请求**才测得准 ——
+    本项目已经在这上面栽过一次（页面里的相对路径和路由对不上，
+    结果课件图**全部**加载失败，而纯函数测试全绿）。
+    测试用 `port=0` 拿一个临时端口，跑完就关，不占你日常用的 8021。
+    """
     Handler.library_root = os.path.abspath(library_root)
     Handler.course = course
+    return _Server((host, port), Handler)
+
+
+def serve(library_root: str, course: str = "", host: str = "127.0.0.1",
+          port: int = 8021, open_browser: bool = False) -> None:
     try:
-        httpd = _Server((host, port), Handler)
+        httpd = make_server(library_root, course, host, port)
     except OSError as e:
         raise SystemExit(
             f"端口 {port} 已经有一个服务在跑了（{e}）。\n"

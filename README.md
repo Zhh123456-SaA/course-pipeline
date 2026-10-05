@@ -29,8 +29,47 @@
 | **S2** | **知识点骨架**：讲义页 + 你的追问 → 可自测的知识点 | ✅ 完成 |
 | **S5** | **问题化 + 知识点图谱**（自测问题 / 原子笔记 / 双链 / 使用指南） | ✅ 完成 |
 | **S5.5** | **过课件 + 阶梯追问 + 子对话**（一页页看原件、拖框标记、框上提问；默认只反问不给答案；每段对话收成一张可再打开的卡片） | ✅ 完成 |
+| **S5.6** | **学习工作台**（`/` = 第一屏：继续上次 / 我的课程 / 专题学习 / 复习） | ✅ 完成 |
+| **S5.7** | **专题（骨架型）**：没有课件也能学 —— 第一个是「架构设计」8 单元（kcs.json 骨架 + 服务端现渲染的单元页） | ✅ 完成 |
 | S6 | 学习循环 + 今日学习清单 | ⬜ |
 | S7 | 视频那一半（抽帧 + 字幕段落 ↔ 画面配对） | ⬜ |
+
+## 专题（没有课件的那一半）
+
+**判据只有一条**（不新增文件格式）：
+
+| 目录里有什么 | 认成 |
+|---|---|
+| `.ledger/source.json`（有原件） | **课程** —— 翻页、拖框、出卡 |
+| `.ledger/kcs.json` 但没有 `source.json` | **专题** —— 单元 + 设计题 + 评审 |
+
+专题是为「手上没有任何资料、但想系统学一个方向」准备的。第一个是**架构设计**
+（骨架 = 《软件架构：架构模式、特征及实践指南》官方中文 24 章目录，8 周切 8 个单元）。
+
+```powershell
+python run.py --course 架构设计 topic     # 生成/更新单元骨架 → .ledger/kcs.json
+python run.py serve                       # 打开工作台 → 点「专题学习」里的卡片
+```
+
+- **骨架写在程序里**（`src/topic.py` 的 `UNITS`）：能评审、能 diff、跑两遍字节一致；
+  重跑**不会**碰 `study.json`（你的设计稿与对话在那儿）。
+- **单元页现渲染**（`/_t/<专题>/<W3>`），不落静态 HTML —— 免得出现一份会和账本漂移的副本。
+- 每个单元照**固定五步**走：① 输入（读哪几章 + 必须带走的判断）→ ② 设计题 →
+  ③ 交出你的设计 → ④ AI 当评审追问（**先不给答案**，连续卡壳 3 次或你说「别问了直接讲」才讲）→
+  ⑤ 收尾写这一周的 ADR。
+- 三条硬规矩（**测试逐条钉住**，不是写在提示词里）：每条输入都标了出处（`书 第 N 章` 或
+  `AI 判断`）、都写了「什么条件下相反做法更好」、都给了一个可验证的例子。
+
+## 学习工作台（第一屏）
+
+`python run.py serve` 打开的就是工作台（`/`），它回答三个每天都会问的问题：
+
+1. **我上次学到哪了** → 「继续上次」（课程落到那一页，专题落到那个单元）
+2. **我有什么可学的** → 课程卡片 + 专题卡片（两种进入方式不同，所以分两栏）
+3. **学完的东西去哪了** → 复习那一栏（卡片数 + 去 Anki）
+
+数据**全部从账本现算**，不缓存、不联网；`src/workbench.py` 是纯函数，可离线测。
+
 
 ## 知识点骨架（S2）
 
@@ -247,6 +286,7 @@ python run.py --course <课程名> ingest           # 只摄取
 python run.py --course <课程名> archive          # 只归档批注（S3）
 python run.py --course <课程名> cards --sync     # 制卡并推进 Anki（S4）
 python run.py --course <课程名> render           # 只渲染笔记
+python run.py --course <专题名> topic            # 生成/更新专题的单元骨架（S5.7）
 python run.py --course <课程名> clean            # 删 assets/ 与 notes/（可从账本重建）
 python run.py --course <课程名> all --force      # 忽略缓存强制重算
 ```
@@ -268,9 +308,12 @@ python tests\test_serve.py         # 本地服务：接口 + 裁图读框 + 子�
 python tests\test_lesson.py        # HTML 课：不截断 + 多课型 + 页图路径 + 子对话交互
 python tests\test_page_js.py       # 页面 JS **真跑**：node --check + 子对话卡片实调用
 python tests\test_threads_note.py  # 对话进笔记：挂对页 + 幂等 + 不碰你写的字
+python tests\test_workbench.py     # 学习工作台：课程/专题分栏 + 继续上次 + 坏账本不炸
+python tests\test_topic.py         # 专题：8 单元骨架口径 + 幂等 + 单元页 + 真起服务的路由
+python tests\test_app_launcher.py  # 桌面应用：双击进工作台 + 关窗停服务
 ```
 
-**十四条都必须全绿才算通过**（当前 **646 项**）。测试**不需要联网、不需要 API Key**；
+**十七条都必须全绿才算通过**（当前 **1137 项**）。测试**不需要联网、不需要 API Key**；
 `test_archive.py` / `test_cards.py` 在数据源或 Anki 不可用时会自动跳过对应段落（不算失败）。
 
 ### 测试不许动你的真实数据
@@ -303,15 +346,20 @@ course-pipeline/          程序
 │   ├── engine.py         共享引擎（复用真源 deepreader 的 Settings + LLMClient）
 │   ├── qa.py             AI 出题（从解答反推题目）
 │   ├── kcs.py            知识点骨架（讲义页 + 追问 → KC）
+│   ├── lesson_html.py    知识点 → 可交互 HTML 课（过课件 / 先问后看 / 先教后考）
+│   ├── workbench.py      学习工作台（第一屏：继续上次 / 课程 / 专题 / 复习）
+│   ├── topic.py          专题（骨架型）：8 单元骨架 + 单元页现渲染
+│   ├── serve.py          本地服务（工作台 / 课页 / 阶梯追问 / 账本直写）
+│   ├── study.py          学习记录入账（自评 / 追问 / 手写图 / 标记 / 设计稿）
 │   └── render.py         账本 → Obsidian 笔记（生成块 + 每页批注位）
 ├── scripts/setup_vendor.py  建依赖库
-├── tests/                九个测试入口（+ _pick.py 自动挑课程）
+├── tests/                十七个测试入口（+ _pick.py 自动挑课程）
 ├── library.path          本机配置：学习库在哪（不入库）
 └── vendor/               自带的第三方库（脚本生成，不入库）
 
 <学习库>\<课程名>\          数据（Obsidian 库）
 ├── source/               讲义原件（程序只读，永不修改）
-├── .ledger/              账本（唯一真相源）
+├── .ledger/              账本（唯一真相源）；专题在这里有 kcs.json 而没有 source.json
 ├── assets/               从素材抽出的页图
 ├── notes/                Obsidian 笔记
 └── cards/                Anki 卡片导出（anki_import.tsv）

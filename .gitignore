@@ -12,3 +12,7 @@ library.path
 .app-server.log
 .app-*.html
 
+# 临时/一次性文件（测试的 node 沙箱、排查脚本、快照）——崩溃时不会自己清干净，
+# 以前靠"记得手动删"；一旦忘了就会被 git add -A 收进去。
+.tmp*
+

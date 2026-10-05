@@ -42,6 +42,7 @@ import study  # noqa: E402
 import source_ingest  # noqa: E402
 import qa  # noqa: E402
 import render  # noqa: E402
+import topic as topic_mod  # noqa: E402
 
 def library_root() -> str:
     """学习库（讲义 + Obsidian 笔记 + Anki 账本）的根目录。
@@ -754,6 +755,22 @@ def cmd_lesson(course: str, only: str | None = None,
     return report
 
 
+def cmd_topic(course: str) -> list[str]:
+    """生成/更新一个**专题**的单元骨架（没有课件的那种）。
+
+    专题与课程的区别只有一条：**有 `source.json` 是课程，只有 `kcs.json` 是专题**。
+    所以这一步就是把骨架写进 `.ledger/kcs.json`；单元页由服务端现渲染
+    （`/_t/<专题>/<W3>`），不生成静态文件 —— 免得出现一份会和账本漂移的副本。
+
+    **幂等**，且不碰 `study.json`（你的设计稿和对话都在那儿）。
+    """
+    lines = topic_mod.build(library_root(), course)
+    n = len(topic_mod.units_of(library_root(), course))
+    lines.append(f"[done ] 专题「{course}」{n} 个单元；"
+                 f"打开工作台点进去即可（python run.py serve）")
+    return lines
+
+
 # ---------------------------------------------------------------- study（学习记录）
 
 def cmd_study(course: str, import_path: str | None = None) -> list[str]:
@@ -870,7 +887,8 @@ def main(argv: list[str] | None = None) -> int:
                          "缺省则每个部分各生成一节")
     ap.add_argument("action",
                     choices=["ingest", "render", "archive", "cards", "kcs",
-                             "lesson", "study", "serve", "all", "check", "clean"])
+                             "lesson", "study", "topic", "serve", "all", "check",
+                             "clean"])
     args = ap.parse_args(argv)
 
     # serve 不需要指定课程；其余动作都要
@@ -896,6 +914,8 @@ def main(argv: list[str] | None = None) -> int:
         lines += cmd_lesson(args.course, only=args.part, mode=args.mode)
     if args.action == "study":
         lines += cmd_study(args.course, import_path=args.import_path)
+    if args.action == "topic":
+        lines += cmd_topic(args.course)
     if args.action in ("cards",):
         lines += cmd_cards(args.course, sync=args.sync, rebuild=args.rebuild,
                            ai=not args.no_ai, prune=args.prune)
