@@ -476,6 +476,105 @@ if os.path.isfile(BAT):
     check("  没有 UTF-8 BOM（BOM 会让 cmd 把第一行认成乱码）",
           not raw.startswith(b"\xef\xbb\xbf"), str(list(raw[:3])))
 
+# ---------------------------------------------------------------- 7 按题型分流
+# 真实事故（用户截图报的，判据 `../.ai-memory/tutor-answer-first-req.md`）：
+# 他把一段**事实题**丢给阶梯，AI 揪着「你说的『作用』指哪种」追问了 **9 轮** ——
+# 账本里 `gave_answer` 全 false、卡壳最高只到 2（而出口要 3），
+# **一次讲解都没给出来**，连带 **0 张卡**（出卡闸门要求 gave_answer）。
+# 裁决：① 按题型分流（事实类直接答）；② 连续反问 ASK_CAP 轮后服务端硬兜底。
+
+check("★ 事实题（截图原句）→ fact：这一类要**直接给答案**",
+      V.classify_question("整合膜蛋白其实和膜没有作用，只有亲水疏水作用吗") == "fact")
+check("★「为什么…」→ think：这一类才保留引导式提问",
+      V.classify_question("为什么整合膜蛋白能待在膜里") == "think")
+check("  名词解释类 → fact", V.classify_question("整合膜蛋白是什么") == "fact")
+check("  取舍类 → think", V.classify_question("这两种方案该怎么取舍") == "think")
+check("  判不准时默认 fact（先答 —— 不答的代价更大）",
+      V.classify_question("膜的流动性") == "fact")
+
+p_fact = V.build_ask_prompt("整页原文", "框里那块", "整合膜蛋白只有疏水作用吗", [], 16)
+check("★ 事实题的 prompt 明写「先把答案讲清楚」",
+      "先把答案讲清楚" in p_fact, p_fact[:200])
+check("  而且禁掉「拿反问代替回答」", "不许用反问代替回答" in p_fact)
+check("  还要求前提错了第一句就纠正", "第一句就纠正" in p_fact)
+p_think = V.build_ask_prompt("整页原文", "框里那块", "为什么膜蛋白能待在膜里", [], 16)
+check("★ 思考题的 prompt 要求**先给方向**（不许只甩一句反问）",
+      "第一句必须先给方向" in p_think, p_think[:200])
+
+# ---- 连续反问兜底（服务端保证，不指望模型自觉）
+h1 = [{"role": "assistant", "text": "你觉得呢？", "gave": False},
+      {"role": "user", "text": "水啊", "stall": True}]
+h2 = h1 + [{"role": "assistant", "text": "那你说说看？", "gave": False},
+           {"role": "user", "text": "包含的", "stall": False}]
+check("  连续反问计数：1 轮", V.consecutive_asks(h1) == 1, str(V.consecutive_asks(h1)))
+check("★ 连续反问计数：2 轮", V.consecutive_asks(h2) == 2)
+check("  他答的实质内容不打断计数（他一直在认真答也照样数）",
+      V.consecutive_asks(h2) == 2)
+check("  讲过一次之后计数清零",
+      V.consecutive_asks(h2 + [{"role": "assistant", "text": "讲解正文。", "gave": True}]) == 0)
+check("  ASK_CAP = 2（第 3 轮必须讲）", V.ASK_CAP == 2)
+# ★ 断言认 **FORCE_MARK**（带「这一轮」那条），不能只认「必须给完整讲解」——
+#   "（连续反问到 N 轮就必须给完整讲解）"那句每轮都在，会把这个断言架空。
+check("★ 到 ASK_CAP 轮 → prompt 里下硬指令",
+      V.FORCE_MARK in V.build_ask_prompt("原文", "", "为什么？", h2, 16))
+check("  还没到 → 不下硬指令（否则第一轮就把答案倒了）",
+      V.FORCE_MARK not in V.build_ask_prompt("原文", "", "为什么？", h1, 16))
+check("★ 老账本那种「没有 gave 标记」的整段反问也算数（正是要救的那些段）",
+      V.consecutive_asks([{"role": "assistant", "text": "你想想？"},
+                          {"role": "user", "text": "嗯"},
+                          {"role": "assistant", "text": "再想想？"}]) == 2)
+
+# ---- 「有没有真的讲了」：记账与出卡共用这一条
+check("★ 纯反问不算讲（拿它当卡背就是垃圾卡）",
+      not V.looks_like_explanation("那范德华力和疏水作用是同一个东西吗？"))
+check("  真讲解算讲", V.looks_like_explanation(
+    "疏水作用不是一个独立的力，它是水分子之间的氢键网络被疏水侧链打断之后"
+    "体系为了少损失熵而把蛋白挤进膜内的结果。范德华力只是其中一部分。"))
+check("  一句反问 + 一点铺垫也不算",
+      not V.looks_like_explanation("对，方向对了。那你说说看？"))
+check("  出现「反向验证」这种收尾标记也算（老判据保留）",
+      V.looks_like_explanation("那我说完了。反向验证一下：亲水段会待在哪？"))
+
+# ---- 真调 ask_once（引擎换掉，不联网）：事实题必须被记成「真的讲了」
+_chat2, _avail2, _strip2 = V.engine.chat, V.engine.available, V.engine.strip_think
+_p2: list[str] = []
+V.engine.available = lambda: (True, "ok")
+V.engine.strip_think = lambda s: (s or "").strip()
+ANS = ("整合膜蛋白和膜之间没有共价键。把它按在膜里的是疏水效应："
+       "水分子之间的氢键网络被疏水侧链打断，体系为了少损失熵，把蛋白挤进膜内。")
+LES2 = "某课:讲次:节2:survey"
+try:
+    V.engine.chat = lambda system, prompt, **kw: (_p2.append(prompt) or (ANS, {}))
+    r_fact = V.ask_once(LIB, {"session": "sx", "lesson": LES2, "page": 16,
+                              "question": "整合膜蛋白只有疏水作用吗", "tid": "m16-fact"})
+    check("★ 事实题：这一轮被记成「真的讲了」（出卡的前提）",
+          r_fact.get("gave_answer") is True and r_fact.get("kind") == "fact",
+          str(r_fact)[:160])
+    check("  账本里查得到 gave_answer=True",
+          any(x.get("tid") == "m16-fact" and x.get("gave_answer")
+              for x in S.ladder_of(LIB, LES2)))
+    check("  prompt 里报了题型（AI 才知道该直接答）", "事实 / 术语 / 查证类" in _p2[-1])
+
+    V.engine.chat = lambda system, prompt, **kw: (_p2.append(prompt) or ("那你觉得呢？", {}))
+    r_ask = V.ask_once(LIB, {"session": "sy", "lesson": LES2, "page": 16,
+                             "question": "整合膜蛋白只有疏水作用吗", "tid": "m16-ask"})
+    check("★ 只反问的那一轮**不算**讲了（不做出背面是空的卡）",
+          r_ask.get("gave_answer") is False, str(r_ask)[:140])
+
+    # 硬兜底走一次真实链路：账本里已有 2 轮反问 → 第 3 轮必须讲
+    V.study.append_ladder(LIB, LES2, 16, "这一段的第一问", "你先说说看？", tid="m16-cap")
+    V.study.append_ladder(LIB, LES2, 16, "包含的", "那再想想？", tid="m16-cap")
+    V.engine.chat = lambda system, prompt, **kw: (_p2.append(prompt) or (ANS, {}))
+    r_cap = V.ask_once(LIB, {"session": "sz", "lesson": LES2, "page": 16,
+                             "question": "水啊", "tid": "m16-cap"})
+    check("★ 他从账本接回一段 2 轮反问的旧对话 → 第 3 轮 prompt 下硬指令（跨会话也数得下去）",
+          r_cap.get("forced") is True and V.FORCE_MARK in _p2[-1], str(r_cap)[:170])
+    check("  而且兜底那一轮把讲解记进了账本（这样才出得了卡）",
+          any(x.get("tid") == "m16-cap" and x.get("gave_answer")
+              for x in S.ladder_of(LIB, LES2)))
+finally:
+    V.engine.chat, V.engine.available, V.engine.strip_think = _chat2, _avail2, _strip2
+
 # ---------------------------------------------------------------- 汇总
 
 for p in PASSES:

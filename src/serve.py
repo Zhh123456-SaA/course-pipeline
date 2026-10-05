@@ -22,12 +22,20 @@
     POST /api/grade             三档自评 → 直接进账本
     POST /api/ask               **交互式追问（阶梯）**
 
-## 阶梯（抄 Flagrare/llm-tutor 的五级提示阶梯）
+## 回答策略：按题型分流（2026-10-05 修正）
 
-默认**不直接给答案**：先反问他该往哪想；他连续卡壳 3 次、或明说「别问了直接讲」，
-才给完整讲解，且给完必须再问一个**反向验证**的问题。
-实测教训：他原来那 12 次框选提问每一次都是"直接给答案"，
-读完很爽但**不产生任何回忆痕迹**（只产出 13 张卡、0 条笔记）。
+判据：`.ai-memory/tutor-answer-first-req.md`（用户裁决「C · 按题型分流」）。
+
+- **事实 / 术语 / 查证类** → **先给答案**（他的前提错了就第一句纠正）；
+- **为什么 / 怎么做 / 取舍类** → 保留引导式提问，但**第一句必须先给方向**，不许只甩一句反问；
+- **硬兜底**：同一段对话连续反问 `ASK_CAP` 轮之后，服务端强制要求给完整讲解。
+
+**为什么改**（原来抄 Flagrare/llm-tutor 的五级提示阶梯：一律先反问、连续卡壳 3 次才给答案）：
+实测生物第 16 页那段对话——他问的是**事实题**（「整合膜蛋白只有亲水疏水作用吗」），
+AI 揪着「你说的『作用』指哪种」追问了 **9 轮**，`gave_answer` 全 false、
+卡壳最高只到 2（而出口要 3）→ **一次讲解都没给出来**，连带 **0 张卡**
+（出卡闸门要求 `gave_answer`，见 `cards.py`）。
+教训：追问该放在答案**后面**（讲完让他自己说一遍），不该挡在答案**前面**。
 """
 from __future__ import annotations
 
@@ -67,29 +75,102 @@ def wants_answer(text: str) -> bool:
     return bool(re.search(r"直接讲|别问了|给答案|告诉我吧|别绕", text or ""))
 
 
-# ---------------------------------------------------------------- 阶梯
+# ---------------------------------------------------------------- 回答策略
 
-LADDER_SYSTEM = """你是一个**只提问、不直接给答案**的助教。
+#: 同一段对话最多**连续反问**几轮 —— 到第 ASK_CAP 轮之后必须给讲解。
+#: 这是服务端的硬兜底，不指望模型自觉（老阶梯就是栽在这：出口要求"卡壳 3 次"，
+#: 而他一直在**认真回答**，计数永远到不了 → 9 轮一次讲解都没给出来）。
+ASK_CAP = 2
 
-学生框选了课件上的一段并提问。你的任务是**逼他自己想**，而不是替他讲。
-这很重要：他以前每次提问都直接拿到完整答案，读完就忘，什么都没留下。
+#: 兜底那一轮打在 prompt 最前面的**硬指令标记**（测试也认这一条，别改字面量）。
+#: 注意它和"（连续反问到 N 轮就必须给完整讲解）"那句提示**不同** ——
+#: 那句每轮都在，所以断言必须认这一条带「这一轮」的。
+FORCE_MARK = "这一轮必须给完整讲解"
+
+#: 思考型（该他自己想，保留引导式提问）：为什么 / 怎么做 / 怎么取舍
+_THINK_RE = re.compile(
+    r"为什么|为何|凭什么|怎么|如何|该不该|应该|要不要|取舍|选哪|"
+    r"你觉得|你认为|你会怎么做|怎么设计|怎么判断|怎么理解")
+
+#: 事实型（直接给答案）：是不是 / 有没有 / 什么意思 / 区别 / 多少…
+_FACT_RE = re.compile(
+    r"吗|？|\?|是不是|有没有|是什么|什么是|什么意思|啥意思|定义|区别|差别|"
+    r"哪些|多少|属于|叫什么|对吗|对不对")
+
+
+def classify_question(text: str) -> str:
+    """这一问是「事实题」还是「思考题」—— 返回 `"fact"` / `"think"`。
+
+    用户裁决是「**按题型分流**」：事实 / 术语 / 查证类**直接答**；
+    为什么 / 怎么做 / 取舍类才保留引导式提问。
+
+    判不准时**默认 `fact`**（先答）：不答的代价（他白问一轮）比多答一句大得多。
+    """
+    t = (text or "").strip()
+    if _THINK_RE.search(t):
+        return "think"
+    if _FACT_RE.search(t):
+        return "fact"
+    return "fact"
+
+
+def consecutive_asks(history: list[dict]) -> int:
+    """从这段对话**末尾往前数**：AI 连续多少轮只是在反问、没给讲解。
+
+    服务端的硬兜底靠它（见 `ASK_CAP`）。老账本里没有这个标记的轮次按
+    「没给讲解」算 —— 正好让那种「整段都在反问」的老对话自动触发兜底。
+    """
+    n = 0
+    for h in reversed(history or []):
+        if h.get("role") != "assistant":
+            continue
+        if h.get("gave"):
+            break
+        n += 1
+    return n
+
+
+def looks_like_explanation(text: str, min_chars: int = 30) -> bool:
+    """这一段里有没有**真正的讲解**（而不是一句反问兜圈子）。
+
+    判法：把问句刨掉之后还剩多少正文 —— 反问套反问的回复刨完就没了。
+    这是记账（`gave_answer`）与出卡共用的判据：它说 true，这段讲解才做得成卡。
+    """
+    t = (text or "").strip()
+    if "反向验证" in t or "再问你一个" in t:
+        return True
+    body = re.sub(r"[^。！!？?]*[？?]", "", t)
+    return len(re.sub(r"\s", "", body)) >= min_chars
+
+
+LADDER_SYSTEM = """你是一个坐在学生旁边的助教。他框选了课件上的一段并提问。
+
+**先判断这一问属于哪一类**，再按对应的路子回。我会在下面告诉你我判的类型；
+你要是觉得我判错了，按你自己的判断来。
+
+【事实 / 术语 / 查证类】（是什么、是不是、有没有、什么意思、区别、多少…）
+- **先把答案讲清楚** —— 这正是他要的，哪怕你觉得很简单。
+- 他的前提如果本身就错了（例如「A 和 B 没有作用，只有 C 吗」），
+  **第一句就纠正**，再补上对的。
+- 讲完**可以**补一句自查的小问题，也可以不问。**不许用反问代替回答。**
+
+【为什么 / 怎么做 / 取舍类】
+- 这一类该他自己想，保留引导 —— 但**第一句必须先给方向或锚**
+  （该往哪想、关键变量是什么、先看哪一处）。**不许只甩一句反问。**
+- 一次只问**一个**问题。
 
 铁律：
 1. **只输出你要对他说的那句话**。不要复述任务、不要"好的/当然"、不要标题、
    不要 markdown 围栏、不要 JSON。
-2. 默认**先反问**：一句话点出他该从哪个方向想，或问一个具体的小问题。
-   **不要顺手把答案给出来** —— 哪怕你觉得很简单。
-3. 只有在这两种情况下才给完整讲解：
-   （a）他已经**连续卡壳 3 次**（我会告诉你卡了几次）；
-   （b）他明说"别问了直接讲"。
-   给完讲解后**必须**再问一个**反向验证**的小问题（换个角度考他有没有真懂）。
-4. **不许假肯定**（"这是个好问题"这种），不道歉。
-5. 一次只问**一个**问题。
-6. 用中文，口语一点，像坐在旁边的助教。别超过 120 字（除非在给完整讲解）。"""
+2. **不许假肯定**（"这是个好问题"这种），不道歉。
+3. 用中文，口语一点，像坐在旁边的助教。除完整讲解外不超过 120 字。
+4. 他明说"别问了直接讲"→ 直接给完整讲解，末尾再问一个**反向验证**的小问题。
+5. 我要是写了「这一轮必须给完整讲解」—— 那一轮**把讲解给全**，别再用反问挡着。"""
 
 
 def build_ask_prompt(page_text: str, selection: str, question: str,
-                     history: list[dict], page: int) -> str:
+                     history: list[dict], page: int,
+                     forced: bool | None = None) -> str:
     hist = ""
     if history:
         rows = []
@@ -98,16 +179,35 @@ def build_ask_prompt(page_text: str, selection: str, question: str,
             rows.append(f"- {who}：{(h.get('text') or '').strip()[:200]}")
         hist = "\n【之前的来回】\n" + "\n".join(rows)
     stalls = sum(1 for h in history if h.get("role") == "user" and h.get("stall"))
+    asks = consecutive_asks(history)
+    if forced is None:
+        forced = asks >= ASK_CAP
+    kind = classify_question(question)
+    if kind == "fact":
+        kind_block = ("【这一问的类型】事实 / 术语 / 查证类 —— "
+                      "**先把答案讲清楚**；他的前提要是错了，**第一句就纠正**。"
+                      "**不许用反问代替回答。**")
+    else:
+        kind_block = ("【这一问的类型】为什么 / 怎么做 / 取舍类 —— "
+                      "保留引导，但**第一句必须先给方向**，不许只甩一句反问。")
+    force_block = ""
+    if forced:
+        force_block = (f"⚠️ 【{FORCE_MARK}】：把答案讲全（前提错了一起纠正），"
+                       "别再用反问挡着；末尾可以补一句反向验证。\n\n")
     sel = (selection or "").strip()
     sel_block = (f"\n【他框选的那一块 —— **这是他真正在问的地方，请以它为主**】\n{sel[:900]}\n"
                  if sel else "\n（他没框选，只提了问题）\n")
-    return (f"【他框的那一块的所在页·整页原文（仅供背景，别拿它当重点）】\n"
+    return (f"{force_block}"
+            f"【他框的那一块的所在页·整页原文（仅供背景，别拿它当重点）】\n"
             f"{(page_text or '')[:1200]}\n"
             f"{sel_block}\n"
             f"【他的提问】\n{question}\n"
             f"{hist}\n\n"
+            f"{kind_block}\n\n"
             f"【他已经连续卡壳 {stalls} 次】\n"
             f"（达到 3 次就给完整讲解 + 反向验证问题）\n\n"
+            f"【这一段对话你已经连续反问了 {asks} 轮】\n"
+            f"（连续反问到 {ASK_CAP} 轮就必须给完整讲解 —— 这是硬要求）\n\n"
             f"请给出你这一轮要说的话。")
 
 
@@ -245,7 +345,10 @@ def seed_hist(library_root: str, lesson: str, tid: str) -> list[dict]:
                 out.append({"role": "user", "text": q,
                             "stall": bool(t.get("stall")) or is_stall(q)})
             if (t.get("a") or "").strip():
-                out.append({"role": "assistant", "text": t["a"]})
+                out.append({"role": "assistant", "text": t["a"],
+                            # ★ 带上一轮"到底讲没讲"—— 兜底的连续反问计数靠它，
+                            #   不然从账本接回来的老对话会每轮都从 0 重新数。
+                            "gave": bool(t.get("gave_answer"))})
     return out
 
 
@@ -299,7 +402,11 @@ def ask_once(library_root: str, payload: dict) -> dict:
             hist.append({"role": "user", "text":
                          f"[框选区域] 第 {page} 页 rect={rect}"})
 
-    prompt = build_ask_prompt(page_text, selection, question, hist, page)
+    # ★ 硬兜底：这一段已经连续反问够多轮了 → 这一轮必须讲（见 ASK_CAP）。
+    asks = consecutive_asks(hist)
+    forced = asks >= ASK_CAP
+    prompt = build_ask_prompt(page_text, selection, question, hist, page,
+                              forced=forced)
     try:
         text, _meta = engine.chat(LADDER_SYSTEM, prompt, max_tokens=1600)
     except Exception as e:  # noqa: BLE001
@@ -308,9 +415,12 @@ def ask_once(library_root: str, payload: dict) -> dict:
 
     text = engine.strip_think(text or "").strip()
     stalls = sum(1 for h in hist if h.get("role") == "user" and h.get("stall"))
-    gave = stalls >= 3 or wants_answer(question) or "反向验证" in text or "再问你一个" in text
+    # ★ 有没有"真的讲了"**看文本**，不看"这一轮是不是被强制要求讲" ——
+    #   强制了它仍可能只反问一句，那种不能记成讲了（否则会做出背面是空的卡）。
+    gave = bool(stalls >= 3 or wants_answer(question)
+                or looks_like_explanation(text))
     with _LOCK:
-        hist.append({"role": "assistant", "text": text})
+        hist.append({"role": "assistant", "text": text, "gave": gave})
         if len(hist) > 24:
             del hist[:-24]
     # ★ 记进账本 —— 否则这些反问和你的回答**关掉页面就没了**。
@@ -326,7 +436,8 @@ def ask_once(library_root: str, payload: dict) -> dict:
     except Exception:  # noqa: BLE001 - 记账失败不该让追问本身失败
         traceback.print_exc()
     return {"ok": True, "text": text, "stalls": stalls, "tid": tid,
-            "gave_answer": bool(gave), "turn": len(hist)}
+            "gave_answer": bool(gave), "turn": len(hist),
+            "asks": asks, "forced": bool(forced), "kind": classify_question(question)}
 
 
 # ---------------------------------------------------------------- 账本写入
