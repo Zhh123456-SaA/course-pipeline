@@ -268,7 +268,8 @@ def _now() -> str:
 
 def append_ladder(library_root: str, lesson: str, page: int, question: str,
                   answer: str, stalls: int = 0, gave_answer: bool = False,
-                  tid: str = "", stall: bool = False, sel: str = "") -> None:
+                  tid: str = "", stall: bool = False, sel: str = "",
+                  backfill: bool = False) -> None:
     """把**一轮追问的来回**记进账本。
 
     用户原话：「那我在**哪里查看**我和 ai 的交互和反问呢」——
@@ -281,6 +282,9 @@ def append_ladder(library_root: str, lesson: str, page: int, question: str,
     `tid` 是**子对话编号**（用户原话：「我希望制作成**子对话**的形式……可以之后再调出来读」）。
     光有平铺的来回列表，读起来是一串孤立的问答；带上 tid，同一段对话的
     来回就能重新拼回去，几个月后点开还能从头读到尾、还能接着往下问。
+
+    `backfill=True` 表示这一轮是**事后补讲**（老对话整段只在反问、一次讲解都没给，
+    见 `src/backfill.py`）。只在为 True 时才写这个键 —— 免得动到既有账本的字节。
     """
     lesson = (lesson or "").strip()
     if not lesson or not (question or "").strip():
@@ -293,11 +297,14 @@ def append_ladder(library_root: str, lesson: str, page: int, question: str,
     for x in lst:
         if (x.get("p"), x.get("tid") or "", x.get("q"), x.get("a")) == key:
             return
-    lst.append({"p": int(page or 0), "tid": (tid or "").strip(),
-                "q": question.strip(), "a": (answer or "").strip(),
-                "stalls": int(stalls or 0), "gave_answer": bool(gave_answer),
-                "stall": bool(stall), "sel": (sel or "").strip()[:2000],
-                "at": _now()})
+    one = {"p": int(page or 0), "tid": (tid or "").strip(),
+           "q": question.strip(), "a": (answer or "").strip(),
+           "stalls": int(stalls or 0), "gave_answer": bool(gave_answer),
+           "stall": bool(stall), "sel": (sel or "").strip()[:2000],
+           "at": _now()}
+    if backfill:
+        one["backfill"] = True
+    lst.append(one)
     save_study(library_root, data)
 
 
@@ -354,6 +361,14 @@ def _study_roots(root: str) -> list[str]:
     return out
 
 
+def course_dirs(root: str) -> list[str]:
+    """公开版：把 `root`（课程目录 **或** 库根）解析成「真有账本的那些课程目录」。
+
+    补讲回填（`src/backfill.py`）要按课程逐个备份 + 逐个扫，所以需要它。
+    """
+    return _study_roots(root)
+
+
 def lessons_of(root: str) -> list[str]:
     """账本里记过内容的**节 id**（课程目录或库根都行）。"""
     out: list[str] = []
@@ -405,6 +420,7 @@ def threads_of(root: str, lesson: str = "") -> list[dict]:
                   "at": x.get("at") or "", "stalls": x.get("stalls") or 0,
                   "stall": bool(x.get("stall")),
                   "sel": x.get("sel") or "",
+                  "backfill": bool(x.get("backfill")),
                   "gave_answer": bool(x.get("gave_answer"))} for x in g]
         out.append({
             "tid": key[1], "lesson": first.get("lesson") or "",
@@ -413,6 +429,7 @@ def threads_of(root: str, lesson: str = "") -> list[dict]:
             "n": len(turns), "at": first.get("at") or "",
             "at_end": g[-1].get("at") or "",
             "gave_answer": any(t["gave_answer"] for t in turns),
+            "backfilled": any(t["backfill"] for t in turns),
             "turns": turns})
     out.sort(key=lambda t: (t["at_end"], t["at"]))
     out.reverse()
@@ -517,6 +534,18 @@ def _backup_study(path: str) -> str:
     except OSError:
         return ""
     return dst
+
+
+def backup_study(root: str) -> str:
+    """给 `root`（课程目录或库根）里的每份账本留一份副本，返回最后一份的路径。
+
+    公开入口：凡是要**动**账本的动作，动手前都该先叫它（账本是唯一真相源）。
+    """
+    out = ""
+    for r in _study_roots(root):
+        got = _backup_study(study_ledger_path(r))
+        out = got or out
+    return out
 
 
 def marks_of(root: str, lesson: str = "") -> list[dict]:

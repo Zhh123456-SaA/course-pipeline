@@ -31,6 +31,7 @@ except Exception:
 
 from ledger import Ledger, atomic_write_text, sha256_file  # noqa: E402
 import archive  # noqa: E402
+import backfill as backfill_mod  # noqa: E402
 import cards as cards_mod  # noqa: E402
 import engine  # noqa: E402
 import kcs as kcs_mod  # noqa: E402
@@ -814,6 +815,25 @@ def cmd_study(course: str, import_path: str | None = None) -> list[str]:
     return study.summarize(root)
 
 
+# ---------------------------------------------------------------- refill（存量补讲）
+
+def cmd_refill(course: str, dry_run: bool = False) -> list[str]:
+    """把账本里「**整段都在反问、一次讲解都没给**」的老对话补一次讲解。
+
+    为什么要有它：判据 `.ai-memory/tutor-answer-first-req.md`。老阶梯一律先反问、
+    连续卡壳 3 次才给答案，而他一直在认真回答 —— 计数到不了 3，
+    于是实测有一段 9 轮对话 `gave_answer` 全 false：既没答案也出不了卡。
+    改 prompt 只救得了以后的对话，这些旧段得补讲（见 `src/backfill.py`）。
+
+    `--course` 可以省略：不给就是**整个学习库**（每门课扫一遍）。
+    带 `--dry-run` 只列出要补哪些段，不调模型、不写账本。
+    """
+    root = course_root(course) if course else library_root()
+    if not os.path.isdir(root):
+        return [f"[补讲] 目录不存在：{root}"]
+    return backfill_mod.backfill(root, dry_run=dry_run)
+
+
 # ---------------------------------------------------------------- check
 
 def cmd_check(course: str) -> list[str]:
@@ -908,15 +928,18 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--part", default=None,
                     help="lesson 动作：只生成这一节（课件里的「部分」名）；"
                          "缺省则每个部分各生成一节")
+    ap.add_argument("--dry-run", action="store_true",
+                    help="refill 动作：只列出「整段都在反问」的旧对话要补哪些段，"
+                         "不调模型、不写账本")
     ap.add_argument("action",
                     choices=["ingest", "render", "archive", "cards", "kcs",
-                             "lesson", "study", "topic", "target", "serve", "all",
-                             "check", "clean"])
+                             "lesson", "study", "topic", "target", "refill",
+                             "serve", "all", "check", "clean"])
     args = ap.parse_args(argv)
 
-    # serve 不需要指定课程；其余动作都要
-    if args.action != "serve" and not args.course:
-        ap.error("--course 是必填的（serve 除外）")
+    # serve 与 refill 不需要指定课程（refill 不给 --course 就是整个学习库）；其余动作都要
+    if args.action not in ("serve", "refill") and not args.course:
+        ap.error("--course 是必填的（serve / refill 除外）")
 
     if args.action == "serve":
         serve_mod.serve(library_root(), course=args.course, port=args.port,
@@ -937,6 +960,8 @@ def main(argv: list[str] | None = None) -> int:
         lines += cmd_lesson(args.course, only=args.part, mode=args.mode)
     if args.action == "study":
         lines += cmd_study(args.course, import_path=args.import_path)
+    if args.action == "refill":
+        lines += cmd_refill(args.course, dry_run=args.dry_run)
     if args.action == "topic":
         lines += cmd_topic(args.course)
     if args.action == "target":
