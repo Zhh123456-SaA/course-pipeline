@@ -296,6 +296,18 @@ check("  首页写的是 W3 的单元标题，不是「第 3 页」",
 check("  study.stem_of 认得专题的节 id（专题键形状与课程一致）",
       S.stem_of(T.lesson_id(TOPIC, "W3")) == "W3")
 
+# 隔一周回来点进同一个单元：**以前跟评审聊过的要能看见**（账本里有 ≠ 你看得到；
+# 课件页早就吃过这个亏：对话在、页面却是空的）
+S.append_ladder(os.path.join(LIB, TOPIC), T.lesson_id(TOPIC, "W1"), 1,
+                "我的设计：量子数一个", "先说你为什么不用客户端算？", tid="design-W1")
+pg3 = T.render_unit(LIB, TOPIC, "W1")
+check("★ 单元页把以前聊过的从账本读回来（换设备/清缓存也还在）",
+      "之前聊过" in pg3 and "先说你为什么不用客户端算？" in pg3
+      and "我的设计：量子数一个" in pg3, pg3[pg3.index("之前聊过"):][:120]
+      if "之前聊过" in pg3 else "没读到")
+check("  没聊过的单元不摆一个空的「之前聊过」",
+      "之前聊过" not in T.render_unit(LIB, TOPIC, "W7"))
+
 # 空库/空专题的老行为不能坏（第一阶段的行为是回归基线）
 check("  没有专题时给一句人话（不是空白栏）",
       "还没有专题" in W.render_home({"courses": [], "topics": [], "cards": 0,

@@ -227,9 +227,9 @@ def render_home(d: dict) -> str:
         out.append('<div class="today">')
         if r.get("kind") == "topic":
             # 专题没有"页"，落点是**单元**
-            out.append(f'<span class="t">▶ 继续上次：{_esc(r["course"])} · '
-                       f'{_esc(r.get("unit") or "")} '
-                       f'{_esc(r.get("unit_label") or "")}</span>')
+            head = (f'{_esc(r.get("unit") or "")} '
+                    f'{_esc(r.get("unit_label") or "")}').strip() or "8 周路线"
+            out.append(f'<span class="t">▶ 继续上次：{_esc(r["course"])} · {head}</span>')
             out.append(f'<div class="m">上次动手：{_esc(r["at"])}'
                        f'（这个专题一共聊过 {r["turns"]} 轮）</div>')
         else:
@@ -324,9 +324,11 @@ def home_data(library_root: str) -> dict:
             uid = f"W{int(best['last_page'])}" if best["last_page"] else ""
             lbl = next((u["label"] for u in best["units"] if u["id"] == uid), "")
             resume["unit"], resume["unit_label"] = uid, lbl
-            if uid and lbl:
-                resume["url"] = (f"/_t/{urllib.parse.quote(best['name'])}/"
-                                 f"{urllib.parse.quote(uid)}")
+            # ★ 认不出第几周（老数据/手改过账本）也不能给一个空标题的"继续上次"：
+            #   退回专题首页，至少点得进去。
+            resume["url"] = (f"/_t/{urllib.parse.quote(best['name'])}/"
+                             f"{urllib.parse.quote(uid)}" if (uid and lbl)
+                             else f"/_t/{urllib.parse.quote(best['name'])}")
         else:
             lesson = None
             # 过课件那一节覆盖全部页；没有就退回第一节

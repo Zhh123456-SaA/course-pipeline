@@ -900,6 +900,9 @@ button.primary:hover{color:#fff;opacity:.9}
 .unit .t{font-weight:600}
 .unit .m{color:var(--dim);font-size:13px;margin-top:3px}
 .ok{color:var(--acc)}
+details.past{margin:10px 0;border:1px solid var(--line);border-radius:10px;padding:8px 12px}
+details.past summary{cursor:pointer;color:var(--dim);font-size:13px}
+details.past .turn{margin:6px 0;font-size:14px}
 footer{color:var(--dim);font-size:12.5px;margin-top:26px;border-top:1px solid var(--line);
   padding-top:12px}
 """
@@ -1072,6 +1075,30 @@ def json_script(payload: dict) -> str:
     return json.dumps(payload, ensure_ascii=False).replace("</", "<\\/")
 
 
+def past_turns_html(library_root: str, topic: str, unit_id: str) -> str:
+    """把**以前跟评审聊过的那几段**从账本读回来，折叠着摆在第三块下面。
+
+    为什么必须有：账本是唯一真相源，但"在账本里"不等于"你看得到"——
+    课件页早就吃过这个亏（对话在、页面却是空的）。隔一周回来点进同一个单元，
+    总得能看见上次被问倒在哪一句上，否则那场评审等于没发生。
+    """
+    ths = study.threads_of(cdir_of(library_root, topic), lesson_id(topic, unit_id))
+    if not ths:
+        return ""
+    out = [f'<div class="hint" style="margin-top:14px">之前聊过 '
+           f'{len(ths)} 段（从账本读回来的，换设备/清缓存都还在）：</div>']
+    for t in ths:
+        head = f'{t.get("at_end") or ""} · {t.get("n") or 0} 轮 · '
+        head += (t.get("title") or "")[:60]
+        out.append(f'<details class="past"><summary>{esc(head)}</summary>')
+        for x in t.get("turns") or []:
+            out.append(f'<div class="turn me">{esc(x.get("q") or "")}</div>')
+            if (x.get("a") or "").strip():
+                out.append(f'<div class="turn ai">{esc(x.get("a") or "")}</div>')
+        out.append('</details>')
+    return "".join(out)
+
+
 def render_unit(library_root: str, topic: str, unit_id: str) -> str:
     """单元页 = Q6 的固定五步。数据全部来自账本。"""
     ch = unit_of(library_root, topic, unit_id)
@@ -1141,7 +1168,9 @@ def render_unit(library_root: str, topic: str, unit_id: str) -> str:
              '<div id="flow"></div>',
              '<div class="row"><textarea id="reply" style="min-height:70px" '
              'placeholder="它问完，你在这里回一句…"></textarea></div>',
-             '<div class="row"><button id="send">发送</button></div></section>',
+             '<div class="row"><button id="send">发送</button></div>',
+             past_turns_html(library_root, topic, unit_id),
+             '</section>',
 
              '<section class="step"><div class="no">④</div><h2>评审会追问这些</h2>',
              '<div class="hint">先自己答一遍再交给 AI。哪几条答不上来，'
