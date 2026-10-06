@@ -1276,8 +1276,12 @@ def render_unit(library_root: str, topic: str, unit_id: str) -> str:
              '<span class="hint" id="savemsg"></span></div></section>',
 
              '<section class="step"><div class="no">③</div><h2>交给评审</h2>',
-             '<div class="hint">它<b>先追问、不直接给答案</b>：你连续卡壳 3 次、'
-             '或明说「别问了直接讲」，它才给完整讲解 —— 讲完还会反问一个验证题。</div>',
+             # ★ 2026-10-05 修正：这里原来写着老阶梯口径（「先追问、不直接给答案：
+             #   你连续卡壳 3 次…才给完整讲解」）—— 与用户当场验收的「按题型分流」
+             #   当面矛盾。页面上给用户看的字必须跟口径一致（判据 tutor-answer-first-req.md）。
+             '<div class="hint">它<b>按题型来</b>：事实 / 术语类<b>先给答案</b>；'
+             '为什么 / 怎么做 / 取舍类会追着你问，但<b>先给方向</b>；'
+             '同一段连着反问 2 轮之后，它一定会把完整讲解给你。</div>',
              '<div class="row"><button id="submit" class="primary">把我的设计交给评审</button>'
              '<span class="hint" id="srv"></span></div>',
              '<div id="flow"></div>',
