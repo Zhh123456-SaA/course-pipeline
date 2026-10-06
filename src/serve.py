@@ -50,6 +50,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import engine
 import lesson_html
+import reconcile
 import study
 import targets
 import topic as topic_mod
@@ -650,6 +651,26 @@ class Handler(BaseHTTPRequestHandler):
                     root6, str(payload.get("lesson") or ""),
                     str(payload.get("qid") or "design"),
                     str(payload.get("text") or "")))
+            # ③ 对账层：结构化设计稿（三段表）→ 账本。
+            #    形状由 reconcile.SECTIONS 声明，存之前先 normalize ——
+            #    账本里**不许长野字段**（页面多传的键一律丢掉）。
+            if path == "/api/design-form":
+                root7 = os.path.join(self.library_root, course) if course \
+                    else self.library_root
+                return self._json(study.save_form(
+                    root7, str(payload.get("lesson") or ""),
+                    str(payload.get("qid") or "design"),
+                    reconcile.normalize(payload.get("form") or {})))
+            # ③ 对账：拿**账本里那份**设计稿比靶子现扫的事实。**确定性，不调模型**。
+            #    读账本而不是读页面传来的表单 —— 否则"对的是没保存的草稿"，口径就乱了。
+            if path == "/api/reconcile":
+                root8 = os.path.join(self.library_root, course) if course \
+                    else self.library_root
+                form8 = reconcile.normalize(study.form_of(
+                    root8, str(payload.get("lesson") or ""),
+                    str(payload.get("qid") or "design")))
+                return self._json(reconcile.reconcile(
+                    self.library_root, form8, str(payload.get("target") or "game")))
             # 🧪 跑靶子的一条检查（**只跑 targets.py 里白名单的命令**，跑完比对目录指纹）。
             #    带上 course 是为了让 library_root 一致；靶子目录从 <库>\.targets.json 解析。
             if path == "/api/check":

@@ -280,17 +280,21 @@ try:
 except KeyError:
     check("  不存在的单元要报错（而不是给一张空页）", True)
 
-# 设计稿转义 + 回填：把一段 HTML 写进账本，页面上必须是**文本**
+# 设计稿转义 + 回填：功能上线前写的老自由稿（answers.design）得**迁进自由区**，
+# 而且它必须以**文本**出现在页面上（不把用户写的东西当代码执行）。
+# ★ ③ 对账层之后这条路变了：表单内容不再用 `esc()` 拼进 HTML 的 textarea，
+#   而是进 ctx 的 JSON、由 JS 用 `.value` 回填（**更安全**：根本不经过 HTML 解析）。
+#   所以这里验两件事：页面上不出现可执行的 <script>，且 JSON 里那份内容**一字不改**。
 EVIL = '<script>alert(1)</script> & "引号"'
 S.save_answer(os.path.join(LIB, TOPIC), T.lesson_id(TOPIC, "W3"), "design", EVIL)
 pg2 = T.render_unit(LIB, TOPIC, "W3")
-check("★ 设计稿里的 HTML 被转义（不把用户写的东西当代码执行）",
-      "<script>alert(1)</script>" not in pg2 and "&lt;script&gt;alert(1)&lt;/script&gt;" in pg2,
-      pg2[pg2.index('id="design"'):pg2.index('id="design"') + 200])
-check("★ 设计稿能回填到作答框（刷新页面字还在）", "&lt;script&gt;" in pg2)
+_payload2 = json.loads(re.search(r'type="application/json">(.*?)</script>', pg2, re.S).group(1))
+check("★ 老自由稿里的 HTML 不能变成代码（它只进 JSON，由 JS 用 .value 回填）",
+      "<script>alert(1)</script>" not in pg2, pg2[:200])
+check("★ 老自由稿迁进自由区、内容一字不改（不丢、不转义成实体）",
+      _payload2["form"]["notes"] == EVIL, str(_payload2["form"].get("notes"))[:80])
 check("  嵌给 AI 的背景是合法 JSON，且带着设计题",
-      "设计题" in json.loads(
-          re.search(r'type="application/json">(.*?)</script>', pg2, re.S).group(1))["ctx"])
+      "设计题" in _payload2["ctx"])
 # ★ 这一条是**真危险的**：内容里只要出现一次 `</script>`，整页在那里断掉，
 #   后面的 JS 一个都不执行（症状是"按钮点了没反应"，页面看上去完全正常）。
 #   所以直接验那个守卫本身，而不是验"当前内容里恰好没有"。
@@ -425,8 +429,11 @@ try:
     code, body = get(f"/_t/{urllib.parse.quote(TOPIC)}/W1")
     check("★ /_t/<专题>/<W1> = 单元页（200，五步齐）",
           code == 200 and all(x in body for x in "①②③④⑤"), str(code))
-    check("  单元页里写回账本的设计稿（W3 那段 HTML 仍是文本）",
-          "&lt;script&gt;alert(1)" in get(f"/_t/{urllib.parse.quote(TOPIC)}/W3")[1])
+    # ③ 对账层之后：老自由稿进的是 ctx 的 JSON（由 JS 用 .value 回填），
+    # 页面 HTML 里**不会**出现实体转义的那种写法 —— 要验的是"不可执行 + 内容还在"。
+    _pgw3 = get(f"/_t/{urllib.parse.quote(TOPIC)}/W3")[1]
+    check("  单元页里写回账本的老设计稿（W3 那段 HTML 没变成可执行代码）",
+          "<script>alert(1)</script>" not in _pgw3 and "alert(1)" in _pgw3)
     code, body = get(f"/_t/{urllib.parse.quote(TOPIC)}/W99")
     check("  不存在的单元 → 404 且给可读原因（不是 500 堆栈）",
           code == 404 and "没有单元" in body, f"{code} {body[:80]}")
@@ -505,41 +512,80 @@ else:
         raise AssertionError("大括号没配对：" + name)
 
     js = blocks[-1]
-    parts = [grab(js, n) for n in ("turn", "saveDesign", "ask")]
+    # ③ 对账层之后，这几个函数才是"存设计稿"那条链：
+    #   addRow/specOf/el 建行 → collectForm 收表 → formText 摊成人读的文字 → saveForm 存 → ask 交给评审
+    parts = [grab(js, n) for n in ("turn", "el", "specOf", "addRow", "collectForm",
+                                   "formText", "saveForm", "ask", "renderRecon")]
+    # ★ 用页面里**真那份**表单声明（D.formspec）跑 JS —— 测试里另写一份 spec 的话，
+    #   两边一漂测试照样绿（本项目的老毛病）。
+    _pj = json.loads(re.search(r'type="application/json">(.*?)</script>',
+                               T.render_unit(LIB, TOPIC, "W3"), re.S).group(1))
     harness = """
 var __els = {};
 function El(tag){
   this.tagName = String(tag || "div").toUpperCase(); this.children = [];
   this.className = ""; this._html = ""; this._text = ""; this.value = "";
+  this.attrs = {}; this.type = ""; this.placeholder = ""; this.parentNode = null;
 }
 Object.defineProperty(El.prototype, "innerHTML",
   { set: function(v){ this._html = String(v); }, get: function(){ return this._html; } });
 Object.defineProperty(El.prototype, "textContent",
   { set: function(v){ this._text = String(v); }, get: function(){ return this._text; } });
-El.prototype.appendChild = function(c){ this.children.push(c); return c; };
+El.prototype.appendChild = function(c){ c.parentNode = this; this.children.push(c); return c; };
+El.prototype.removeChild = function(c){
+  var i = this.children.indexOf(c); if (i >= 0) this.children.splice(i, 1); return c; };
+El.prototype.setAttribute = function(k, v){ this.attrs[k] = String(v); };
+El.prototype.getAttribute = function(k){ return (k in this.attrs) ? this.attrs[k] : null; };
+El.prototype.addEventListener = function(){};
 El.prototype.scrollIntoView = function(){};
+El.prototype.getElementsByTagName = function(t){
+  var want = String(t).toUpperCase(), out = [];
+  (function walk(n){
+    for (var i = 0; i < n.children.length; i++){
+      var c = n.children[i];
+      if (c.tagName === want) out.push(c);
+      walk(c);
+    }
+  })(this);
+  return out;
+};
+El.prototype.getElementsByClassName = function(t){
+  var out = [];
+  (function walk(n){
+    for (var i = 0; i < n.children.length; i++){
+      var c = n.children[i];
+      if (String(c.className).split(" ").indexOf(t) >= 0) out.push(c);
+      walk(c);
+    }
+  })(this);
+  return out;
+};
 global.document = {
   createElement: function(t){ return new El(t); },
-  getElementById: function(id){ return __els[id] || (__els[id] = new El("div")); }
+  getElementById: function(id){ return __els[id] || (__els[id] = new El("div")); },
+  getElementsByClassName: function(t){ return []; }
 };
-var D = { topic: "架构设计", lesson: "架构设计:W3:W3:topic", unit: "W3", page: 3,
-          ctx: "【设计题】数一数有几个架构量子" };
+var D = __PAYLOAD__;
 var flow = document.getElementById("flow");
 var msg  = document.getElementById("savemsg");
 var srv  = document.getElementById("srv");
 var tid  = "design-" + D.unit;
+var SPEC = D.formspec;
 var __posts = [];
 function post(path, obj, cb){
   __posts.push({ path: path, obj: obj });
-  cb && cb(path === "/api/design"
-    ? { ok: true, chars: 12 }
+  cb && cb(path === "/api/design-form"
+    ? { ok: true, n_rows: 2 }
     : { ok: true, text: "你凭什么说只有一个量子？", tid: tid, gave_answer: false });
 }
-""" + "\n\n".join(parts) + """
-// ---- 真调用：① 存设计稿 ----
-document.getElementById("design").value = "量子数=1；理由是单进程、无网络。";
-saveDesign();
-var out = { post0: __posts[0], msg: msg.textContent };
+""".replace("__PAYLOAD__", json.dumps(_pj, ensure_ascii=False)) + "\n\n".join(parts) + """
+// ---- 真调用：① 填三张表 → 存设计稿 ----
+addRow("components", { name: "engine.js", duty: "算分", deps: "data.js", used_by: "ui.js" });
+addRow("tradeoffs", { choice: "单进程", alt: "要跨机同步时就该上服务端", cost: "不能联机" });
+__els["notes"] = document.getElementById("notes");
+document.getElementById("notes").value = "量子数=1；理由是单进程、无网络。";
+saveForm();
+var out = { post0: __posts[0], msg: msg.textContent, formText: formText() };
 
 // ---- 真调用：② 交给评审 ----
 ask("这是我的设计，请当评审。");
@@ -549,6 +595,21 @@ out.turn0 = { cls: flow.children[0].className, text: flow.children[0].textConten
               html: flow.children[0].innerHTML };
 out.turn1 = { cls: flow.children[1].className, text: flow.children[1].textContent,
               html: flow.children[1].innerHTML };
+
+// ---- 真调用：③ 对账结果的渲染 ----
+// 「判不了」必须显式标 ？—— 假装判了（给个 ✓）比没有对账更坏，所以这条要真跑出来看。
+renderRecon({ ok: true, empty: false, at: "2026-10-05 18:00", commit: "abc1234",
+  n_files: 4, untouched: true, summary: { ok: 1, bad: 1, unknown: 1 },
+  items: [ { status: "ok", subject: "组件表第 1 行", expect: "组件存在",
+             got: "engine.js", note: "" },
+           { status: "bad", subject: "组件表第 2 行", expect: "靶子里有这个名字的文件",
+             got: "你写的：foo.js", note: "" },
+           { status: "unknown", subject: "组件表的「一句话职责」列",
+             expect: "职责写得对不对", got: "判不了（这是判断题）",
+             note: "交给 AI 评审" } ] });
+out.recon = document.getElementById("reconout").textContent;
+renderRecon({ ok: false, msg: "这个靶子还没告诉我它在哪儿（见 <库>\\.targets.json）—— 对账不猜" });
+out.reconFail = document.getElementById("reconout").textContent;
 console.log(JSON.stringify(out));
 """
     hp = os.path.join(tmp, "harness.js")
@@ -566,22 +627,29 @@ console.log(JSON.stringify(out));
 
     if got:
         p0 = got.get("post0") or {}
-        check("★ 存设计打的是 /api/design，带 course/lesson/qid/正文",
-              p0.get("path") == "/api/design"
+        check("★ 存设计稿打的是 /api/design-form，带三段表（不是一个大文本框）",
+              p0.get("path") == "/api/design-form"
               and p0["obj"]["course"] == TOPIC
               and p0["obj"]["lesson"] == "架构设计:W3:W3:topic"
               and p0["obj"]["qid"] == "design"
-              and "量子数" in p0["obj"]["text"], json.dumps(p0, ensure_ascii=False)[:180])
-        check("  存完给出人话回执（含字数）", "账本" in (got.get("msg") or ""),
+              and (p0["obj"]["form"]["components"] or [{}])[0].get("name") == "engine.js"
+              and (p0["obj"]["form"]["tradeoffs"] or [{}])[0].get("cost") == "不能联机",
+              json.dumps(p0, ensure_ascii=False)[:200])
+        check("  存完给出人话回执（含行数）", "账本" in (got.get("msg") or ""),
               str(got.get("msg")))
+        check("★ 表能摊成人读的文字（评审看的是设计本身，不是表格结构）",
+              "组件 / 文件名：engine.js" in (got.get("formText") or "")
+              and "量子数=1" in (got.get("formText") or ""),
+              (got.get("formText") or "")[:160])
         p1 = got.get("post1") or {}
         o = p1.get("obj") or {}
         check("★ 交给评审打的是 /api/ask，且带上这一节/这一周/子对话编号",
               p1.get("path") == "/api/ask" and o.get("lesson") == "架构设计:W3:W3:topic"
               and o.get("page") == 3 and o.get("tid") == "design-W3",
               json.dumps(o, ensure_ascii=False)[:200])
-        check("★ 我的设计稿作为 selection 一起发过去（AI 才有东西可评审）",
-              "量子数" in (o.get("selection") or ""), str(o.get("selection"))[:60])
+        check("★ 我的设计稿（摊平后的表）作为 selection 一起发过去（AI 才有东西可评审）",
+              "engine.js" in (o.get("selection") or "")
+              and "量子数" in (o.get("selection") or ""), str(o.get("selection"))[:80])
         check("  背景带上设计题（page_text）", "设计题" in (o.get("page_text") or ""))
         check("★ 聊了两句：我问 + 它答（回话替换掉「…」）",
               got.get("flowKids") == 2
@@ -591,6 +659,18 @@ console.log(JSON.stringify(out));
               not (got.get("turn1") or {}).get("html")
               and not (got.get("turn0") or {}).get("html"),
               json.dumps(got.get("turn1"), ensure_ascii=False)[:120])
+        _recon = got.get("recon") or ""
+        check("★ 对账结果三种状态都**印出来**（✓/✗/？），不是只报错的那几条",
+              "✓ 1" in _recon and "✗ 1" in _recon and "？ 1" in _recon, _recon[:160])
+        check("★ 「判不了」显式标 ？并说清交给评审（不许假装判了）",
+              "？ 组件表的「一句话职责」列" in _recon and "交给 AI 评审" in _recon,
+              _recon[:200])
+        check("  附上扫描时间与靶子 commit（事实要对得上时间点）",
+              "18:00" in _recon and "abc1234" in _recon)
+        check("  对完明说靶子没被动过", "一个字节都没动" in _recon)
+        check("  扫不到靶子时给人话（不是空白、也不是假 ✓）",
+              "还没告诉我它在哪儿" in (got.get("reconFail") or ""),
+              str(got.get("reconFail"))[:120])
 
 shutil.rmtree(tmp, ignore_errors=True)
 

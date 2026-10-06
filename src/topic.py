@@ -35,6 +35,7 @@ import os
 import urllib.parse
 
 import kcs as kcs_mod
+import reconcile
 import study
 import targets
 
@@ -895,6 +896,25 @@ textarea{width:100%;min-height:130px;padding:10px 12px;border-radius:9px;
   border:1px solid var(--line);background:var(--bg);color:var(--fg);font:inherit;
   font-size:14.5px;line-height:1.7;resize:vertical}
 textarea:focus{outline:2px solid var(--acc);border-color:transparent}
+/* ★ ③ 对账层：三段表 + 自由区。表体由 JS 按 reconcile.SECTIONS 渲染（行标记只有一份）。 */
+.forms{margin:10px 0}
+.fs{margin:0 0 14px}
+.fshead{display:flex;gap:10px;align-items:baseline;flex-wrap:wrap;margin:0 0 5px}
+.fshead .hint{font-size:12.5px;color:var(--dim)}
+table.ftab{width:100%;border-collapse:collapse;font-size:13.5px}
+table.ftab th{text-align:left;font-weight:600;color:var(--dim);font-size:12.5px;
+  padding:3px 6px;border-bottom:1px solid var(--line)}
+table.ftab td{padding:2px 4px;border-bottom:1px solid var(--line);vertical-align:top}
+input.fcell{width:100%;padding:5px 8px;border-radius:7px;border:1px solid var(--line);
+  background:var(--bg);color:var(--fg);font:inherit;font-size:13.5px}
+input.fcell:focus{outline:2px solid var(--acc);border-color:transparent}
+button.addrow{font-size:12.5px;padding:3px 10px;margin-top:4px}
+button.delrow{font-size:12px;padding:2px 7px;color:var(--dim)}
+.fnotes{min-height:110px}
+.recon{white-space:pre-wrap;font-size:13px;line-height:1.75;margin:8px 0 0;
+  padding:0}
+.recon:not(:empty){background:var(--card);border:1px solid var(--line);
+  border-radius:9px;padding:10px 13px}
 button{font:inherit;font-size:14px;padding:7px 15px;border-radius:9px;cursor:pointer;
   border:1px solid var(--line);background:var(--card);color:var(--fg)}
 button:hover{border-color:var(--acc);color:var(--acc)}
@@ -1036,31 +1056,151 @@ function ping(){
     .then(function(j){
       if (!j || !j.ok){ srv.textContent = "（服务没在跑：双击桌面图标或「启动学习库.bat」）"; return; }
       srv.textContent = j.engine
-        ? "（服务在跑，模型可用 —— 它会先问你，别指望它直接给答案）"
+        ? "（服务在跑，模型可用 —— 事实题它会直接答，思考题会追着你问）"
         : "（服务在跑，但模型不可用：追问按钮会报错，设计稿照样能存）";
     })
     .catch(function(){ srv.textContent = "（服务没在跑：双击桌面图标或「启动学习库.bat」）"; });
 }
-function saveDesign(after){
-  var box = document.getElementById("design");
+// ---- ③ 对账层：结构化设计稿（三段表 + 自由区）-------------------------------
+// 表体**只有这一处**建行（服务端只出表头），行标记不许两处各写一遍。
+var SPEC = D.formspec || { sections: [] };
+function el(id){ return document.getElementById(id); }
+function specOf(key){
+  for (var i = 0; i < SPEC.sections.length; i++){
+    if (SPEC.sections[i].key === key) return SPEC.sections[i];
+  }
+  return null;
+}
+function addRow(key, values){
+  var tb = el("tb-" + key), s = specOf(key);
+  if (!tb || !s) return;
+  var tr = document.createElement("tr"), i;
+  for (i = 0; i < s.cols.length; i++){
+    var c = s.cols[i];
+    var td = document.createElement("td");
+    var inp = document.createElement("input");
+    inp.type = "text"; inp.className = "fcell";
+    inp.setAttribute("data-col", c.k);
+    inp.placeholder = c.label;
+    inp.value = (values && values[c.k]) || "";
+    td.appendChild(inp); tr.appendChild(td);
+  }
+  var td2 = document.createElement("td");
+  var b = document.createElement("button");
+  b.type = "button"; b.className = "delrow"; b.textContent = "✕";
+  b.addEventListener("click", function(){ tr.parentNode.removeChild(tr); });
+  td2.appendChild(b); tr.appendChild(td2);
+  tb.appendChild(tr);
+}
+function collectForm(){
+  var f = { notes: (el("notes") && el("notes").value) || "" }, i, j, k;
+  for (i = 0; i < SPEC.sections.length; i++){
+    var s = SPEC.sections[i], tb = el("tb-" + s.key), rows = [];
+    if (tb){
+      var trs = tb.getElementsByTagName("tr");
+      for (j = 0; j < trs.length; j++){
+        var ins = trs[j].getElementsByTagName("input"), one = {}, any = false;
+        for (k = 0; k < ins.length; k++){
+          var col = ins[k].getAttribute("data-col");
+          one[col] = ins[k].value;
+          if (ins[k].value && ins[k].value.replace(/\\s/g, "")) any = true;
+        }
+        if (any) rows.push(one);
+      }
+    }
+    f[s.key] = rows;
+  }
+  return f;
+}
+// 交给评审的那段文字：把表摊成人读的样子（评审看的是设计本身，不是表格结构）
+function formText(){
+  var f = collectForm(), out = [], i, j, k;
+  for (i = 0; i < SPEC.sections.length; i++){
+    var s = SPEC.sections[i], rows = f[s.key] || [];
+    if (!rows.length) continue;
+    out.push(s.title + "：");
+    for (j = 0; j < rows.length; j++){
+      var bits = [];
+      for (k = 0; k < s.cols.length; k++){
+        var v = (rows[j][s.cols[k].k] || "").replace(/^\\s+|\\s+$/g, "");
+        if (v) bits.push(s.cols[k].label + "：" + v);
+      }
+      out.push("  " + (j + 1) + ". " + bits.join("；"));
+    }
+  }
+  var nt = (f.notes || "").replace(/^\\s+|\\s+$/g, "");
+  if (nt) out.push("自由区：" + nt);
+  return out.join(String.fromCharCode(10));
+}
+function saveForm(after){
+  var f = collectForm();
   msg.textContent = "保存中…";
-  post("/api/design", { course: D.topic, lesson: D.lesson, qid: "design",
-                        text: box.value }, function(j){
+  post("/api/design-form", { course: D.topic, lesson: D.lesson, qid: "design",
+                             form: f }, function(j){
     if (j && j.ok){
-      msg.textContent = "已存进账本（" + (j.chars || 0) + " 字）· 换设备/清缓存都还在";
+      msg.textContent = "已存进账本（" + (j.n_rows || 0) + " 行）· 换设备/清缓存都还在";
       after && after();
     } else {
       msg.textContent = "没存上：" + ((j && j.msg) || "未知错误");
     }
   });
 }
+function renderRecon(j){
+  var out = el("reconout");
+  if (!out) return;
+  if (!j || !j.ok){ out.textContent = "对不了账：" + ((j && j.msg) || "未知错误"); return; }
+  if (j.empty){ out.textContent = j.msg || "设计稿还是空的"; return; }
+  var s = j.summary || {}, parts = [];
+  parts.push("✓ " + (s.ok || 0) + " · ✗ " + (s.bad || 0) + " · ？ " + (s.unknown || 0)
+    + "（靶子 " + (j.n_files || 0) + " 个 js 文件 · 扫于 " + (j.at || "?")
+    + (j.commit ? " · commit " + j.commit : "") + "）");
+  var items = j.items || [];
+  for (var i = 0; i < items.length; i++){
+    var it = items[i];
+    var mark = it.status === "ok" ? "✓" : (it.status === "bad" ? "✗" : "？");
+    var line = mark + " " + it.subject + " —— " + it.expect;
+    if (it.got) line += "｜" + it.got;
+    if (it.note) line += "（" + it.note + "）";
+    parts.push(line);
+  }
+  parts.push(j.untouched
+    ? "（跑完比对过目录指纹：靶子一个字节都没动）"
+    : "⚠️ 注意：靶子目录被改动了！");
+  out.textContent = parts.join(String.fromCharCode(10));
+}
+function runRecon(){
+  // 先存再对：对账读的是**账本里那份**（页面上的未保存改动不算数）
+  saveForm(function(){
+    var out = el("reconout");
+    if (out) out.textContent = "对账中…";
+    post("/api/reconcile", { course: D.topic, lesson: D.lesson, qid: "design",
+                             target: D.target || "game" }, renderRecon);
+  });
+}
+// 把账本里那份画回来（空表就先给一行，不然没人知道能填）
+(function(){
+  var f = D.form || {}, i, j;
+  for (i = 0; i < SPEC.sections.length; i++){
+    var s = SPEC.sections[i], rows = f[s.key] || [];
+    for (j = 0; j < rows.length; j++) addRow(s.key, rows[j]);
+    if (!rows.length) addRow(s.key, null);
+  }
+  var n = el("notes");
+  if (n) n.value = f.notes || "";
+  var btns = document.getElementsByClassName("addrow");
+  for (i = 0; i < btns.length; i++){
+    (function(b){ b.addEventListener("click", function(){
+      addRow(b.getAttribute("data-fs"), null);
+    }); })(btns[i]);
+  }
+})();
 function ask(question){
   if (!question) return;
   turn("me", question);
   var wait = turn("ai", "…");
   post("/api/ask", { course: D.topic, session: D.lesson, lesson: D.lesson,
                      page: D.page, question: question,
-                     selection: (document.getElementById("design").value || "").slice(0, 1500),
+                     selection: formText().slice(0, 1500),
                      page_text: D.ctx || "", tid: tid }, function(j){
     wait.textContent = (j && j.ok) ? j.text : ("（没能问到：" + ((j && j.msg) || "未知错误") + "）");
     if (j && j.ok && j.gave_answer){
@@ -1071,11 +1211,12 @@ function ask(question){
     }
   });
 }
-document.getElementById("save").addEventListener("click", function(){ saveDesign(); });
+document.getElementById("save").addEventListener("click", function(){ saveForm(); });
+document.getElementById("recon").addEventListener("click", function(){ runRecon(); });
 document.getElementById("submit").addEventListener("click", function(){
-  var v = (document.getElementById("design").value || "").trim();
-  if (v.length < 20){ msg.textContent = "先把设计写上两句再交（太短了它问不出东西）"; return; }
-  saveDesign(function(){
+  var v = formText().trim();
+  if (v.length < 20){ msg.textContent = "先把三张表填上两句再交（太短了它问不出东西）"; return; }
+  saveForm(function(){
     ask("这是我的设计，请当评审：先别给答案，指出里面的问题并追问我。");
   });
 });
@@ -1212,6 +1353,34 @@ def past_turns_html(library_root: str, topic: str, unit_id: str) -> str:
     return "".join(out)
 
 
+def form_html() -> str:
+    """③ 对账层那三段表 + 自由区的**骨架**（表体故意留空）。
+
+    为什么表体交给 JS 渲染：行标记（一个格子 = 一个 input + 删除按钮）只能有**一份**。
+    服务端渲染一遍、JS 再加行时又写一遍 —— 两处必然漂移（本项目的老毛病）。
+    所以：Python 只出表头与容器，行由 JS 按 `reconcile.SECTIONS` 建，
+    账本里已有那份通过 `D.form` 喂给它。声明在 `reconcile.SECTIONS`，改那里页面就变。
+    """
+    out = ['<div class="forms">']
+    for s in reconcile.SECTIONS:
+        out.append(f'<div class="fs" data-fs="{s["key"]}">'
+                   f'<div class="fshead"><b>{esc(s["no"])} {esc(s["title"])}</b>'
+                   f'<span class="hint">{esc(s["hint"])}</span></div>'
+                   f'<table class="ftab"><thead><tr>')
+        for c in s["cols"]:
+            out.append(f'<th>{esc(c["label"])}</th>')
+        out.append('</tr></thead><tbody id="tb-' + s["key"] + '"></tbody></table>'
+                   f'<button type="button" class="addrow" data-fs="{s["key"]}">'
+                   '+ 加一行</button></div>')
+    n = reconcile.NOTES
+    out.append('<div class="fs"><div class="fshead">'
+               f'<b>{esc(n["label"])}</b></div>'
+               f'<textarea id="{n["key"]}" class="fnotes" '
+               'placeholder="写多烂都行，但要落到字上（比如：要证明这个边界划错了，得改哪个文件）…">'
+               '</textarea></div></div>')
+    return "".join(out)
+
+
 def render_unit(library_root: str, topic: str, unit_id: str) -> str:
     """单元页 = Q6 的固定五步。数据全部来自账本。"""
     ch = unit_of(library_root, topic, unit_id)
@@ -1220,8 +1389,15 @@ def render_unit(library_root: str, topic: str, unit_id: str) -> str:
     u = ch.get("unit") or {}
     seq = week_no(unit_id)
     lesson = lesson_id(topic, unit_id)
-    rec = (study.load_study(cdir_of(library_root, topic)).get("lessons") or {}).get(lesson) or {}
-    design = str((rec.get("answers") or {}).get("design") or "")
+    cdir = cdir_of(library_root, topic)
+    rec = (study.load_study(cdir).get("lessons") or {}).get(lesson) or {}
+    # ③ 对账层：账本里那份结构化设计稿 → 画回页面（唯一真相源是账本，不是 localStorage）
+    form = reconcile.normalize(study.form_of(cdir, lesson))
+    # 旧的自由文本稿（功能上线前写在 answers.design 里的）**只读迁到自由区**：
+    # 不删、不覆盖已填的表单，只是别让它看不见。
+    legacy = str((rec.get("answers") or {}).get("design") or "")
+    if legacy and not str(form.get(reconcile.NOTES["key"]) or "").strip():
+        form[reconcile.NOTES["key"]] = legacy[:reconcile.MAX_CELL * 4]
 
     # 交给 AI 的背景：本周输入 + 设计题（它得知道你在答什么）
     ctx = (f"【第 {seq} 周 · {ch.get('label')}】\n"
@@ -1230,7 +1406,10 @@ def render_unit(library_root: str, topic: str, unit_id: str) -> str:
            f"【设计题】{u['task']['title']}\n{u['task']['brief']}\n"
            f"交付：{'；'.join(u['task']['deliver'])}\n")
     payload = {"topic": topic, "lesson": lesson, "unit": unit_id, "page": seq,
-               "ctx": ctx}
+               "ctx": ctx, "form": form,
+               # 页面照这份声明建表格（表头在 HTML 里，行由 JS 建）
+               "formspec": {"sections": reconcile.SECTIONS, "notes": reconcile.NOTES},
+               "target": (list(u.get("targets") or []) or ["game"])[0]}
     ev_html, checks = evidence_html(library_root, u, list(u.get("targets") or []))
     payload["checks"] = checks
 
@@ -1268,12 +1447,14 @@ def render_unit(library_root: str, topic: str, unit_id: str) -> str:
     for d in u["task"]["deliver"]:
         body.append(f"<li>{esc(d)}</li>")
     body += ['</ul></div>',
-             '<div class="hint">写多烂都行，但要落到字上 —— 只有落到字上，'
-             '评审才有东西可问。</div>',
-             f'<textarea id="design" placeholder="在这里写你的设计（它的题目在上面）…">'
-             f'{esc(design)}</textarea>',
+             '<div class="hint">三张表填完点「保存到账本」；点「跑对账」会拿你写的去比'
+             '靶子<b>现扫</b>的事实（哪个文件在、谁依赖谁 —— 这是<b>程序判</b>的，'
+             '不靠模型；判不了的格子它会老实标「？」）。</div>',
+             form_html(),
              '<div class="row"><button id="save" class="primary">保存到账本</button>'
-             '<span class="hint" id="savemsg"></span></div></section>',
+             '<button id="recon">跑对账（比现扫的事实）</button>'
+             '<span class="hint" id="savemsg"></span></div>',
+             '<div id="reconout" class="recon"></div></section>',
 
              '<section class="step"><div class="no">③</div><h2>交给评审</h2>',
              # ★ 2026-10-05 修正：这里原来写着老阶梯口径（「先追问、不直接给答案：

@@ -341,6 +341,41 @@ def answers_of(library_root: str, lesson: str) -> dict:
     return {str(k): str(v) for k, v in out.items()} if isinstance(out, dict) else {}
 
 
+def save_form(library_root: str, lesson: str, qid: str, body: object) -> dict:
+    """把一份**结构化设计稿**（专题 ③ 对账层那三段表）存进账本。
+
+    为什么新开一个 `forms` 键，而不是塞进 `answers`：`answers` 是
+    `{qid: 字符串}`（自由文本，别处也在用）；表单是 dict，混进去会让每个读它的
+    地方都得判类型。两者各管各的，**旧的自由文本稿（`answers.design`）只读保留**，
+    不自动改写、更不删除。
+
+    形状由 `src/reconcile.py` 的 `SECTIONS` 声明、`normalize()` 洗 ——
+    本函数只负责**存**（账本层不认识具体有几段表，那是内容层的事）。
+    """
+    lesson = (lesson or "").strip()
+    qid = (qid or "design").strip() or "design"
+    if not lesson:
+        return {"ok": False, "msg": "缺 lesson"}
+    payload = dict(body) if isinstance(body, dict) else {}
+    payload["at"] = _now()
+    doc = load_study(library_root)
+    rec = doc.setdefault("lessons", {}).setdefault(lesson, {})
+    rec.setdefault("forms", {})[qid] = payload
+    rec["last_form_at"] = payload["at"]
+    save_study(library_root, doc)
+    n_rows = sum(len(v) for v in payload.values() if isinstance(v, list))
+    return {"ok": True, "lesson": lesson, "qid": qid, "at": payload["at"],
+            "n_rows": n_rows}
+
+
+def form_of(library_root: str, lesson: str, qid: str = "design") -> dict:
+    """读回一份结构化设计稿。**没有就给空表**（页面第一次打开就是这种，不炸）。"""
+    rec = (load_study(library_root).get("lessons") or {}).get((lesson or "").strip()) or {}
+    key = (qid or "design").strip() or "design"
+    got = (rec.get("forms") or {}).get(key) or {}
+    return dict(got) if isinstance(got, dict) else {}
+
+
 def _study_roots(root: str) -> list[str]:
     """把 `root` 解析成"真有 study 账本的那些目录"。
 
