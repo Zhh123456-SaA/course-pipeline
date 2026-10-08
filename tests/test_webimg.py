@@ -230,15 +230,15 @@ def _fake_gate(path, concept):
 
 check("★ 没 key 时给人话（不是 500、不是空白）",
       (lambda r: (not r["ok"]) and ".exa.key" in r["msg"])(
-          W.find_images(LIB, COURSE, "cell membrane", prog_dir=PROGD)),
-      str(W.find_images(LIB, COURSE, "cell membrane", prog_dir=PROGD))[:120])
+          W.find_images(CDIR, COURSE, "cell membrane", prog_dir=PROGD)),
+      str(W.find_images(CDIR, COURSE, "cell membrane", prog_dir=PROGD))[:120])
 
 # 放一个 key 文件（测试用的是假 key，绝不出网）
 with open(W.key_path(PROGD), "w", encoding="utf-8") as f:
     f.write("# 测试用的假 key\nfake-key-123\n")
 check("★ key 文件按行读、跳过注释", W.load_key(PROGD) == "fake-key-123")
 
-res = W.find_images(LIB, COURSE, "cell membrane", concept="细胞膜",
+res = W.find_images(CDIR, COURSE, "cell membrane", concept="细胞膜",
                     prog_dir=PROGD, search=_fake_search_ok,
                     fetch=_fake_fetch, gate=_fake_gate)
 check("★ 一条龙跑通：白名单外的丢、下不动的丢、闸门否掉的丢，其余收下",
@@ -251,54 +251,102 @@ check("  记账为「过了闸门」", img.get("gate") is True)
 check("★ 闸门否掉的那张**不在库里**（库里只该有核对过的图）",
       not any(f.endswith(".jpg") for f in os.listdir(W.web_dir(CDIR))),
       str(sorted(os.listdir(W.web_dir(CDIR)))))
-led = W.load_ledger(LIB)
+led = W.load_ledger(CDIR)
 check("★ 缓存账本记了检索词与图片出处（内容寻址的键）",
       W.query_key("cell membrane") in led["by_query"]
       and img["sha1"] in led["by_sha1"], str(list(led["by_query"]))[:80])
 check("  出处里含原页 URL（图丢了能重取）",
       led["by_sha1"][img["sha1"]]["url"] == img["url"])
 
-_led_bytes = open(W.ledger_path(LIB), "rb").read()
+_led_bytes = open(W.ledger_path(CDIR), "rb").read()
 
 
 def _boom_search(q, key):
     raise AssertionError("命中缓存时**不许**再搜（白花额度）")
 
 
-res2 = W.find_images(LIB, COURSE, "cell membrane", prog_dir=PROGD,
+res2 = W.find_images(CDIR, COURSE, "cell membrane", prog_dir=PROGD,
                      search=_boom_search, fetch=_fake_fetch, gate=_fake_gate)
 check("★ 同一个检索词第二次：命中缓存、不再搜（幂等 + 省额度）",
       res2.get("cached") is True and len(res2["images"]) == 1, str(res2)[:120])
 check("  缓存命中时账本一个字节都没变",
-      open(W.ledger_path(LIB), "rb").read() == _led_bytes)
+      open(W.ledger_path(CDIR), "rb").read() == _led_bytes)
 check("  force=True 时会重搜（留一个手动重取的口子）",
-      W.find_images(LIB, COURSE, "cell membrane", prog_dir=PROGD, force=True,
+      W.find_images(CDIR, COURSE, "cell membrane", prog_dir=PROGD, force=True,
                     search=lambda q, k: [], fetch=_fake_fetch,
                     gate=_fake_gate).get("cached") is False)
 check("★ 搜索抛异常 → 给人话（不把 500 甩到页面）",
       (lambda r: (not r["ok"]) and "搜图失败" in r["msg"])(
-          W.find_images(LIB, COURSE, "new query", prog_dir=PROGD,
+          W.find_images(CDIR, COURSE, "new query", prog_dir=PROGD,
                         search=_boom_search, fetch=_fake_fetch, gate=_fake_gate)))
-check("  空检索词也不搜", W.find_images(LIB, COURSE, "", prog_dir=PROGD)["ok"] is False)
+check("  空检索词也不搜", W.find_images(CDIR, COURSE, "", prog_dir=PROGD)["ok"] is False)
 
 # ---------------------------------------------------------------- 7 挂进账本 + 三处读同一份
 
 LES = "生物:01 GC01:第1讲:survey"
-n = S.append_images(LIB, LES, 12, "m12-1_2_3_4", "cell membrane", res["images"])
+n = S.append_images(CDIR, LES, 12, "m12-1_2_3_4", "cell membrane", res["images"])
 check("★ 图挂进账本（页面/笔记/卡片读同一份）", n == 1, str(n))
 check("  同一张图挂第二次不重复记",
-      S.append_images(LIB, LES, 12, "m12-1_2_3_4", "cell membrane", res["images"]) == 0)
+      S.append_images(CDIR, LES, 12, "m12-1_2_3_4", "cell membrane", res["images"]) == 0)
 check("  换个对话编号算另一处（同一张图可以在别处再出现）",
-      S.append_images(LIB, LES, 12, "m12-9_9_9_9", "cell membrane", res["images"]) == 1)
+      S.append_images(CDIR, LES, 12, "m12-9_9_9_9", "cell membrane", res["images"]) == 1)
 check("  按节 / 按页过滤都对",
-      len(S.images_of(LIB, LES)) == 2 and len(S.images_of(LIB, LES, 12)) == 2
-      and S.images_of(LIB, LES, 99) == [] and S.images_of(LIB, "别的节") == [])
+      len(S.images_of(CDIR, LES)) == 2 and len(S.images_of(CDIR, LES, 12)) == 2
+      and S.images_of(CDIR, LES, 99) == [] and S.images_of(CDIR, "别的节") == [])
 check("  传库根也能读（和 ladder_of 同一套解析）", len(S.images_of(LIB)) == 2)
 
-page_imgs = W.images_for_page(LIB, LES, 12)
+page_imgs = W.images_for_page(CDIR, LES, 12)
 check("★ 页面/笔记直接用得上的形式：file + src 都齐",
       page_imgs and page_imgs[0]["file"].endswith(".png")
       and page_imgs[0]["src"].startswith("/assets/"), str(page_imgs)[:160])
+
+check("★ 账本落在**课程目录**下（库的 .gitignore 只放行 /*/.ledger/**；放库根就不入库）",
+      os.path.isfile(os.path.join(CDIR, ".ledger", "webimg.json"))
+      and not os.path.isfile(os.path.join(LIB, ".ledger", "webimg.json")),
+      str(sorted(os.listdir(os.path.join(LIB, ".ledger")))) if os.path.isdir(os.path.join(LIB, ".ledger")) else "无")
+
+# ---------------------------------------------------------------- 8 笔记出口
+
+import render as R  # noqa: E402
+
+LEC = {"id": "01 GC01", "slug": "01-GC01", "file": "01.pptx", "page_count": 2,
+       "pages": [{"no": 1, "text": "第一章正文", "image": "p001.png",
+                  "has_text_layer": True},
+                 {"no": 2, "text": "第二章正文", "image": "p002.png",
+                  "has_text_layer": True}]}
+IMG_OK = {"file": "ab.png", "caption": "流动镶嵌模型", "domain": "bkimg.cdn.bcebos.com",
+          "url": "https://bkimg.cdn.bcebos.com/a.png", "gate": True, "sha1": "ab"}
+IMG_UNCHECKED = {"file": "cd.jpg", "caption": "", "domain": "ncbi.nlm.nih.gov",
+                 "url": "https://cdn.ncbi.nlm.nih.gov/c.jpg", "gate": None, "sha1": "cd"}
+md = R.render_lecture_body("生物", LEC, include_images=False,
+                           images_by_page={1: [IMG_OK], 2: [IMG_UNCHECKED]})
+check("★ 笔记里出现配图（相对 notes/ 的路径，VS Code/Obsidian 都显示得出）",
+      "![流动镶嵌模型](../assets/web/ab.png)" in md, md[:200])
+check("★ 每张图都带来源链接（用户拍的版权口径：标出处）",
+      "配图来源：[bkimg.cdn.bcebos.com](https://bkimg.cdn.bcebos.com/a.png)" in md
+      and "仅供个人学习" in md)
+check("★ 没过闸门的图标「未经核对」（不假装核对过）", "（未经核对）" in md)
+check("  图注为空时用兜底词（不是裸 ![]()）", "![配图](../assets/web/cd.jpg)" in md)
+check("★ 配图挂在该页的知识点后面（概念旁边就是图）",
+      md.index("![流动镶嵌模型]") < md.index("### 第 2 页"), "顺序不对")
+check("★ 幂等：同样输入渲染两遍，字节一致",
+      md == R.render_lecture_body("生物", LEC, include_images=False,
+                                  images_by_page={1: [IMG_OK], 2: [IMG_UNCHECKED]}))
+check("  没配图的页不出现空标题", "#### 🖼 配图" not in
+      R.render_lecture_body("生物", LEC, include_images=False, images_by_page={}))
+
+_by_stem = W.images_by_page_for_stem(CDIR, "01 GC01")
+check("★ 按讲次取图（笔记按讲次生成、图挂在过课件那节课上，stem 是一致的那一层）",
+      set(_by_stem) == {12} and len(_by_stem.get(12) or []) == 1, str(_by_stem)[:160])
+check("★ 同一张图只留一次（它可能在好几轮对话里都被配到）",
+      len(_by_stem.get(12) or []) == 1)
+check("  别的讲次取不到图", W.images_by_page_for_stem(CDIR, "不存在的讲") == {})
+
+_src_render = open(os.path.join(PROJ, "src", "render.py"), encoding="utf-8").read()
+_src_run = open(os.path.join(PROJ, "run.py"), encoding="utf-8").read()
+check("★ 渲染管线真的把图传进去（不是写了函数没人调）",
+      "images_by_page=img_page" in _src_run
+      and "webimg.images_by_page_for_stem(" in _src_run)
 
 # ---------------------------------------------------------------- 汇总
 

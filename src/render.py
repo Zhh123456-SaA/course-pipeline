@@ -430,24 +430,51 @@ def render_overview_body(course: str, chapters: list[dict]) -> str:
     return "\n".join(out).rstrip() + "\n"
 
 
+def render_images_md(imgs: list[dict]) -> str:
+    """笔记里的一组**自动搜来的配图** + 来源。
+
+    图与来源**都要**（用户拍的版权口径：教育/百科白名单 + 标出处）。
+    图片路径是相对 `notes/` 的：`../assets/web/<sha1>.<ext>`（与既有
+    `../assets/<slug>/pNNN.png` 同一套相对路径纪律）。
+    """
+    out: list[str] = []
+    for it in imgs or []:
+        cap = str(it.get("caption") or "配图").strip() or "配图"
+        out.append(f"![{cap}](../assets/web/{it.get('file') or ''})")
+        bits: list[str] = []
+        if it.get("domain"):
+            url = str(it.get("url") or "")
+            bits.append(f"[{it['domain']}]({url})" if url else str(it["domain"]))
+        note = "（未经核对）" if it.get("gate") is None else ""
+        src_txt = "、".join(bits) or "（来源未记）"
+        out.append(f"> 配图来源：{src_txt}{note} ｜ 自动搜得，仅供个人学习，授权请自行确认")
+        out.append("")
+    return "\n".join(out).rstrip()
+
+
 def render_lecture_body(course: str, lecture: dict, include_images: bool = True,
                         annotations_by_page: dict[int, list[dict]] | None = None,
                         kcs: list[dict] | None = None,
                         outline: dict | None = None,
-                        threads_by_page: dict[int, list[dict]] | None = None) -> str:
+                        threads_by_page: dict[int, list[dict]] | None = None,
+                        images_by_page: dict[int, list[dict]] | None = None) -> str:
     """渲染一篇讲义笔记的「生成块」内容。
 
     `annotations_by_page`：来自 ppt-deepreader 的框选追问（归档通道搬进来的）。
     `kcs`：从这一讲提炼出来的知识点（S2），按页挂到对应页面下面。
     `threads_by_page`：**你在这套页面上和 AI 的对话**（子对话），同样按页挂。
+    `images_by_page`：**自动搜来的配图**（`webimg.images_by_page_for_stem`），
+    挂在知识点后面 —— 概念旁边就是图，翻笔记复习时不用另开一个窗口找。
 
-    每页的顺序固定为：**讲义原文 → 知识点 → AI 追问记录 → 我和 AI 的对话 → 我的手写批注位**。
+    每页的顺序固定为：**讲义原文 → 知识点 → 配图 → AI 追问记录 →
+    我和 AI 的对话 → 我的手写批注位**。
     """
     import archive as _archive   # 延迟导入，避免模块级循环依赖
     import kcs as _kcs
 
     ann_by_page = annotations_by_page or {}
     th_by_page = threads_by_page or {}
+    img_by_page = images_by_page or {}
     kc_list = kcs or []
     out: list[str] = []
     head = lecture.get("running_head") or ""
@@ -505,6 +532,15 @@ def render_lecture_body(course: str, lecture: dict, include_images: bool = True,
             for k in page_kcs:
                 out.append(render_kc_block(k))
                 out.append("")
+
+        # 🖼 自动搜来的配图（判据 `../.ai-memory/web-images-req.md`）：
+        #    挂在知识点后面 —— 概念旁边就是图，来源也一并标上（用户拍的版权口径）。
+        if img_by_page.get(no):
+            out.append("")
+            out.append("#### 🖼 配图（自动搜得，来源已标）")
+            out.append("")
+            out.append(render_images_md(img_by_page[no]))
+            out.append("")
 
         # 归档进来的 AI 追问记录（来自逐页精读器的框选提问）
         for a in ann_by_page.get(no, []):

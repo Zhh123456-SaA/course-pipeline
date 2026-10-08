@@ -361,10 +361,15 @@ def query_key(query: str) -> str:
 
 # ---------------------------------------------------------------- 主流程
 
-def find_images(library_root: str, course: str, query: str, concept: str = "",
+def find_images(course_dir: str, course: str, query: str, concept: str = "",
                 prog_dir: str = "", *, force: bool = False,
                 search=None, fetch=None, gate=None) -> dict:
     """一条龙：搜 → 白名单过滤 → 下载 → 落盘 → 闸门 → 记账。
+
+    ★ 第一个参数是**课程目录**（不是库根）—— 和 `study.*` 的约定一致：
+      账本必须落在 `<库>/<课>/.ledger/` 下，因为学习库的 `.gitignore` 只放行
+      `/*/.ledger/**`（放在库根 `.ledger/` 的账本**不会入库**）。
+      `course` 只用来拼页面地址 `/assets/<课>/web/…`。
 
     `search/fetch/gate` 是给测试注入的（缺省用真实现）。返回
     `{ok, query, tried, images:[{sha1, ext, url, domain, caption, gate, at}], cached}`。
@@ -377,7 +382,7 @@ def find_images(library_root: str, course: str, query: str, concept: str = "",
     if not key:
         return {"ok": False, "msg": no_key_msg(prog)}
 
-    cache = load_ledger(library_root)
+    cache = load_ledger(course_dir)
     ck = query_key(q)
     if not force and ck in (cache.get("by_query") or {}):
         ent = cache["by_query"][ck]
@@ -393,7 +398,6 @@ def find_images(library_root: str, course: str, query: str, concept: str = "",
     except Exception as e:  # noqa: BLE001
         return {"ok": False, "msg": f"搜图失败：{type(e).__name__}: {e}"}
 
-    course_dir = os.path.join(library_root, course)
     kept: list[dict] = []
     for u in urls:
         if len(kept) >= MAX_IMAGES:
@@ -421,7 +425,7 @@ def find_images(library_root: str, course: str, query: str, concept: str = "",
 
     cache.setdefault("by_query", {})[ck] = {
         "query": q, "at": _now(), "tried": len(urls), "images": kept}
-    save_ledger(library_root, cache)
+    save_ledger(course_dir, cache)
     return {"ok": True, "cached": False, "query": q, "tried": len(urls),
             "images": kept}
 
@@ -431,7 +435,34 @@ def images_for_page(library_root: str, lesson: str, page: int = 0) -> list[dict]
     import study
     out: list[dict] = []
     for it in study.images_of(library_root, lesson, page):
-        course = it.get("lesson", "").split(":")[0]
+        course = (it.get("lesson") or "").split(":")[0]
         name = f"{it.get('sha1')}{it.get('ext') or '.png'}"
         out.append({**it, "file": name, "src": image_rel(course, name)})
+    return out
+
+
+def images_by_page_for_stem(course_dir: str, stem: str) -> dict:
+    """这一**讲**配过的图，按页分组 —— 给 Obsidian 笔记用。
+
+    ★ 第一个参数是**课程目录**（与 `study.*` 一致）。
+
+    为什么按 `stem` 而不是按 lesson id：图挂在**你当时看的那节课**上
+    （过课件 = `<课>:<stem>:<stem>:survey`），而笔记是**按讲次**生成的
+    （`<课>:<stem>:<讲次>:<课型>`）—— 两边 id 不一样，`stem` 才是一致的那一层。
+
+    **同一张图只留一次**（它可能在好几轮对话里都被配到），否则笔记里会出现同一张图三遍。
+    """
+    import study
+    out: dict = {}
+    seen: set = set()
+    for it in study.images_of(course_dir):
+        if study.stem_of(it.get("lesson") or "") != stem:
+            continue
+        sha = str(it.get("sha1") or "")
+        if not sha or sha in seen:
+            continue
+        seen.add(sha)
+        page = int(it.get("p") or 0)
+        out.setdefault(page, []).append(
+            {**it, "file": f"{sha}{it.get('ext') or '.png'}"})
     return out

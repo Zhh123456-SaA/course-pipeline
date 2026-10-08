@@ -45,6 +45,7 @@ import qa  # noqa: E402
 import render  # noqa: E402
 import targets as targets_mod  # noqa: E402
 import topic as topic_mod  # noqa: E402
+import webimg  # noqa: E402
 
 def library_root() -> str:
     """学习库（讲义 + Obsidian 笔记 + Anki 账本）的根目录。
@@ -186,11 +187,15 @@ def cmd_render(course: str, images: bool = True) -> list[str]:
 
         lec_kcs = kcs_by_lecture.get(stem) or []
         th_page = render.render_threads_by_page(th_by_stem.get(stem, []))
+        # 🖼 自动搜来的配图（按讲次取：图挂在"过课件"那节课上，笔记按讲次生成；
+        #    第一个参数是**课程目录** —— 与 study.* 一致）
+        img_page = webimg.images_by_page_for_stem(root, stem)
         body = render.render_lecture_body(course, data, include_images=images,
                                           annotations_by_page=ann_by_page,
                                           kcs=lec_kcs,
                                           outline=outline_by_lecture.get(stem),
-                                          threads_by_page=th_page)
+                                          threads_by_page=th_page,
+                                          images_by_page=img_page)
         note_name = f"{stem}.md"
         title = stem
         if data.get("running_head"):
