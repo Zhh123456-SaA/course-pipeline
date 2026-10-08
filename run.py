@@ -393,9 +393,18 @@ def cmd_cards(course: str, sync: bool = False, rebuild: bool = False,
         threads = study.threads_of(root, lesson)
         if not threads:
             continue
+        # ★ 自动搜来的配图：按 (对话编号, 页) 分组喂给出卡器（判据 web-images-req.md）。
+        #   path 用绝对路径 —— Anki 的 store_media 要的是文件路径。
+        by_tid: dict = {}
+        for it in webimg.images_for_page(root, lesson):
+            key = (str(it.get("tid") or ""), int(it.get("p") or 0))
+            by_tid.setdefault(key, []).append({
+                "path": os.path.join(webimg.web_dir(root), str(it.get("file") or "")),
+                "domain": it.get("domain") or "", "url": it.get("url") or "",
+                "caption": it.get("caption") or ""})
         made, skipped = cards_mod.build_cards_from_threads(
             course, lesson, src.get("file", ""), src.get("sha256", ""), threads,
-            question_provider=provider)
+            question_provider=provider, images_by_tid=by_tid)
         all_cards += made
         all_skipped += skipped
         n_th_cards += len(made)

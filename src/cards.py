@@ -173,7 +173,8 @@ def _strip_tail_question(text: str) -> tuple[str, str]:
 
 def build_cards_from_threads(course: str, lesson_label: str, source_file: str,
                              sha: str, threads: list[dict],
-                             question_provider=None) -> tuple[list[dict], list[dict]]:
+                             question_provider=None,
+                             images_by_tid: dict | None = None) -> tuple[list[dict], list[dict]]:
     """**一段段子对话** → 卡片。
 
     只在「AI 真的给了讲解」的那一轮出卡（见 `thread_turn_cardable`）：
@@ -183,10 +184,14 @@ def build_cards_from_threads(course: str, lesson_label: str, source_file: str,
     题面拿不出来时（你那一轮说的是「不知道啊」「是的」这类表态）：
     给了 `question_provider` 就**用 AI 从解答反推一道题**（复用既有机制与质量闸门），
     没给就跳过并如实说明原因 —— 绝不硬塞一个凑数的题面。
+
+    `images_by_tid`：自动搜来的配图，键 `(对话编号, 页号)` → `[{path, domain, url}]`；
+    一段对话的图只挂在**第一张**做出来的卡上（否则同一张图出三张卡）。
     """
     out: list[dict] = []
     skipped: list[dict] = []
     deck = f"课程::{course}"
+    _pic_used: set = set()      # 哪些对话的配图已经挂过了（一段只挂第一张卡）
 
     for th in threads:
         page = int(th.get("page") or 0)
@@ -232,18 +237,35 @@ def build_cards_from_threads(course: str, lesson_label: str, source_file: str,
                     continue
             # 框里读出来的原文当语境（有就用，没有就纯问题 —— 不硬凑）
             ctx = (t.get("sel") or "").strip()
+            # ★ 自动搜来的配图（判据 ../.ai-memory/web-images-req.md）：
+            #   一段对话里的图**只挂在第一张做出来的卡**上（否则同一张图出三张卡），
+            #   并把出处写进卡背 —— 用户拍的版权口径是"必须标出处"。
+            back_txt, card_pic = back, None
+            th_pics = (images_by_tid or {}).get((tid, int(page))) or []
+            if th_pics and tid not in _pic_used:
+                _pic_used.add(tid)
+                first_pic = th_pics[0]
+                card_pic = first_pic.get("path") or None
+                src_bits = []
+                if first_pic.get("domain"):
+                    src_bits.append(str(first_pic["domain"]))
+                if first_pic.get("url"):
+                    src_bits.append(str(first_pic["url"]))
+                back_txt = (back + "\n\n配图来源：" + "｜".join(src_bits)
+                            + "（自动搜得，仅供个人学习，授权请自行确认）")
             out.append({
                 "id": thread_card_id(sha, page, tid, i),
                 "deck": deck,
                 "fields": {
                     "Front": render_front(ctx, front_q),
-                    "Back": render_back(back, "", source),
+                    "Back": render_back(back_txt, "", source),
                 },
                 "tags": ["course-pipeline", course, lesson_label, f"p{page}",
                          "对话"] + (["AI出题"] if front_kind == "ai" else []),
                 "source": {**source, "kind": "thread", "tid": tid, "turn": i,
                            "front_kind": front_kind, "reverse_q": rev_q},
                 "crop": None,
+                "img": card_pic,
             })
     return out, skipped
 
@@ -811,9 +833,13 @@ def sync_to_anki(library_root: str, cards: list[dict], model: str | None = None,
         notes = []
         for c in to_add:
             media = None
-            if with_images and c.get("crop"):
-                fname = f"cp_{c['id'].replace(':', '_')}.jpg"
-                if ac.store_media(fname, c["crop"]):
+            # ★ 卡的配图：优先用**自动搜来的那张**（webimg），其次才是框选裁剪图。
+            #   媒体名用卡 id 派生 —— 与既有 crop 行为一致（幂等、不重名）。
+            pic = c.get("img") or c.get("crop")
+            if with_images and pic:
+                ext = os.path.splitext(str(pic))[1].lower() or ".jpg"
+                fname = f"cp_{c['id'].replace(':', '_')}{ext}"
+                if ac.store_media(fname, pic):
                     media = fname
             notes.append(to_anki_note(c, use_model, field_map, media))
         try:

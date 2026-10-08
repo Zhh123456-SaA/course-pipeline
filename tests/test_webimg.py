@@ -348,6 +348,44 @@ check("★ 渲染管线真的把图传进去（不是写了函数没人调）",
       "images_by_page=img_page" in _src_run
       and "webimg.images_by_page_for_stem(" in _src_run)
 
+# ---------------------------------------------------------------- 9 卡片出口
+
+import cards as C  # noqa: E402
+
+IMG_PATH = os.path.join(W.web_dir(CDIR), "ab.png")
+TH2 = [{"tid": "m12-1_2_3_4", "page": 12, "title": "细胞膜长什么样？", "n": 2,
+        "turns": [
+            {"q": "细胞膜长什么样？",
+             "a": "细胞膜是流动镶嵌模型：脂双层为骨架，蛋白质嵌在其中，"
+                  "胆固醇负责调节流动性。", "gave_answer": True},
+            {"q": "那胆固醇呢？",
+             "a": "胆固醇插在脂双层里，低温时防止脂肪酸尾排得太整齐、"
+                  "高温时限制流动，等于一个缓冲器。", "gave_answer": True}]}]
+_c, _sk = C.build_cards_from_threads(
+    "生物", "生物:01 GC01:第1讲:survey", "01.pptx", "a" * 40, TH2,
+    images_by_tid={("m12-1_2_3_4", 12): [{"path": IMG_PATH,
+                                          "domain": "bkimg.cdn.bcebos.com",
+                                          "url": "https://bkimg.cdn.bcebos.com/a.png"}]})
+check("  准备：这段出了两张卡（两轮都给了讲解）", len(_c) == 2, str(len(_c)))
+check("★ 卡背带上配图与出处（用户拍的版权口径：必须标出处）",
+      _c[0]["fields"]["Back"].count("配图来源") == 1
+      and "bkimg.cdn.bcebos.com" in _c[0]["fields"]["Back"]
+      and "授权请自行确认" in _c[0]["fields"]["Back"], _c[0]["fields"]["Back"][-120:])
+check("★ 配图的文件路径挂在卡上（Anki 那边靠它传媒体）",
+      _c[0].get("img") == IMG_PATH, str(_c[0].get("img")))
+check("★ 一段对话的图**只挂第一张卡**（否则同一张图出三张卡）",
+      _c[0].get("img") == IMG_PATH and _c[1].get("img") is None,
+      f"{_c[0].get('img')} / {_c[1].get('img')}")
+_c2, _ = C.build_cards_from_threads("生物", "L", "01.pptx", "a" * 40, TH2)
+check("  没配过图时：卡上没有图、也不写来源行（不硬凑）",
+      _c2[0].get("img") is None and "配图来源" not in _c2[0]["fields"]["Back"])
+check("★ 推到 Anki 时用**自动搜来的图**（没有它才退回框选裁剪图）",
+      'c.get("img") or c.get("crop")' in open(
+          os.path.join(PROJ, "src", "cards.py"), encoding="utf-8").read())
+_note = C.to_anki_note(_c[0], "Basic", {"Front": "Front", "Back": "Back"}, "cp_x.png")
+check("  卡背里真的会插 <img>（Anki 才显示得出图）",
+      '<img src="cp_x.png">' in _note["fields"]["Back"], _note["fields"]["Back"][-80:])
+
 # ---------------------------------------------------------------- 汇总
 
 for p in PASSES:
