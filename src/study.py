@@ -376,6 +376,67 @@ def form_of(library_root: str, lesson: str, qid: str = "design") -> dict:
     return dict(got) if isinstance(got, dict) else {}
 
 
+def append_images(library_root: str, lesson: str, page: int, tid: str, query: str,
+                  images: list) -> int:
+    """把**自动配图**挂到这一节（账本里）。返回新增条数。
+
+    为什么也进账本：页面、Obsidian 笔记、Anki 卡片**三处都要读同一份**，
+    各存一份必然漂移（本项目的铁律 1：账本是唯一真相源）。
+
+    去重键 = `(页, 对话编号, sha1)`：同一张图在同一个地方只记一次。
+    **不拿检索词当键** —— 换个说法可能捞到同一张图，那也算重复。
+    """
+    lesson = (lesson or "").strip()
+    if not lesson or not images:
+        return 0
+    doc = load_study(library_root)
+    rec = doc.setdefault("lessons", {}).setdefault(lesson, {})
+    lst = rec.setdefault("images", [])
+    seen = {(int(x.get("p") or 0), x.get("tid") or "", str(x.get("sha1") or ""))
+            for x in lst if isinstance(x, dict)}
+    n = 0
+    for it in images:
+        if not isinstance(it, dict) or not it.get("sha1"):
+            continue
+        key = (int(page or 0), (tid or "").strip(), str(it["sha1"]))
+        if key in seen:
+            continue
+        seen.add(key)
+        lst.append({"p": int(page or 0), "tid": (tid or "").strip(),
+                    "query": (query or "").strip()[:200],
+                    "sha1": str(it["sha1"]), "ext": str(it.get("ext") or ".png"),
+                    "url": str(it.get("url") or ""),
+                    "domain": str(it.get("domain") or ""),
+                    "caption": str(it.get("caption") or "")[:300],
+                    "gate": it.get("gate"),
+                    "at": str(it.get("at") or _now())})
+        n += 1
+    if n:
+        rec["last_image_at"] = _now()
+        save_study(library_root, doc)
+    return n
+
+
+def images_of(root: str, lesson: str = "", page: int = 0) -> list[dict]:
+    """取出配过的图（给了 `lesson` / `page` 就过滤）。
+
+    `root` 与 `ladder_of` 同一套解析：课程目录或库根都行。
+    """
+    out: list[dict] = []
+    for r in _study_roots(root):
+        for k, v in (load_study(r).get("lessons") or {}).items():
+            if lesson and k != lesson:
+                continue
+            for x in v.get("images") or []:
+                if not isinstance(x, dict):
+                    continue
+                if page and int(x.get("p") or 0) != int(page):
+                    continue
+                out.append(dict(x, lesson=k))
+    out.sort(key=lambda x: (x.get("at") or "", x.get("p") or 0))
+    return out
+
+
 def _study_roots(root: str) -> list[str]:
     """把 `root` 解析成"真有 study 账本的那些目录"。
 
