@@ -736,6 +736,10 @@ _NET_JS = """
         d.textContent = "（这一轮给了完整讲解 —— 记得自己再复述一遍才算真会）";
         flow.appendChild(d);
       }
+      // ★ 自动配图（判据 .ai-memory/web-images-req.md）：
+      //   模型在回答末尾自报 `【图】<检索词>`（服务端已把它从正文里剥掉，你不会看到那行），
+      //   这里只对那些"概念/结构类"的轮去联网找图；图存进你自己的库，断网也看得见。
+      if (j && j.ok && j.img_query) findImages(wait, j.img_query, q, tid, ctx.page);
       flow.scrollTop = flow.scrollHeight;
       // 这一段对话冒出来了 —— 默认展开，方便马上翻回去读
       if (j && j.ok && j.tid){
@@ -745,6 +749,56 @@ _NET_JS = """
       // 追问完刷新下面「我的对话」那一块（它从账本读的）
       if (window.__reloadLadder) window.__reloadLadder();
     });
+  }
+
+  // ---- 自动配图：拿模型自报的检索词去联网找"能看的图" --------------------------
+  // 图不是外链：服务端把它下载进 <课程>/assets/web/（内容寻址），这里只负责显示。
+  // 一律 createElement/textContent —— **不走 innerHTML**（模型给的东西永不当代码）。
+  function figureOf(it){
+    var f = document.createElement("figure");
+    f.className = "fig";
+    var im = document.createElement("img");
+    im.src = it.src || "";
+    im.alt = it.caption || "配图";
+    im.loading = "lazy";
+    var cap = document.createElement("figcaption");
+    var bits = [];
+    if (it.caption) bits.push(it.caption);
+    if (it.domain) bits.push("来源：" + it.domain + (it.gate === null ? "（未经核对）" : ""));
+    cap.textContent = bits.join(" · ");
+    f.appendChild(im);
+    f.appendChild(cap);
+    return f;
+  }
+  function findImages(anchor, query, question, tid, page){
+    var box = document.createElement("div");
+    box.className = "turn figs";
+    box.textContent = "🖼 正在找图…";
+    if (anchor.parentNode) anchor.parentNode.insertBefore(box, anchor.nextSibling);
+    var ok = srvPost("/api/find-image", {
+      course: window.__COURSE__ || "", lesson: document.body.dataset.lesson || "",
+      page: page || 0, tid: tid || "", query: query, concept: question || ""
+    }, function(j){
+      box.textContent = "";
+      if (!j || !j.ok){
+        box.textContent = "（没找成图：" + ((j && j.msg) || "未知错误") + "）";
+        return;
+      }
+      var imgs = j.images || [];
+      if (!imgs.length){
+        box.textContent = "（这次没找到能用的图 —— 候选被白名单 / 可达性 / 核对挡掉了）";
+        return;
+      }
+      for (var i = 0; i < imgs.length; i++) box.appendChild(figureOf(imgs[i]));
+      // 说清楚这些图的来路：自动搜的、存在你库里、来源已标
+      var note = document.createElement("div");
+      note.className = "hint";
+      note.textContent = "（图是自动搜来并**存进你学习库**的，来源标在每张下面；"
+                       + "授权请自行确认，仅供个人学习）";
+      box.appendChild(note);
+    });
+    if (!ok) box.textContent = "（没连上本地服务：配图要在「启动学习库.bat」的服务在跑时才可用）";
+    return box;   // 返回它：测试要真跑一遍看里面长什么样
   }
 """
 
@@ -840,6 +894,13 @@ figure.pg.tome figcaption{background:#2f6f4e}
 .turn.ai{background:#232830;color:#dfe4ea;margin-right:24px}
 .turn.note{background:#33290f;color:#e0c675;font-size:12px}
 .turn.ctx{background:#1e2126;color:#9aa0a6;font-size:12px;border:1px dashed #2c3036}
+/* ★ 自动配图（判据 .ai-memory/web-images-req.md）：图存在你库里，所以离线也显示。 */
+.turn.figs{background:#1a1d22;border:1px solid #2c3036;white-space:normal}
+.turn.figs figure.fig{margin:8px 0 10px;padding:0}
+.turn.figs img{max-width:100%;height:auto;border-radius:8px;display:block;
+  background:#0f1114;border:1px solid #2c3036}
+.turn.figs figcaption{font-size:12px;color:#9aa0a6;margin-top:5px;line-height:1.5}
+.turn.figs .hint{font-size:11.5px;color:#7f858c;margin-top:6px}
 .lrow{display:flex;gap:8px;padding:10px 12px;border-top:1px solid #2c3036;flex:0 0 auto}
 .lrow input{flex:1;padding:9px 11px;border-radius:8px;border:1px solid #2c3036;
   background:#16181c;color:#e8e6e3;font:inherit;font-size:14px}

@@ -252,6 +252,119 @@ if got:
           got.get("rectLegacy") is None and got.get("rectJunk") is None,
           f"{got.get('rectLegacy')} / {got.get('rectJunk')}")
 
+# ---------------------------------------------------------------- 4 实跑：自动配图
+# 判据 `../.ai-memory/web-images-req.md`：模型自报检索词 → 页面去 /api/find-image →
+# 在回话下面贴图（带图注与来源）。这里**真跑**那两个函数，看它到底建了什么 DOM。
+
+_netjs = next(b for b in blocks if "function findImages" in b)
+_nparts = [grab(_netjs, n) for n in ("figureOf", "findImages")]
+_nharness = """
+var __els = {};
+function El(tag){
+  this.tagName = String(tag || "div").toUpperCase(); this.children = [];
+  this.className = ""; this._html = ""; this._text = ""; this.parentNode = null;
+  this.src = ""; this.alt = ""; this.loading = "";
+}
+Object.defineProperty(El.prototype, "innerHTML",
+  { set: function(v){ this._html = String(v); }, get: function(){ return this._html; } });
+Object.defineProperty(El.prototype, "textContent",
+  { set: function(v){ this._text = String(v); this.children = []; },
+    get: function(){ return this._text; } });
+El.prototype.appendChild = function(c){ c.parentNode = this; this.children.push(c); return c; };
+El.prototype.insertBefore = function(c){ c.parentNode = this; this.children.push(c); return c; };
+global.window = global;
+window.__COURSE__ = "生物";
+global.document = {
+  body: { dataset: { lesson: "生物:讲义A:第1讲:survey" } },
+  createElement: function(t){ return new El(t); },
+  getElementById: function(id){ return __els[id] || (__els[id] = new El("div")); }
+};
+var __posts = [], __reply = null, __stub = false;
+function srvPost(path, obj, cb){
+  __posts.push({ path: path, obj: obj });
+  if (!__stub) return false;              // 服务没在跑
+  cb && cb(__reply);
+  return true;
+}
+""" + "\n\n".join(_nparts) + """
+var anchor = document.createElement("div");
+var parent = document.createElement("div");
+parent.appendChild(anchor);
+__stub = true;
+__reply = { ok: true, images: [
+  { src: "/assets/生物/web/ab.png", caption: "流动镶嵌模型", domain: "bkimg.cdn.bcebos.com", gate: true },
+  { src: "/assets/生物/web/cd.jpg", caption: "", domain: "ncbi.nlm.nih.gov", gate: null }
+] };
+var box = findImages(anchor, "cell membrane fluid mosaic model", "细胞膜长什么样",
+                     "m12-1_2_3_4", 12);
+var out = {
+  post: __posts[0],
+  kids: box.children.length,
+  fig0: { tag: box.children[0].tagName,
+          src: box.children[0].children[0].src,
+          alt: box.children[0].children[0].alt,
+          cap: box.children[0].children[1].textContent,
+          html: box.children[0].innerHTML },
+  cap1: box.children[1].children[1].textContent,
+  hint: box.children[2] ? box.children[2].textContent : "",
+  anchorNext: parent.children.indexOf(box)
+};
+__reply = { ok: true, images: [] };
+out.emptyMsg = findImages(anchor, "x", "q", "t", 1).textContent;
+__stub = false;
+out.offMsg = findImages(anchor, "x", "q", "t", 1).textContent;
+__stub = true;
+__reply = { ok: false, msg: "还没有 Exa 密钥：把 key 写成单行放进 …" };
+out.errMsg = findImages(anchor, "x", "q", "t", 1).textContent;
+console.log(JSON.stringify(out));
+"""
+_nhp = os.path.join(tmp, "harness_figs.js")
+with open(_nhp, "w", encoding="utf-8") as f:
+    f.write(_nharness)
+_r = node(_nhp)
+if _r.returncode != 0:
+    check("★ 配图那两个函数能真跑起来（不报 ReferenceError）", False,
+          (_r.stderr or "").strip()[:300])
+    _got = {}
+else:
+    check("★ 配图那两个函数能真跑起来（不报 ReferenceError）", True)
+    _got = json.loads(_r.stdout.strip().splitlines()[-1])
+
+if _got:
+    _p = _got.get("post") or {}
+    _o = _p.get("obj") or {}
+    check("★ 去 /api/find-image 要图时带齐 course/lesson/page/tid/query/concept",
+          _p.get("path") == "/api/find-image" and _o.get("lesson") == "生物:讲义A:第1讲:survey"
+          and _o.get("page") == 12 and _o.get("tid") == "m12-1_2_3_4"
+          and _o.get("query") == "cell membrane fluid mosaic model"
+          and _o.get("concept") == "细胞膜长什么样",
+          json.dumps(_p, ensure_ascii=False)[:200])
+    check("★ 两张图 + 一条来路说明", _got.get("kids") == 3, str(_got.get("kids")))
+    _f0 = _got.get("fig0") or {}
+    check("★ 图是 <figure><img src=…><figcaption>图注 · 来源</figcaption>",
+          _f0.get("tag") == "FIGURE" and _f0.get("src") == "/assets/生物/web/ab.png"
+          and "流动镶嵌模型" in (_f0.get("cap") or "")
+          and "来源：bkimg.cdn.bcebos.com" in (_f0.get("cap") or ""),
+          str(_f0)[:200])
+    check("  图注为空时也不会变成空白说明（至少还有来源）",
+          "来源：ncbi.nlm.nih.gov" in (_got.get("cap1") or ""), str(_got.get("cap1"))[:120])
+    check("★ 没过闸门的图显式标「未经核对」（不假装核对过）",
+          "未经核对" in (_got.get("cap1") or ""))
+    check("★ 全走 createElement/textContent（**没有 innerHTML**）",
+          not (_f0.get("html") or ""), str(_f0.get("html"))[:80])
+    check("  图贴在回话气泡**后面**（不是别处）", _got.get("anchorNext") == 1,
+          str(_got.get("anchorNext")))
+    check("  说明里讲清来路：自动搜的 + 存在你库里 + 授权自行确认",
+          "自动搜来" in (_got.get("hint") or "")
+          and "存进你学习库" in (_got.get("hint") or ""),
+          str(_got.get("hint"))[:120])
+    check("★ 一张都没找到 → 给人话（不是空白，也不假装有图）",
+          "没找到能用的图" in (_got.get("emptyMsg") or ""), str(_got.get("emptyMsg"))[:120])
+    check("★ 服务没在跑 → 说清要开服务（不是静默失败）",
+          "没连上本地服务" in (_got.get("offMsg") or ""), str(_got.get("offMsg"))[:120])
+    check("★ 没 key / 搜失败 → 把服务端那句人话原样显示",
+          "Exa 密钥" in (_got.get("errMsg") or ""), str(_got.get("errMsg"))[:120])
+
 shutil.rmtree(tmp, ignore_errors=True)
 
 # ---------------------------------------------------------------- 汇总

@@ -54,6 +54,7 @@ import reconcile
 import study
 import targets
 import topic as topic_mod
+import webimg
 import workbench
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -166,7 +167,12 @@ LADDER_SYSTEM = """你是一个坐在学生旁边的助教。他框选了课件�
 2. **不许假肯定**（"这是个好问题"这种），不道歉。
 3. 用中文，口语一点，像坐在旁边的助教。除完整讲解外不超过 120 字。
 4. 他明说"别问了直接讲"→ 直接给完整讲解，末尾再问一个**反向验证**的小问题。
-5. 我要是写了「这一轮必须给完整讲解」—— 那一轮**把讲解给全**，别再用反问挡着。"""
+5. 我要是写了「这一轮必须给完整讲解」—— 那一轮**把讲解讲全**，别再用反问挡着。
+6. **要配图就自报检索词**：如果这一问在问**看得见的结构 / 过程 / 概念**
+   （细胞膜、线粒体、有丝分裂、膜蛋白长什么样…），在回答的**最后单独一行**写
+   `【图】<检索词>`（英文短语优先，例：`cell membrane fluid mosaic model diagram`）。
+   不需要图的问题（推导、计算、定义辨析）**就不要写这一行**。
+   这一行是给程序去联网找图用的，**正文里不要提它、不要解释它**。"""
 
 
 def build_ask_prompt(page_text: str, selection: str, question: str,
@@ -415,6 +421,9 @@ def ask_once(library_root: str, payload: dict) -> dict:
         return {"ok": False, "msg": f"{type(e).__name__}: {e}"}
 
     text = engine.strip_think(text or "").strip()
+    # ★ 自动配图：模型自报的 `【图】<检索词>` 从正文里**剥出来**（正文/账本都不留它），
+    #   检索词回给页面，由页面去 /api/find-image 找图（判据 .ai-memory/web-images-req.md）。
+    text, img_query = webimg.hint_of(text)
     stalls = sum(1 for h in hist if h.get("role") == "user" and h.get("stall"))
     # ★ 有没有"真的讲了"**看文本**，不看"这一轮是不是被强制要求讲" ——
     #   强制了它仍可能只反问一句，那种不能记成讲了（否则会做出背面是空的卡）。
@@ -438,7 +447,9 @@ def ask_once(library_root: str, payload: dict) -> dict:
         traceback.print_exc()
     return {"ok": True, "text": text, "stalls": stalls, "tid": tid,
             "gave_answer": bool(gave), "turn": len(hist),
-            "asks": asks, "forced": bool(forced), "kind": classify_question(question)}
+            "asks": asks, "forced": bool(forced), "kind": classify_question(question),
+            # ★ 有值 = 模型说"这一问值得配张图"，页面据此去 /api/find-image
+            "img_query": img_query}
 
 
 # ---------------------------------------------------------------- 账本写入
@@ -671,6 +682,29 @@ class Handler(BaseHTTPRequestHandler):
                     str(payload.get("qid") or "design")))
                 return self._json(reconcile.reconcile(
                     self.library_root, form8, str(payload.get("target") or "game")))
+            # ★ 自动配图（判据 .ai-memory/web-images-req.md）：
+            #   搜 → 白名单 → 真下载 → 内容寻址落盘 → 视觉闸门 → 记账本。
+            #   图存进**用户自己的库**（<课程>/assets/web/），所以断网也看得见。
+            if path == "/api/find-image":
+                root9 = os.path.join(self.library_root, course) if course \
+                    else self.library_root
+                lesson9 = str(payload.get("lesson") or "")
+                page9 = int(payload.get("page") or 0)
+                tid9 = str(payload.get("tid") or "")
+                got9 = webimg.find_images(
+                    root9, course, str(payload.get("query") or ""),
+                    concept=str(payload.get("concept") or ""),
+                    prog_dir=os.path.dirname(HERE))     # 密钥文件在程序目录（不是 src/）
+                imgs = []
+                for it in (got9.get("images") or []):
+                    name = f"{it.get('sha1')}{it.get('ext') or '.png'}"
+                    imgs.append({**it, "file": name,
+                                 "src": webimg.image_rel(course, name)})
+                # 挂进账本：页面、Obsidian 笔记、Anki 卡片**三处读同一份**
+                if got9.get("ok") and imgs and lesson9:
+                    study.append_images(root9, lesson9, page9, tid9,
+                                        got9.get("query") or "", imgs)
+                return self._json({**got9, "images": imgs})
             # 🧪 跑靶子的一条检查（**只跑 targets.py 里白名单的命令**，跑完比对目录指纹）。
             #    带上 course 是为了让 library_root 一致；靶子目录从 <库>\.targets.json 解析。
             if path == "/api/check":

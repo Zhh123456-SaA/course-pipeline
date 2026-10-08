@@ -575,6 +575,55 @@ try:
 finally:
     V.engine.chat, V.engine.available, V.engine.strip_think = _chat2, _avail2, _strip2
 
+# ---------------------------------------------------------------- 8 自动配图（对话出口）
+# 判据 `../.ai-memory/web-images-req.md`：模型在回答末尾**自报** `【图】<检索词>`，
+# 服务端把那一行**剥掉**再记账/上屏，检索词回给页面去 /api/find-image。
+# 为什么要钉：不剥干净的话，「【图】cell membrane diagram」这行会出现在
+# 你的聊天正文和 Obsidian 笔记里（模型给程序看的东西漏给人看）。
+_chat3, _avail3, _strip3 = V.engine.chat, V.engine.available, V.engine.strip_think
+V.engine.available = lambda: (True, "ok")
+V.engine.strip_think = lambda s: (s or "").strip()
+LES3 = "某课:讲次:节3:survey"
+try:
+    V.engine.chat = lambda system, prompt, **kw: (
+        "细胞膜是流动镶嵌模型：脂双层 + 嵌在里面的蛋白。\n"
+        "【图】cell membrane fluid mosaic model diagram", {})
+    r_img = V.ask_once(LIB, {"session": "si", "lesson": LES3, "page": 12,
+                             "question": "细胞膜长什么样", "tid": "m12-img"})
+    check("★ 模型自报的检索词被回给页面（页面据此找图）",
+          r_img.get("img_query") == "cell membrane fluid mosaic model diagram",
+          str(r_img)[:160])
+    check("★ 那一行**不在正文里**（聊天正文不该出现给程序看的东西）",
+          "【图】" not in (r_img.get("text") or "")
+          and (r_img.get("text") or "").startswith("细胞膜是流动镶嵌模型"),
+          repr((r_img.get("text") or "")[-60:]))
+    check("  账本里记的也是剥干净的正文",
+          all("【图】" not in (x.get("a") or "") for x in S.ladder_of(LIB, LES3)))
+
+    V.engine.chat = lambda system, prompt, **kw: ("就是一段普通回答，没有图。", {})
+    r_noimg = V.ask_once(LIB, {"session": "sn", "lesson": LES3, "page": 12,
+                               "question": "这个公式怎么推", "tid": "m12-noimg"})
+    check("★ 不需要图的问题：img_query 为空（不该白搜、白烧额度）",
+          r_noimg.get("img_query") == "", str(r_noimg)[:120])
+finally:
+    V.engine.chat, V.engine.available, V.engine.strip_think = _chat3, _avail3, _strip3
+
+check("★ 系统提示里要求「要配图就自报检索词」（否则模型永远不会写那一行）",
+      "【图】" in V.LADDER_SYSTEM and "看得见的结构" in V.LADDER_SYSTEM)
+
+_src_serve = open(os.path.join(PROJ, "src", "serve.py"), encoding="utf-8").read()
+_src_les = open(os.path.join(PROJ, "src", "lesson_html.py"), encoding="utf-8").read()
+check("★ 服务端有 /api/find-image（找图 + 挂账本）",
+      '"/api/find-image"' in _src_serve and "webimg.find_images(" in _src_serve)
+check("★ 找到的图会挂进账本（笔记与卡片才有得读）",
+      "study.append_images(" in _src_serve)
+check("★ 页面会自动去要图（不用你点按钮）",
+      "/api/find-image" in _src_les and "findImages(" in _src_les)
+check("★ 图一律 createElement/textContent（模型给的东西永不当代码）",
+      "figureOf" in _src_les and "im.src = it.src" in _src_les
+      and "innerHTML" not in _src_les.split("function figureOf")[1][:700],
+      "figureOf 里出现了 innerHTML")
+
 # ---------------------------------------------------------------- 汇总
 
 for p in PASSES:
