@@ -18,8 +18,11 @@
     GET  /lessons/<课>/<文件>    学习页（过课件 / ask-first / teach-first）
     GET  /assets/<课>/<路径>     课件页图
     GET  /api/ping              页面用它探测"服务在不在"
+    GET  /api/mistakes          错题本（跨讲次的一本书；course 缺省则扫整个库）
     POST /api/mark              标记 / 提问 → **直接进账本**（不再需要导出）
-    POST /api/grade             三档自评 → 直接进账本
+    POST /api/grade             三档自评 → 直接进账本（❌/🤔 同时落一条错题）
+    POST /api/mistake           错题：带 id 改一条 / 不带 id 手工新建（Q4）
+    POST /api/mistake-del       删一条错题（**先备份再删**）
     POST /api/ask               **交互式追问（阶梯）**
 
 ## 回答策略：按题型分流（2026-10-05 修正）
@@ -50,6 +53,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import engine
 import lesson_html
+import mistakes
 import reconcile
 import study
 import targets
@@ -466,10 +470,25 @@ def record(path: str, kind: str, payload: dict, library_root: str) -> dict:
                "marks": [payload.get("mark") or {}]}
         rep = study.import_export(library_root, data, one)
     elif kind == "grade":
+        qid = str(payload.get("qid"))
+        grade = str(payload.get("grade") or "")
         one = {"lesson": lesson, "mode": payload.get("mode") or "",
                "exported_at": payload.get("at") or "",
-               "grades": {str(payload.get("qid")): payload.get("grade")}}
+               "grades": {qid: grade}}
         rep = study.import_export(library_root, data, one)
+        # ★ 错题本的 **A 档入口**（判据 ../.ai-memory/mistakes-req.md Q3）：
+        #   点 ❌/🤔 的**同时**落一条错题骨架。**不调模型**。
+        #   记账失败不该让自评本身失败（自评已经进账本了），所以兜住异常。
+        try:
+            got = mistakes.auto_from_grade(library_root, lesson, qid, grade,
+                                           at=str(payload.get("at") or ""))
+            if got.get("created"):
+                rep.append(f"[错题] 已进错题本（{got.get('state') or '待验证'}）"
+                           f"：{got.get('id')}")
+            elif got.get("changed"):
+                rep.append(f"[错题] 已更新（{got.get('state')}）：{got.get('id')}")
+        except Exception:  # noqa: BLE001
+            traceback.print_exc()
     else:
         return {"ok": False, "msg": f"未知类型 {kind}"}
     study.save_study(library_root, data)
@@ -624,6 +643,17 @@ class Handler(BaseHTTPRequestHandler):
             m = re.match(r"^/c/([^/]+)/(.+)$", path)
             if m:
                 return self._static(f"{m.group(1)}/{m.group(2)}", self.library_root)
+            # 错题本（判据 ../.ai-memory/mistakes-req.md）：跨讲次的**一本书**，
+            # 所以 course 缺省时按库根扫（每门课各一份 .ledger/mistakes.json）。
+            if path == "/api/mistakes":
+                q = urllib.parse.parse_qs(parsed.query)
+                c9 = (q.get("course") or [self.course or ""])[0]
+                lesson9 = (q.get("lesson") or [""])[0]
+                root9 = os.path.join(self.library_root, c9) if c9 \
+                    else self.library_root
+                return self._json({"ok": True,
+                                   "mistakes": mistakes.list_of(root9, lesson9),
+                                   "counts": mistakes.counts(root9, lesson=lesson9)})
             # 侧栏「知识点」页要用：这门课的知识点骨架（含页码，点了能跳回那一页）
             if path == "/api/kcs":
                 q = urllib.parse.parse_qs(parsed.query)
@@ -744,6 +774,27 @@ class Handler(BaseHTTPRequestHandler):
                             del _SESSIONS[k]
                 return self._json({"ok": bool(n), "removed": n,
                                    "msg": "" if n else "没找到那一段（可能已经删过了）"})
+            # ★ 错题本（判据 ../.ai-memory/mistakes-req.md）：
+            #   带 id = 改一条（含 `review_result` 记一次复做）；不带 id = 手工新建（Q4）。
+            #   **不调模型**：这一层全是确定性的。
+            if path == "/api/mistake":
+                rootA = os.path.join(self.library_root, course) if course \
+                    else self.library_root
+                midA = str(payload.get("id") or "").strip()
+                if midA:
+                    return self._json(mistakes.update_one(rootA, midA, payload))
+                got = mistakes.add_manual(rootA, payload)
+                if got.get("ok"):
+                    # 新建也要算一条复做提醒 —— Q5：默认录入 + 1 天
+                    got["counts"] = mistakes.counts(rootA)
+                return self._json(got)
+            # 删一条错题。服务端**先备份再删**（ledger.backup_file）——
+            # 账本是唯一真相源，删错了没法重建。
+            if path == "/api/mistake-del":
+                rootB = os.path.join(self.library_root, course) if course \
+                    else self.library_root
+                return self._json(mistakes.delete_one(
+                    rootB, str(payload.get("id") or "")))
             return self._json({"ok": False, "msg": "未知接口"}, 404)
         except Exception as exc:  # noqa: BLE001
             traceback.print_exc()

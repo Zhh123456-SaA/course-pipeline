@@ -613,23 +613,11 @@ def delete_turn(root: str, lesson: str, tid: str, index: int, page: int = 0) -> 
 def _backup_study(path: str) -> str:
     """删东西之前留一份副本（账本删错了没法重建）。
 
-    放在 `.ledger/backups/` 而不是账本旁边：库的 `.gitignore` 只放行
-    `.ledger/**`，备份要是直接躺在 `.ledger/` 里就会被 git 收进去 ——
-    每删一次多一个文件，历史很快就没法看了。备份本来也不该进版本控制。
+    实现搬到了 `ledger.backup_file`（错题本也要同一套），这里只留一个名字 ——
+    调用处按老名字叫，行为不变。
     """
-    import shutil
-    import datetime
-    if not os.path.isfile(path):
-        return ""
-    dst_dir = os.path.join(os.path.dirname(path), "backups")
-    stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
-    try:
-        os.makedirs(dst_dir, exist_ok=True)
-        dst = os.path.join(dst_dir, f"{os.path.basename(path)}.{stamp}")
-        shutil.copy2(path, dst)
-    except OSError:
-        return ""
-    return dst
+    from ledger import backup_file
+    return backup_file(path)
 
 
 def backup_study(root: str) -> str:

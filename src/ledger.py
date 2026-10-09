@@ -43,6 +43,31 @@ def load_json(path: str, default: Any = None) -> Any:
         return json.load(f)
 
 
+def backup_file(path: str) -> str:
+    """删账本里的东西之前留一份副本，返回副本路径（拿不到就返回空串）。
+
+    为什么放在 `backups/` 而不是账本旁边：库的 `.gitignore` 只放行 `.ledger/**`，
+    备份要是直接躺在 `.ledger/` 里就会被 git 收进去 —— 每删一次多一个文件，
+    历史很快就没法看了。备份本来也不该进版本控制。
+
+    ★ 放在 `ledger` 里而不是各账本模块各写一份：删东西前备份是**所有**账本的
+    规矩（study / mistakes …），两处各写一遍必然漂移。
+    """
+    import datetime
+    import shutil
+    if not os.path.isfile(path):
+        return ""
+    dst_dir = os.path.join(os.path.dirname(path), "backups")
+    stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+    try:
+        os.makedirs(dst_dir, exist_ok=True)
+        dst = os.path.join(dst_dir, f"{os.path.basename(path)}.{stamp}")
+        shutil.copy2(path, dst)
+    except OSError:
+        return ""
+    return dst
+
+
 def sha256_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 

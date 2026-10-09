@@ -329,6 +329,7 @@ python tests\test_cards.py         # 卡片身份稳定 + 不重复推送 + 中�
 python tests\test_kcs.py           # 知识点骨架：schema 复用 + id 稳定 + 闸门 + 追问挂载
 python tests\test_office.py        # PPTX/DOCX 摄取：分派 + 页图落盘 + 归档按课程隔离
 python tests\test_serve.py         # 本地服务：接口 + 裁图读框 + 子对话 + 框/删除
+python tests\test_mistakes.py      # 错题本：身份幂等 + A/B 档入口 + 接口 + 删前备份 + 状态现推
 python tests\test_lesson.py        # HTML 课：不截断 + 多课型 + 页图路径 + 子对话交互
 python tests\test_page_js.py       # 页面 JS **真跑**：node --check + 子对话卡片实调用
 python tests\test_threads_note.py  # 对话进笔记：挂对页 + 幂等 + 不碰你写的字
@@ -338,7 +339,9 @@ python tests\test_targets.py       # 靶子：现扫事实 + 检查判得对 + �
 python tests\test_app_launcher.py  # 桌面应用：双击进工作台 + 关窗停服务
 ```
 
-**十八条都必须全绿才算通过**（当前 **1194 项**）。测试**不需要联网、不需要 API Key**；
+**每个测试文件都必须全绿才算通过**（项数由各文件自己报，**别把总数写死在这里** ——
+每加一条测试这句话就过期，而"过期的事实"正是本项目反复踩的坑）。
+测试**不需要联网、不需要 API Key**；
 `test_archive.py` / `test_cards.py` 在数据源或 Anki 不可用时会自动跳过对应段落（不算失败）。
 
 ### 测试不许动你的真实数据

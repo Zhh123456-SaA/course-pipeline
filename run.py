@@ -37,6 +37,7 @@ import engine  # noqa: E402
 import kcs as kcs_mod  # noqa: E402
 import lesson_html  # noqa: E402
 import libroot  # noqa: E402
+import mistakes as mistakes_mod  # noqa: E402
 import pdf_source  # noqa: E402
 import serve as serve_mod  # noqa: E402
 import study  # noqa: E402
@@ -848,6 +849,21 @@ def cmd_refill(course: str, dry_run: bool = False) -> list[str]:
     return backfill_mod.backfill(root, dry_run=dry_run)
 
 
+# ---------------------------------------------------------------- mistakes（错题本）
+
+def cmd_mistakes(course: str) -> list[str]:
+    """错题本汇总：欠着几道、哪几道到期、各自到什么状态。
+
+    判据 `../.ai-memory/mistakes-req.md`。**这一层不调模型** ——
+    「哪道题我不会」是他自己点的（三档自评），不是模型猜的。
+    """
+    root = course_root(course)
+    lines = mistakes_mod.summary(root)
+    if not os.path.isdir(root):
+        lines.append(f"  （注意：课程目录不存在 {root}）")
+    return lines
+
+
 # ---------------------------------------------------------------- check
 
 def cmd_check(course: str) -> list[str]:
@@ -876,6 +892,9 @@ def cmd_check(course: str) -> list[str]:
     # 学习记录（自评 / 追问 / 手写解答）也纳入体检 —— 它现在是最有价值的数据，
     # 而"存在浏览器里"的东西最容易悄悄没有
     for line in study.summarize(root):
+        out.append("  " + line)
+    # 错题本也纳入体检（Q7 的计数就长在这上面：欠着几道、哪几道到期）
+    for line in mistakes_mod.summary(root):
         out.append("  " + line)
     return out
 
@@ -948,7 +967,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("action",
                     choices=["ingest", "render", "archive", "cards", "kcs",
                              "lesson", "study", "topic", "target", "refill",
-                             "serve", "all", "check", "clean"])
+                             "mistakes", "serve", "all", "check", "clean"])
     args = ap.parse_args(argv)
 
     # serve 与 refill 不需要指定课程（refill 不给 --course 就是整个学习库）；其余动作都要
@@ -974,6 +993,8 @@ def main(argv: list[str] | None = None) -> int:
         lines += cmd_lesson(args.course, only=args.part, mode=args.mode)
     if args.action == "study":
         lines += cmd_study(args.course, import_path=args.import_path)
+    if args.action == "mistakes":
+        lines += cmd_mistakes(args.course)
     if args.action == "refill":
         lines += cmd_refill(args.course, dry_run=args.dry_run)
     if args.action == "topic":

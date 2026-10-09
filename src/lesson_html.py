@@ -387,9 +387,37 @@ _JS = """
     }
     if (t.dataset && t.dataset.grade){
       var q = t.closest(".q");
-      st[q.dataset.q] = (st[q.dataset.q] === t.dataset.grade) ? null : t.dataset.grade;
-      if (!st[q.dataset.q]) delete st[q.dataset.q];
+      var qid = q.dataset.q;
+      st[qid] = (st[qid] === t.dataset.grade) ? null : t.dataset.grade;
+      var nowGrade = st[qid];
+      if (!nowGrade) delete st[qid];
       save(); refresh();
+      // ★ 错题本的 **A 档入口**（判据 ../.ai-memory/mistakes-req.md Q3）：
+      //   点 ❌/🤔 的**同时**告诉服务端，它会往错题本里落一条骨架（题面从账本现取，
+      //   不调模型）；点 ✅ 与「取消标记」都不发 —— **不擅自删**他自己本子里的东西。
+      //   注意：这一段脚本是**独立的 IIFE**（跟过课件页的 `srvPost` 互相看不见 ——
+      //   本项目因为跨 <script> 块调函数死过一次，见 _NET_JS 顶上的注释），
+      //   所以这里直接 fetch。服务没在跑（双击打开的页面）时静默失败，本地自评照旧。
+      if (nowGrade === "no" || nowGrade === "mid"){
+        var at = new Date().toISOString().slice(0,16).replace("T"," ");
+        try {
+          fetch("/api/grade", { method: "POST",
+                                headers: { "Content-Type": "application/json" },
+                                body: JSON.stringify({
+                                  course: document.body.dataset.course
+                                          || window.__COURSE__ || "",
+                                  at: at, mode: document.body.dataset.mode || "",
+                                  lesson: document.body.dataset.lesson,
+                                  qid: qid, grade: nowGrade }) })
+            .then(function(r){ return r.json(); })
+            .then(function(j){
+              var lab = q.querySelector(".graded");
+              if (j && j.ok && lab){
+                lab.textContent = (GRADE_TEXT[nowGrade] || "") + " · 已进错题本";
+              }
+            }).catch(function(){});
+        } catch(e){}
+      }
       return;
     }
     if (t.id === "addask"){
@@ -1994,7 +2022,7 @@ def build_lesson(course_label: str, chapter: dict, part: str,
 <title>{esc(title)} · {esc(course_label)}</title>
 <style>{_CSS}</style>
 </head>
-<body data-lesson="{esc(lesson_id)}" data-mode="{esc(mode)}">
+<body data-lesson="{esc(lesson_id)}" data-mode="{esc(mode)}" data-course="{esc(course_label)}">
 <div class="wrap">
 
 <header class="top">

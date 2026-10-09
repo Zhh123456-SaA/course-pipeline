@@ -129,6 +129,15 @@ d = S.load_study(LIB)
 check("★ 自评也能直接进账本",
       d["lessons"][LES]["grades"] == {"C03.16#0": "mid"},
       str(d["lessons"][LES]["grades"]))
+# ★ 错题本的 A 档入口（判据 ../.ai-memory/mistakes-req.md Q3）：🤔/❌ 的**同时**
+#   落一条错题骨架 —— 这一层不调模型，题面从账本里的自测题现取（没有就留空）。
+import mistakes as MS  # noqa: E402
+_mis = MS.list_of(LIB)
+check("★ 自评「🤔 不确定」时同时进错题本（待确认）",
+      len(_mis) == 1 and _mis[0]["state"] == "待确认",
+      str([(x["id"], x["state"]) for x in _mis]))
+check("  记下了它是从哪一档进来的（否则推不出「待确认」）",
+      _mis[0]["grade"] == "mid" and _mis[0]["src_kind"] == "self", str(_mis[0])[:120])
 
 check("缺 lesson 时明确报错、不炸",
       not V.record("/api/mark", "mark", {"mark": {"p": 1}}, LIB).get("ok"))
