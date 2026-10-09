@@ -252,7 +252,7 @@ def _fake_chat(system, prompt, **kw):
 
 V.engine.chat = _fake_chat
 try:
-    r1 = V.ask_once(LIB, {"session": "s1", "lesson": LES, "page": 27,
+    r1 = V.ask_once(ROOT, {"session": "s1", "lesson": LES, "page": 27,
                           "question": "那胆固醇到底干嘛的？", "tid": "m27-11_22_33_44"})
     check("★ 追问把这一段对话的编号回给前端（卡片才摆得对）",
           r1.get("ok") and r1.get("tid") == "m27-11_22_33_44", str(r1)[:140])
@@ -263,12 +263,12 @@ try:
           any(x.get("tid") == "m27-11_22_33_44" and x["q"] == "那胆固醇到底干嘛的？"
               for x in S.ladder_of(LIB, LES)))
 
-    V.ask_once(LIB, {"session": "s1", "lesson": LES, "page": 40,
+    V.ask_once(ROOT, {"session": "s1", "lesson": LES, "page": 40,
                      "question": "换成另一段了", "tid": "m40-9_9_9_9"})
     check("★ 换了编号 = 换了对话：上一段的来回不再跟着（不糊成一团）",
           "那胆固醇在里头干嘛？" not in _prompts[-1], _prompts[-1][-200:])
 
-    V.ask_once(LIB, {"session": "s1", "lesson": LES, "page": 27,
+    V.ask_once(ROOT, {"session": "s1", "lesson": LES, "page": 27,
                      "question": "不知道", "tid": "m27-11_22_33_44"})
     check("  卡壳那句被标进账本（阶梯的 3 次计数后面还要用）",
           any(x.get("stall") for x in S.ladder_of(LIB, LES) if x["q"] == "不知道"))
@@ -276,7 +276,7 @@ try:
           "那胆固醇在里头干嘛？" in _prompts[-1], _prompts[-1][-200:])
 
     # 老版页面（不带 tid）也不能坏：按「节+页」兜底
-    r2 = V.ask_once(LIB, {"session": "旧页面:p3", "lesson": LES, "page": 3,
+    r2 = V.ask_once(ROOT, {"session": "旧页面:p3", "lesson": LES, "page": 3,
                           "question": "没带编号的老客户端"})
     check("  老页面不带 tid 也能用（服务端按「节+页」兜底，不炸）",
           r2.get("ok") and r2.get("tid") == "旧页面:p3:p3", str(r2)[:120])
@@ -554,7 +554,7 @@ ANS = ("整合膜蛋白和膜之间没有共价键。把它按在膜里的是疏
 LES2 = "某课:讲次:节2:survey"
 try:
     V.engine.chat = lambda system, prompt, **kw: (_p2.append(prompt) or (ANS, {}))
-    r_fact = V.ask_once(LIB, {"session": "sx", "lesson": LES2, "page": 16,
+    r_fact = V.ask_once(ROOT, {"session": "sx", "lesson": LES2, "page": 16,
                               "question": "整合膜蛋白只有疏水作用吗", "tid": "m16-fact"})
     check("★ 事实题：这一轮被记成「真的讲了」（出卡的前提）",
           r_fact.get("gave_answer") is True and r_fact.get("kind") == "fact",
@@ -565,7 +565,7 @@ try:
     check("  prompt 里报了题型（AI 才知道该直接答）", "事实 / 术语 / 查证类" in _p2[-1])
 
     V.engine.chat = lambda system, prompt, **kw: (_p2.append(prompt) or ("那你觉得呢？", {}))
-    r_ask = V.ask_once(LIB, {"session": "sy", "lesson": LES2, "page": 16,
+    r_ask = V.ask_once(ROOT, {"session": "sy", "lesson": LES2, "page": 16,
                              "question": "整合膜蛋白只有疏水作用吗", "tid": "m16-ask"})
     check("★ 只反问的那一轮**不算**讲了（不做出背面是空的卡）",
           r_ask.get("gave_answer") is False, str(r_ask)[:140])
@@ -574,7 +574,7 @@ try:
     V.study.append_ladder(LIB, LES2, 16, "这一段的第一问", "你先说说看？", tid="m16-cap")
     V.study.append_ladder(LIB, LES2, 16, "包含的", "那再想想？", tid="m16-cap")
     V.engine.chat = lambda system, prompt, **kw: (_p2.append(prompt) or (ANS, {}))
-    r_cap = V.ask_once(LIB, {"session": "sz", "lesson": LES2, "page": 16,
+    r_cap = V.ask_once(ROOT, {"session": "sz", "lesson": LES2, "page": 16,
                              "question": "水啊", "tid": "m16-cap"})
     check("★ 他从账本接回一段 2 轮反问的旧对话 → 第 3 轮 prompt 下硬指令（跨会话也数得下去）",
           r_cap.get("forced") is True and V.FORCE_MARK in _p2[-1], str(r_cap)[:170])
@@ -597,7 +597,7 @@ try:
     V.engine.chat = lambda system, prompt, **kw: (
         "细胞膜是流动镶嵌模型：脂双层 + 嵌在里面的蛋白。\n"
         "【图】cell membrane fluid mosaic model diagram", {})
-    r_img = V.ask_once(LIB, {"session": "si", "lesson": LES3, "page": 12,
+    r_img = V.ask_once(ROOT, {"session": "si", "lesson": LES3, "page": 12,
                              "question": "细胞膜长什么样", "tid": "m12-img"})
     check("★ 模型自报的检索词被回给页面（页面据此找图）",
           r_img.get("img_query") == "cell membrane fluid mosaic model diagram",
@@ -610,7 +610,7 @@ try:
           all("【图】" not in (x.get("a") or "") for x in S.ladder_of(LIB, LES3)))
 
     V.engine.chat = lambda system, prompt, **kw: ("就是一段普通回答，没有图。", {})
-    r_noimg = V.ask_once(LIB, {"session": "sn", "lesson": LES3, "page": 12,
+    r_noimg = V.ask_once(ROOT, {"session": "sn", "lesson": LES3, "page": 12,
                                "question": "这个公式怎么推", "tid": "m12-noimg"})
     check("★ 不需要图的问题：img_query 为空（不该白搜、白烧额度）",
           r_noimg.get("img_query") == "", str(r_noimg)[:120])
@@ -661,7 +661,7 @@ def _fake_chat6(system, prompt, **kw):
 
 V.engine.chat = _fake_chat6
 try:
-    V.ask_once(LIB, {"session": "norect", "lesson": LES, "page": 27,
+    V.ask_once(ROOT, {"session": "norect", "lesson": LES, "page": 27,
                      "question": "这个图在说什么", "tid": "m27-norect"})
     _p6 = _prompts[-1]
     check("★ 不带 rect 提问时，框的坐标仍然进了给模型的上下文（图不再丢）",
@@ -670,6 +670,72 @@ try:
           "没读出来" in _p6 and "别装作看得见" in _p6, _p6[-320:])
 finally:
     V.engine.chat, V.engine.available, V.engine.strip_think = _chat6, _avail6, _strip6
+
+# ---------------------------------------------------------------- 4b7 库根 vs 课程目录
+# ★ 实测事故（2026-10-09 定位，静默了整整一周）：/api/ask 把**课程目录**当 library_root
+#   传进 ask_once，页图被拼成 <库>/<课程>/<课程>/.ledger/source.json —— 恒不存在，
+#   于是「框里的图」从来没被读过，AI 只能拿整页文字答
+#   （用户问「这个图在说什么」被答成了正文那一段）。
+#   账本那条路两种基准都能吃，所以**只有页图哑了、还没人发现**。这里把两个基准都钉住。
+# ★ 服务端（run.py:23-24）会把 vendor/ 和 src/ 都挂进 sys.path，而这个测试默认
+#   只挂了 src/ —— 于是「裁剪页图」那条路在测试里根本走不到（PIL 在 vendor 里）。
+#   这正是上面那个 bug 能静默一周的原因：**没有任何测试碰过页图那条路**。
+if os.path.join(PROJ, "vendor") not in sys.path:
+    sys.path.insert(0, os.path.join(PROJ, "vendor"))
+
+_IMG = os.path.join(ROOT, "某课", "assets", "某讲")
+os.makedirs(os.path.join(ROOT, "某课", ".ledger", "pages"), exist_ok=True)
+os.makedirs(_IMG, exist_ok=True)
+with open(os.path.join(ROOT, "某课", ".ledger", "source.json"), "w", encoding="utf-8") as _f:
+    json.dump({"sources": {"某讲": {"slug": "某讲", "page_count": 1}}}, _f, ensure_ascii=False)
+with open(os.path.join(ROOT, "某课", ".ledger", "pages", "某讲.json"), "w", encoding="utf-8") as _f:
+    json.dump({"pages": [{"no": 27, "image": "p027.jpg"}]}, _f, ensure_ascii=False)
+try:
+    from PIL import Image as _PILImage
+    _PILImage.new("RGB", (400, 300), (210, 210, 210)).save(os.path.join(_IMG, "p027.jpg"))
+except Exception:  # noqa: BLE001 - 没装 Pillow 就只跳过下面那条裁剪断言
+    pass
+
+check("★ 页图得按**库根**找才找得到",
+      V.page_image(ROOT, "某课", 27).endswith("p027.jpg"),
+      V.page_image(ROOT, "某课", 27))
+check("  拿课程目录当库根 → 恒找不到（把当年那个坑钉成断言）",
+      V.page_image(LIB, "某课", 27) == "", V.page_image(LIB, "某课", 27))
+
+_src_all = open(os.path.join(PROJ, "src", "serve.py"), encoding="utf-8").read()
+check("★ /api/ask 给 ask_once 的是库根，不是 os.path.join(library_root, course)",
+      "ask_once(self.library_root, payload)" in _src_all
+      and "ask_once(os.path.join(self.library_root, course)" not in _src_all)
+
+# 端到端：走 ask_once，框里那一块必须**真的被裁出来**。
+# settings 打桩拦住视觉调用（裁剪发生在它**之前**）→ 这条不联网、不花钱。
+_c8, _a8, _s8, _st8 = (V.engine.chat, V.engine.available,
+                       V.engine.strip_think, V.engine.settings)
+V.engine.available = lambda: (True, "ok")
+V.engine.strip_think = lambda s: (s or "").strip()
+V.engine.chat = lambda system, prompt, **kw: (_prompts.append(prompt) or ("嗯", {}))
+
+
+def _no_net_settings():
+    raise RuntimeError("测试桩：不联网")
+
+
+V.engine.settings = _no_net_settings
+try:
+    _crops = os.path.join(ROOT, "某课", "study", "crops")
+    if os.path.isdir(_crops):
+        for _cf in os.listdir(_crops):
+            if _cf.startswith("p27_"):
+                os.remove(os.path.join(_crops, _cf))
+    V.ask_once(ROOT, {"session": "rootbase", "lesson": LES, "course": "某课",
+                      "page": 27, "question": "框里是什么",
+                      "rect": [10.0, 20.0, 60.0, 80.0], "tid": "m27-rootbase"})
+    _made = os.listdir(_crops) if os.path.isdir(_crops) else []
+    check("★ 传库根时，框里那一块真的被裁出来了（框那条路是通的）",
+          any(x.startswith("p27_") for x in _made), str(_made))
+finally:
+    V.engine.chat, V.engine.available = _c8, _a8
+    V.engine.strip_think, V.engine.settings = _s8, _st8
 
 # ---------------------------------------------------------------- 汇总
 

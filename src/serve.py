@@ -401,13 +401,34 @@ def seed_hist(library_root: str, lesson: str, tid: str) -> list[dict]:
 
 
 def ask_once(library_root: str, payload: dict) -> dict:
-    """一次追问。返回 `{ok, text, stalls, gave_answer, tid}`。"""
+    """一次追问。返回 `{ok, text, stalls, gave_answer, tid}`。
+
+    ★ `library_root` 是**库根**（`<库>`），**不是课程目录** —— 这条必须写死。
+    两个基准不能混：
+
+      - 页图那条路（`read_region` → `page_image`）要**库根**：
+        它内部还要 join 一次课程名（`<库>/<课程>/.ledger/source.json`）；
+      - 账本那条路（`study.load_study` 等）要**课程目录**：
+        `<库>/<课程>/.ledger/study.json`。
+
+    实测事故（2026-10-09 定位，静默了整整一周）：`/api/ask` 路由曾把**课程目录**
+    当 `library_root` 传进来，于是页图被拼成 `<库>/<课程>/<课程>/.ledger/source.json`
+    —— 恒不存在 → `read_region` 永远返回「找不到这一页的页图」→ **框里的图从来没被读过**，
+    AI 只能拿整页文字答，就出现「这个图在说什么」被答成正文那一段。
+    之所以一直没被发现：`study.*` 两种基准都能吃，**账本照样写对，只有页图那条路哑了**。
+    所以这里自己把 `cdir` 算出来，不再让调用方猜。
+    """
     sid = str(payload.get("session") or "default")
     lesson = str(payload.get("lesson") or "")
     selection = str(payload.get("selection") or "")
     question = str(payload.get("question") or "").strip()
     page = int(payload.get("page") or 0)
     page_text = str(payload.get("page_text") or "")
+    # 课程名：payload 给了就用；没给就从 lesson 第 1 段推
+    # （lesson id 形状 `<课程>:<stem>:<部分>:<课型>`，与 study.stem_of 同一口径）。
+    course = str(payload.get("course") or "").strip() or (lesson or "").split(":")[0]
+    # 账本住的目录：`<库>/<课程>/.ledger/`。course 认不出来时退回库根（不炸）。
+    cdir = os.path.join(library_root, course) if course else library_root
     # 子对话编号：客户端给（同一个框 = 同一段对话）；没给就按"节+页"兜底，
     # 这样旧版页面照样能用，只是粒度粗一点。
     tid = str(payload.get("tid") or "").strip() or f"{sid}:p{page}"
@@ -416,7 +437,7 @@ def ask_once(library_root: str, payload: dict) -> dict:
         sess = _SESSIONS.get(sid)
         # 换了 tid = 换了一段对话（点「接着问」）→ 从账本把那段接回来
         if sess is None or sess.get("tid") != tid:
-            sess = {"tid": tid, "hist": seed_hist(library_root, lesson, tid)}
+            sess = {"tid": tid, "hist": seed_hist(cdir, lesson, tid)}
             _SESSIONS[sid] = sess
         hist = sess["hist"]
 
@@ -438,9 +459,9 @@ def ask_once(library_root: str, payload: dict) -> dict:
     region = {}
     # ★ 框从哪来：客户端带了就用它；**没带 → 回账本把这一页的框捞回来**（见 frame_of）。
     #   实测事故：rect 没送到服务端 → read_region 压根没跑 → AI 只看得到整页文字。
-    course, rect = frame_of(library_root, lesson, page,
-                            payload.get("rect"),
-                            str(payload.get("course") or ""))
+    #   两个基准各归各位：账本用 cdir，页图用 library_root（混了就会恒找不到页图）。
+    _course_from_ledger, rect = frame_of(cdir, lesson, page,
+                                         payload.get("rect"), course)
     if rect and page and course:
         region = read_region(library_root, course, page, rect,
                              page_text, question)
@@ -488,7 +509,7 @@ def ask_once(library_root: str, payload: dict) -> dict:
     # ★ 记进账本 —— 否则这些反问和你的回答**关掉页面就没了**。
     #   用户原话：「那我在哪里查看我和 ai 的交互和反问呢」
     try:
-        study.append_ladder(library_root, lesson, page, question, text,
+        study.append_ladder(cdir, lesson, page, question, text,
                             stalls=stalls, gave_answer=gave, tid=tid,
                             stall=is_stall(question),
                             # ★ 把「框里读出来的原文」也存进账本 ——
@@ -806,8 +827,11 @@ class Handler(BaseHTTPRequestHandler):
                     self.library_root, str(payload.get("target") or "game"),
                     str(payload.get("id") or "")))
             if path == "/api/ask":
-                return self._json(ask_once(os.path.join(self.library_root, course),
-                                           payload))
+                # ★ 给 ask_once 的是**库根**（不是 <库>/<课程>）：页图那条路要它。
+                #   账本目录由 ask_once 自己按 course 算（见它的说明）。
+                #   实测事故：这里传过课程目录，导致"框里的图"静默读不出来。
+                payload["course"] = course      # 让 self.course 兜底也能传进去
+                return self._json(ask_once(self.library_root, payload))
             # 删掉一段对话 / 一轮来回（用户：「框能删、对话反而不能删，很奇怪」）。
             # 服务端**先备份再删**（见 study._backup_study）—— 账本删错了没法重建。
             if path in ("/api/thread-del", "/api/turn-del"):
