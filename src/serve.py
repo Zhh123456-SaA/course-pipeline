@@ -283,6 +283,41 @@ def page_image(library_root: str, course: str, page: int) -> str:
     return ""
 
 
+def frame_of(library_root: str, lesson: str, page: int,
+              rect, course: str = "") -> tuple:
+    """把「这次提问该用哪个框」凑齐 —— 客户端没带就**回账本捞**。
+
+    ★ 实测事故（生物 第 32 页，7 轮全中）：这一次的 rect 没送到服务端 →
+    `read_region` 压根没跑 → AI 只看得到整页文字。它把「这个图在说什么」
+    答成了正文那一段，还编出「图上根本没画 PI3K」（而图上明明写着「PI3 激酶」），
+    甚至自己承认「我这边拿不到图片」。可账本里那个框一直躺着（marks 有 p 和 r）。
+
+    客户端（lesson_html.py 的 sendQ）从代码看**是会带 rect 的**，静态读不出它为什么丢 ——
+    所以**在唯一汇聚点兜底**：ask_once 是所有入口的必经之路
+    （侧栏输入 / 编辑器「问这个」/ 专题评审），一处兜底覆盖全部调用方。
+
+    返回 `(course, rect)`；捞不到就 rect=None（保持原行为，不硬塞）。
+    """
+    if not course:
+        # lesson id 的形状是 `<课程>:<stem>:<部分>:<课型>`（与 study.stem_of 同一口径）
+        course = (lesson or "").split(":")[0]
+    if isinstance(rect, list) and len(rect) == 4:
+        return course, rect
+    if not (lesson and page):
+        return course, None
+    try:
+        ms = study.marks_of(library_root, lesson)
+    except Exception:  # noqa: BLE001 - 账本坏了不该让追问整条断掉
+        return course, None
+    for m in reversed(ms):      # marks_of 已按 (页, 时间) 排好，倒着走 = 这一页最近的框
+        if int(m.get("p") or 0) != int(page):
+            continue
+        r = m.get("r")
+        if isinstance(r, list) and len(r) == 4:
+            return course, [float(v) for v in r]
+    return course, None
+
+
 def read_region(library_root: str, course: str, page: int, rect: list,
                 page_text: str, question: str) -> dict:
     """**把框里那一小块裁出来，交给视觉模型读**。
@@ -401,8 +436,11 @@ def ask_once(library_root: str, payload: dict) -> dict:
     #   不做这一步，AI 只能拿整页文字瞎问 ——
     #   用户原话：「问的确实很好，**但你的问题和我的划线没关系啊**」。
     region = {}
-    rect = payload.get("rect")
-    course = str(payload.get("course") or "")
+    # ★ 框从哪来：客户端带了就用它；**没带 → 回账本把这一页的框捞回来**（见 frame_of）。
+    #   实测事故：rect 没送到服务端 → read_region 压根没跑 → AI 只看得到整页文字。
+    course, rect = frame_of(library_root, lesson, page,
+                            payload.get("rect"),
+                            str(payload.get("course") or ""))
     if rect and page and course:
         region = read_region(library_root, course, page, rect,
                              page_text, question)
@@ -411,9 +449,17 @@ def ask_once(library_root: str, payload: dict) -> dict:
                                  region.get("latex"),
                                  region.get("explanation")) if x]
             selection = "【框里读出来的内容】\n" + "\n".join(parts)
+            how = "已把框里那一块读出来（见上文【他框选的那一块】）"
+        else:
+            # ★ 读失败**必须说出来**。以前这里静默跳过：模型手里没有图，却照样编
+            #   「图上画的是…」（实测它断言「图上根本没画 PI3K」，而图上写着「PI3 激酶」）。
+            #   沉默是「自信地判错你」的温床 —— 也正是这次难查 7 轮的原因。
+            how = (f"**这个框没读出来**（{region.get('msg') or '未知原因'}）"
+                   f"—— 你看不到那张图，别装作看得见；要依据只在整页文字里找，"
+                   f"并在回答里如实告诉他你看不到图")
         with _LOCK:
             hist.append({"role": "user", "text":
-                         f"[框选区域] 第 {page} 页 rect={rect}"})
+                         f"[框选区域] 第 {page} 页 rect={rect}：{how}"})
 
     # ★ 硬兜底：这一段已经连续反问够多轮了 → 这一轮必须讲（见 ASK_CAP）。
     asks = consecutive_asks(hist)

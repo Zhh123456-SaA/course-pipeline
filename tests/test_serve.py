@@ -633,6 +633,44 @@ check("★ 图一律 createElement/textContent（模型给的东西永不当代�
       and "innerHTML" not in _src_les.split("function figureOf")[1][:700],
       "figureOf 里出现了 innerHTML")
 
+# ---------------------------------------------------------------- 4b6 框要真的送到模型
+# ★ 实测事故（生物 第 32 页，7 轮全中）：rect 没送到服务端 → read_region 压根没跑
+#   → AI 只看得到整页文字，把「这个图在说什么」答成了正文那一段；它甚至编出
+#   「图上根本没画 PI3K」（而图上明明写着「PI3 激酶」），并自认「我这边拿不到图片」。
+#   可账本里那个框一直躺着。这里钉住：客户端没带 rect 时，服务端必须回账本捞。
+_course, _rect = V.frame_of(LIB, LES, 27, None, "某课")
+check("★ 客户端没带 rect → 回账本把这一页的框捞回来（否则模型永远看不到图）",
+      _rect == [12.0, 34.0, 56.0, 78.0], str(_rect))
+check("  客户端带了的以客户端的为准（不拿账本里的旧框覆盖）",
+      V.frame_of(LIB, LES, 27, [1.0, 1.0, 2.0, 2.0], "某课")[1] == [1.0, 1.0, 2.0, 2.0])
+check("  course 没传 → 从 lesson 第 1 段推（不然 read_region 找不到页图）",
+      V.frame_of(LIB, LES, 27, None, "")[0] == "某课",
+      V.frame_of(LIB, LES, 27, None, "")[0])
+check("  这一页根本没框 → 不硬塞（返回 None，行为与改之前一致）",
+      V.frame_of(LIB, LES, 999, None, "某课")[1] is None)
+
+_chat6, _avail6, _strip6 = V.engine.chat, V.engine.available, V.engine.strip_think
+V.engine.available = lambda: (True, "ok")
+V.engine.strip_think = lambda s: (s or "").strip()
+
+
+def _fake_chat6(system, prompt, **kw):
+    _prompts.append(prompt)
+    return ("你先说说看", {})
+
+
+V.engine.chat = _fake_chat6
+try:
+    V.ask_once(LIB, {"session": "norect", "lesson": LES, "page": 27,
+                     "question": "这个图在说什么", "tid": "m27-norect"})
+    _p6 = _prompts[-1]
+    check("★ 不带 rect 提问时，框的坐标仍然进了给模型的上下文（图不再丢）",
+          "rect=[12.0, 34.0, 56.0, 78.0]" in _p6, _p6[-320:])
+    check("★ 框读不出来时**如实告诉模型**，不让它装作看得见",
+          "没读出来" in _p6 and "别装作看得见" in _p6, _p6[-320:])
+finally:
+    V.engine.chat, V.engine.available, V.engine.strip_think = _chat6, _avail6, _strip6
+
 # ---------------------------------------------------------------- 汇总
 
 for p in PASSES:
