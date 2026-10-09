@@ -370,6 +370,58 @@ try:
 finally:
     W._open = _OLD_OPEN
 
+# ---------------------------------------------------------------- 6b 源级冷处理
+# 为什么要它：等代理修好会加墙外源（Wikimedia API / Openverse），梯子没开时它们**必然**失败；
+# 不冷处理的话每次找图都要白等两次超时 —— 用户会直接感觉"配图变慢了"。
+W.src_reset()
+_now = [1000.0]
+check("  一开始所有源都可用", W.src_available("wikimedia", _now[0]))
+W.src_failed("wikimedia", _now[0])
+check("  失败一次还继续试（偶发抖动不该被冷处理）",
+      W.src_available("wikimedia", _now[0] + 1))
+W.src_failed("wikimedia", _now[0] + 1)
+check("★ 连着失败到阈值 → 冷处理（跳一会儿）",
+      not W.src_available("wikimedia", _now[0] + 2))
+check("★ 冷处理会过期（不是永久拉黑）",
+      W.src_available("wikimedia", _now[0] + W.SRC_SKIP_SECONDS + 3))
+W.src_failed("wikimedia", _now[0] + W.SRC_SKIP_SECONDS + 4)
+check("★ 一旦跑通就**清掉**失败计数（别让偶发失败累积成拉黑）",
+      (W.src_ok("wikimedia"), W.src_available("wikimedia", _now[0] + 5))[1]
+      and W._SRC_FAILS.get("wikimedia") is None)
+W.src_reset()
+
+# 真跑一遍 collect_candidates（三个源都换成假的不联网）：连败到阈值后**不再调它**
+_calls = {"wikimedia": 0, "europepmc": 0, "bing": 0}
+_old_srcs = (W.wikimedia_urls, W.epmc_figure_urls, W.bing_image_urls)
+try:
+    def _wm(names, timeout=0, limit=4):
+        _calls["wikimedia"] += 1
+        raise OSError("墙外源不通")
+
+    def _ep(q, timeout=0, **kw):
+        _calls["europepmc"] += 1
+        return ["https://cdn.ncbi.nlm.nih.gov/pmc/blobs/aa/1/bb/x.jpg"]
+
+    def _bing(q, timeout=0, limit=40):
+        _calls["bing"] += 1
+        return []
+    W.wikimedia_urls, W.epmc_figure_urls, W.bing_image_urls = _wm, _ep, _bing
+    W.src_reset()
+    for _ in range(W.SRC_SKIP_AFTER):
+        W.collect_candidates("q", "c", namer=lambda x: ["A.svg"])
+    _before = _calls["wikimedia"]
+    _got3 = W.collect_candidates("q", "c", namer=lambda x: ["A.svg"])
+    check("★ 连败到阈值后：这一源**不再被调用**，只记一句「冷处理中」",
+          _calls["wikimedia"] == _before
+          and "冷处理" in str(_got3["errors"].get("wikimedia", "")),
+          f"calls={_calls['wikimedia']} err={_got3['errors'].get('wikimedia')}")
+    check("  但**别的源照常跑**（冷处理不能连坐）",
+          _calls["europepmc"] == W.SRC_SKIP_AFTER + 1
+          and _got3["tried"].get("europepmc") == 1, str(_got3["tried"]))
+finally:
+    (W.wikimedia_urls, W.epmc_figure_urls, W.bing_image_urls) = _old_srcs
+    W.src_reset()
+
 # ---------------------------------------------------------------- 7 落盘内容寻址
 
 n1 = W.store_image(CDIR, {"raw": _png("q"), "ext": ".png", "sha1": "s1"})

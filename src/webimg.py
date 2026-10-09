@@ -37,6 +37,7 @@ import hashlib
 import json
 import os
 import re
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -402,12 +403,50 @@ def guess_wikimedia_names(concept: str, *, chat=None) -> list[str]:
     return []
 
 
+#: 源级冷处理：连着失败几次就跳过一会儿（见 `collect_candidates` 的说明）
+SRC_SKIP_AFTER = 2
+SRC_SKIP_SECONDS = 600
+_SRC_FAILS: dict = {}
+_SRC_DOWN: dict = {}
+
+
+def src_available(name: str, now: float | None = None) -> bool:
+    """这个源现在还能试吗（没在冷处理期）。"""
+    t = time.time() if now is None else now
+    return t >= float(_SRC_DOWN.get(name, 0.0))
+
+
+def src_failed(name: str, now: float | None = None) -> None:
+    """记一次失败；连着失败够多次就冷处理一段时间。"""
+    t = time.time() if now is None else now
+    n = int(_SRC_FAILS.get(name, 0)) + 1
+    _SRC_FAILS[name] = n
+    if n >= SRC_SKIP_AFTER:
+        _SRC_DOWN[name] = t + SRC_SKIP_SECONDS
+
+
+def src_ok(name: str) -> None:
+    """这一源跑通了 → 清掉它的失败计数与冷处理（别让它一直被冤枉）。"""
+    _SRC_FAILS.pop(name, None)
+    _SRC_DOWN.pop(name, None)
+
+
+def src_reset() -> None:
+    """清空源状态（测试用；也让服务重启后从零开始）。"""
+    _SRC_FAILS.clear()
+    _SRC_DOWN.clear()
+
+
 def collect_candidates(query: str, concept: str = "", *, namer=None,
                        timeout: int = 25) -> dict:
     """按优先级合并三个免费图源的候选：**Wikimedia（质量）→ EPMC（权威）→ 必应（召回）**。
 
     单个源失败**不影响**别的源（免费源本来就不稳）。返回
     `{urls, tried: {源: 条数}, errors: {源: 说明}}`（urls 已过白名单）。
+
+    **源级冷处理**：某个源连着失败 `SRC_SKIP_AFTER` 次就跳过 `SRC_SKIP_SECONDS` 秒
+    —— 墙外源（Wikimedia API / Openverse，等代理修好后会加）在梯子没开时是**必然**失败，
+    不冷处理的话每次找图都要白等两次超时，用户会直接感觉"配图变慢了"。
     """
     namer = namer if namer is not None else guess_wikimedia_names
     urls: list[str] = []
@@ -415,13 +454,20 @@ def collect_candidates(query: str, concept: str = "", *, namer=None,
     errors: dict = {}
 
     def add(src: str, fn) -> None:
+        if not src_available(src):
+            tried[src] = 0
+            errors[src] = ("最近连续失败，先冷处理到 "
+                           + time.strftime("%H:%M", time.localtime(_SRC_DOWN.get(src, 0))))
+            return
         try:
             got = fn() or []
             tried[src] = len(got)
             urls.extend(got)
+            src_ok(src)                  # 这一源跑通了 → 清掉它的失败计数
         except Exception as e:  # noqa: BLE001
             tried[src] = 0
             errors[src] = f"{type(e).__name__}: {e}"
+            src_failed(src)
 
     def _wiki() -> list[str]:
         """Wikimedia 这一源要分两步（猜名 → 验证），失败原因也得分清。
@@ -432,10 +478,12 @@ def collect_candidates(query: str, concept: str = "", *, namer=None,
         names = namer(concept or query) or []
         if not names:
             errors["wikimedia"] = "没拿到候选文件名（文本模型不可用？）"
+            src_failed("wikimedia")
             return []
         got = wikimedia_urls(names, timeout=timeout)
         if not got:
             errors["wikimedia"] = "候选文件名都没验证通过（代理不通或名字不对）"
+            src_failed("wikimedia")
         return got
 
     add("wikimedia", _wiki)
