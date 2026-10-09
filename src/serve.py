@@ -693,8 +693,7 @@ class Handler(BaseHTTPRequestHandler):
                 tid9 = str(payload.get("tid") or "")
                 got9 = webimg.find_images(
                     root9, course, str(payload.get("query") or ""),
-                    concept=str(payload.get("concept") or ""),
-                    prog_dir=os.path.dirname(HERE))     # 密钥文件在程序目录（不是 src/）
+                    concept=str(payload.get("concept") or ""))
                 imgs = []
                 for it in (got9.get("images") or []):
                     name = f"{it.get('sha1')}{it.get('ext') or '.png'}"

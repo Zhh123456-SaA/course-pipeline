@@ -1,17 +1,18 @@
 # -*- coding: utf-8 -*-
 """自动配图的测试 —— 重点是**版权口径、可达性判据、闸门与幂等**。
 
-判据：`../.ai-memory/web-images-req.md`（用户裁决：三处出口 / 只对概念类自动搜 /
-教育百科白名单 + 标出处 / key 放 `.exa.key`）。
+判据：`../.ai-memory/web-images-req.md`（三轮裁决：三处出口 / 只对概念类自动搜 /
+教育百科白名单 + 标出处 / **不用 Exa，改三个免费图源**）。
 
 为什么逐条钉（这一层的失效形态全是"静默错"）：
   ① **白名单被悄悄放宽** → 图库里混进水印站/图库网（用户明确不要）；
-  ② **下不动却当成成功** → 页面上一张破图（本机 Wikimedia 就不通，这不是假设）；
+  ② **下不动却当成成功** → 页面上一张破图（本机 Wikimedia 直连就不通，这不是假设）；
   ③ **闸门否掉的图留在库里** → 以后笔记/卡片会把错图当资料；
   ④ **检索词没剥干净** → `【图】xxx` 这行会出现在你的聊天/笔记正文里；
-  ⑤ **同一概念反复搜** → 白花 Exa 额度（缓存键必须内容寻址）。
+  ⑤ **同一概念反复搜** → 白花额度（缓存键必须内容寻址）；
+  ⑥ **一个免费源挂了就整条链挂** → 免费源本来就不稳，必须互不影响。
 
-不联网、不烧额度、不碰真实学习库（全程假 Exa / 假下载 / 假闸门 + 沙箱库）。
+不联网、不碰真实学习库（全程假响应 + 沙箱库）。
 跑法：python tests/test_webimg.py
 """
 from __future__ import annotations
@@ -47,9 +48,7 @@ ROOT = os.path.join(tempfile.gettempdir(), "course-pipeline-webimg", str(os.getp
 LIB = os.path.join(ROOT, "库")
 COURSE = "生物"
 CDIR = os.path.join(LIB, COURSE)
-PROGD = os.path.join(ROOT, "程序")
 os.makedirs(os.path.join(CDIR, ".ledger"), exist_ok=True)
-os.makedirs(PROGD, exist_ok=True)
 
 
 def _cleanup() -> None:
@@ -63,9 +62,6 @@ def _cleanup() -> None:
 
 
 atexit.register(_cleanup)
-
-# 本测试里不能有真的环境变量 key（否则"没 key"那条测不到）
-_OLD_ENV = os.environ.pop("EXA_API_KEY", None)
 
 
 def _png(seed: str = "a") -> bytes:
@@ -88,16 +84,18 @@ check("  不在行首的（夹在句子里）**不当检索词**", W.hint_of("�
 
 # ---------------------------------------------------------------- 2 白名单（版权口径）
 
-check("★ 白名单里的教育/百科站放行",
+check("★ 白名单里的教育/百科/学术站放行",
       all(W.host_allowed(h) for h in ("baike.baidu.com", "x.baike.baidu.com",
                                       "ncbi.nlm.nih.gov", "www.ncbi.nlm.nih.gov",
-                                      "openstax.org", "www.tsinghua.edu.cn")),
+                                      "openstax.org", "www.tsinghua.edu.cn",
+                                      "www.cemps.ac.cn", "europepmc.org")),
       "有该放行的被拦了")
-check("★ `upload.wikimedia.org` 不放行（本机实测不通，且不在用户拍的口径里）",
-      not W.host_allowed("upload.wikimedia.org"))
-check("★ 图库/水印站不放行（用户明确不要）",
+check("★ `upload.wikimedia.org` 放行（图**经代理取**，实测能拿到）",
+      W.host_allowed("upload.wikimedia.org"))
+check("★ 图库/水印站/门户不放行（用户明确不要）",
       not any(W.host_allowed(h) for h in ("shutterstock.com", "img.58pic.com",
-                                          "dreamstime.com", "weibo.com")))
+                                          "img95.699pic.com", "gd-hbimg.huaban.com",
+                                          "pic2.zhimg.com", "weibo.com")))
 check("  子串伪装不算（`evil-edu.cn` / `notbaike.baidu.com`）",
       not W.host_allowed("evil-edu.cn") and not W.host_allowed("notbaike.baidu.com"))
 check("  图床 CDN 在白名单里（页面在白名单 ≠ 图在白名单）",
@@ -106,7 +104,7 @@ check("  图床 CDN 在白名单里（页面在白名单 ≠ 图在白名单）"
 urls = W.filter_image_urls([
     "https://bkimg.cdn.bcebos.com/pic/abc.png",
     "https://bkimg.cdn.bcebos.com/pic/abc.png",          # 重复
-    "https://upload.wikimedia.org/wikipedia/x.png",      # 不在白名单
+    "https://img95.699pic.com/x.png",                    # 图库 → 丢
     "ftp://baike.baidu.com/x.png",                       # 协议不对
     "https://cdn.ncbi.nlm.nih.gov/pmc/x.jpg",
     "", None,
@@ -115,33 +113,33 @@ check("★ 只留白名单里的 http(s)、保序去重",
       urls == ["https://bkimg.cdn.bcebos.com/pic/abc.png",
                "https://cdn.ncbi.nlm.nih.gov/pmc/x.jpg"], str(urls))
 
-# ---------------------------------------------------------------- 3 Exa 形状
+# ---------------------------------------------------------------- 3 代理（Wikimedia）
 
-body = W.build_exa_body("cell membrane", n_links=5)
-check("★ 请求体里 `image_links` 是**整数**（SDK 里的类型就是 int）",
-      body["contents"]["extras"]["image_links"] == 5, json.dumps(body)[:160])
-check("  且限定在教育/百科域名里搜（连搜索都不出白名单）",
-      set(body["includeDomains"]) == set(W.PAGE_DOMAINS))
+check("★ Wikimedia 系认得出「要代理」（直连 SSL 超时）",
+      W.needs_proxy("https://upload.wikimedia.org/wikipedia/x.png")
+      and W.needs_proxy("https://commons.wikimedia.org/wiki/Special:FilePath/A.svg")
+      and not W.needs_proxy("https://bkimg.cdn.bcebos.com/x.png"))
+_px = W.proxy_url("https://upload.wikimedia.org/wikipedia/commons/4/4a/X.svg")
+check("  代理地址成形（wsrv + 去掉协议）",
+      _px.startswith("https://wsrv.nl/?url=") and "upload.wikimedia.org" in _px
+      and "https://upload" not in _px, _px)
+check("  按文件名取图的入口也走代理",
+      W.wikimedia_filepath("File:Cell_membrane_detailed_diagram_en.svg").startswith(
+          "https://wsrv.nl/?url=commons.wikimedia.org/wiki/Special:FilePath/")
+      and "Cell_membrane_detailed_diagram_en.svg" in
+      W.wikimedia_filepath("File:Cell_membrane_detailed_diagram_en.svg"))
 
-for payload, tag in (
-        ({"results": [{"extras": {"image_links": ["https://a.baike.baidu.com/1.png"]}}]},
-         "extras.image_links"),
-        ({"results": [{"image_links": "https://a.baike.baidu.com/2.png"}]},
-         "results[].image_links"),
-        ({"image_links": ["https://a.baike.baidu.com/3.png"]}, "顶层"),
-        ({"results": [{"extras": {"image_links": ["u1", "u2"]}}]}, "多个"),
-):
-    got = W.parse_exa_images(payload)
-    check(f"  抠得出图 URL（字段在 {tag}）", bool(got), str(got)[:80])
-check("  坏输入不炸", W.parse_exa_images(None) == [] and W.parse_exa_images("x") == [])
-
-# ---------------------------------------------------------------- 4 下载纪律
+# ---------------------------------------------------------------- 4 三个免费源
 
 class _FakeResp:
-    def __init__(self, raw: bytes, mime: str = "image/png"):
+    def __init__(self, raw, mime="image/png", status=200):
         self._raw = raw
+        self.status = status
+        self._m = mime
+
         class H:
             def __init__(s, m): s._m = m
+
             def get_content_type(s): return s._m
         self.headers = H(mime)
 
@@ -155,41 +153,167 @@ class _FakeResp:
 
 _OLD_OPEN = W._open
 try:
-    W._open = lambda req, timeout: _FakeResp(_png("z"), "image/png")
-    got = W.download("https://a.baike.baidu.com/x.png")
-    check("★ 下载成功：算出 sha1 与扩展名",
-          got and got["sha1"] == hashlib.sha1(_png("z")).hexdigest()
-          and got["ext"] == ".png", str(got)[:100])
+    # 必应图片搜索：两种 murl 写法都要认，且**只保留白名单宿主**
+    bing_html = ('x&quot;murl&quot;:&quot;https://bkimg.cdn.bcebos.com/a.png&quot;y'
+                 'z"murl":"https://img95.699pic.com/b.png"w'
+                 'v"murl":"https://www.cemps.ac.cn/c.jpg"')
+    W._open = lambda req, timeout: _FakeResp(bing_html.encode("utf-8"), "text/html")
+    got = W.bing_image_urls("cell membrane")
+    check("★ 必应图片搜索能抠出候选（两种 murl 写法都认）", len(got) == 3, str(got))
+    W._open = lambda req, timeout: _FakeResp(
+        b'"murl":"https:\\/\\/bkimg.cdn.bcebos.com\\/d.png"', "text/html")
+    check("  `\\/` 转义会还原成正常地址",
+          W.bing_image_urls("x") == ["https://bkimg.cdn.bcebos.com/d.png"],
+          str(W.bing_image_urls("x")))
 
-    W._open = lambda req, timeout: _FakeResp("<html>不是图</html>".encode("utf-8"),
-                                             "text/html")
+    # Europe PMC：搜 JSON → 去 PMC 文章页抠**真图地址**（老形式 403/404，实测过）
+    def _epmc_open(req, timeout):
+        u = req.full_url
+        if "rest/search" in u:
+            return _FakeResp(json.dumps({"resultList": {"result": [
+                {"pmcid": "PMC123"}, {"pmcid": ""}]}}).encode(), "application/json")
+        if "pmc.ncbi.nlm.nih.gov/articles/PMC123/" in u:
+            return _FakeResp(
+                ('<img src="https://cdn.ncbi.nlm.nih.gov/pmc/blobs/aa/123/bb/f1.webp">'
+                 '<img src="https://cdn.ncbi.nlm.nih.gov/pmc/cms/images/card.jpg">'
+                 ).encode(), "text/html")
+        raise OSError("不该请求：" + u)
+    W._open = _epmc_open
+    figs = W.epmc_figure_urls("cell membrane")
+    check("★ Europe PMC 从 PMC 文章页抠出**真图地址**（blobs 形式）",
+          figs == ["https://cdn.ncbi.nlm.nih.gov/pmc/blobs/aa/123/bb/f1.webp"], str(figs))
+    check("  站点装饰图（cms/images）不算", not any("cms/images" in u for u in figs))
+    check("  抠出来的宿主在白名单里（cdn.ncbi.nlm.nih.gov）",
+          all(W.host_allowed(W.host_of(u)) for u in figs))
+
+    # Wikimedia：猜名 → 存在性验证（200 收、404 丢）
+    def _wiki_open(req, timeout):
+        if "Cell_membrane" in req.full_url:
+            return _FakeResp(_png("w"), "image/png", 200)
+        return _FakeResp(b"nope", "text/html", 404)
+    W._open = _wiki_open
+    wiki = W.wikimedia_urls(["Cell_membrane_detailed_diagram_en.svg", "乱猜的名字.svg"])
+    check("★ Wikimedia：只收**验证得到**的文件名（200），404 的丢掉",
+          len(wiki) == 1 and "Cell_membrane" in wiki[0], str(wiki))
+    check("  没给文件名时不请求、返回空", W.wikimedia_urls([]) == [])
+finally:
+    W._open = _OLD_OPEN
+
+check("  猜名提示词要求 Commons 命名习惯 + 只要 JSON",
+      "Commons" in W.WIKI_NAME_SYSTEM and "names" in W.WIKI_NAME_SYSTEM)
+
+# ---------------------------------------------------------------- 5 下载纪律
+
+try:
+    seen: list[str] = []
+
+    def _img_open(req, timeout):
+        seen.append(req.full_url)
+        if "wsrv.nl" in req.full_url:          # 代理通
+            return _FakeResp(_png("p"), "image/png")
+        raise OSError("直连不通（模拟被墙）")
+    W._open = _img_open
+    got = W.download("https://upload.wikimedia.org/wikipedia/commons/x.svg")
+    check("★ Wikimedia 的图**自动走代理**取，并记下 via=proxy",
+          got and got["via"] == "proxy" and seen and seen[0].startswith("https://wsrv.nl/"),
+          f"{got and got.get('via')} / {seen[:1]}")
+    seen.clear()
+
+    def _fallback_open(req, timeout):
+        seen.append(req.full_url)
+        if "wsrv.nl" in req.full_url:
+            raise OSError("代理抽风")
+        return _FakeResp(_png("d"), "image/png")   # 直连却通
+    W._open = _fallback_open
+    got2 = W.download("https://upload.wikimedia.org/wikipedia/x.png")
+    check("  代理失败会**回退直连**（不白丢一张图）",
+          got2 and got2["via"] == "direct" and len(seen) == 2, str(seen))
+    check("  不需要代理的宿主不碰代理",
+          (W._open is _fallback_open) and W.download(
+              "https://bkimg.cdn.bcebos.com/x.png")["via"] == "direct")
+
+    W._open = lambda req, timeout: _FakeResp("<html>不是图</html>".encode(), "text/html")
     check("★ 非图片内容 → 丢（不是硬塞进库里）",
-          W.download("https://a.baike.baidu.com/x.html") is None)
+          W.download("https://bkimg.cdn.bcebos.com/x.html") is None)
 
     W._open = lambda req, timeout: _FakeResp(b"\xff\xd8\xff" + b"j" * 50,
                                              "application/octet-stream")
     check("  图床把 Content-Type 给成 octet-stream 时按魔数认（jpeg）",
-          (W.download("https://a.baike.baidu.com/x") or {}).get("ext") == ".jpg")
+          (W.download("https://bkimg.cdn.bcebos.com/x") or {}).get("ext") == ".jpg")
 
     W._open = lambda req, timeout: _FakeResp(b"x" * (W.MAX_BYTES + 10), "image/png")
-    check("★ 超过体积上限 → 丢", W.download("https://a.baike.baidu.com/big.png") is None)
+    check("★ 超过体积上限 → 丢", W.download("https://bkimg.cdn.bcebos.com/big.png") is None)
 
     def _boom(req, timeout):
         raise OSError("connection reset")
     W._open = _boom
     check("★ 网络失败返回 None（**不抛**：一张图下不动不该让整批断掉）",
-          W.download("https://a.baike.baidu.com/x.png") is None)
+          W.download("https://bkimg.cdn.bcebos.com/x.png") is None)
 finally:
     W._open = _OLD_OPEN
 
-check("  魔数识别覆盖 png/jpg/gif/webp",
+check("  魔数识别覆盖 png/jpg/gif/webp/svg",
       W._sniff_ext(b"\x89PNG\r\n\x1a\n") == ".png"
       and W._sniff_ext(b"\xff\xd8\xff") == ".jpg"
       and W._sniff_ext(b"GIF89a") == ".gif"
       and W._sniff_ext(b"RIFF\x00\x00\x00\x00WEBP") == ".webp"
+      and W._sniff_ext(b'<?xml version="1.0"?><svg/>') == ".svg"
       and W._sniff_ext(b"nope") == "")
+check("  SVG 也收（Wikimedia 的示意图大量是 SVG；经代理会转成 PNG）",
+      W.ALLOWED_MIME.get("image/svg+xml") == ".svg")
 
-# ---------------------------------------------------------------- 5 落盘内容寻址
+# ---------------------------------------------------------------- 6 多源合并
+
+def _fake_namer(concept):
+    return ["Cell_membrane_detailed_diagram_en.svg"]
+
+
+_OLD_OPEN = W._open
+try:
+    def _multi_open(req, timeout):
+        u = req.full_url
+        if "Special:FilePath" in u:
+            return _FakeResp(_png("w"), "image/png", 200)
+        if "rest/search" in u:
+            return _FakeResp(json.dumps({"resultList": {"result": [
+                {"pmcid": "PMC9"}]}}).encode(), "application/json")
+        if "articles/PMC9/" in u:
+            return _FakeResp(
+                b'<img src="https://cdn.ncbi.nlm.nih.gov/pmc/blobs/aa/9/bb/g1.webp">',
+                "text/html")
+        if "bing.com" in u:
+            return _FakeResp('"murl":"https://img95.699pic.com/tu.png"'.encode(),
+                             "text/html")
+        raise OSError("不该请求：" + u)
+    W._open = _multi_open
+    got = W.collect_candidates("cell membrane", "细胞膜", namer=_fake_namer)
+    check("★ 三个源合并，**Wikimedia 排最前**（质量优先），且它是代理地址",
+          len(got["urls"]) == 2 and "wikimedia.org" in got["urls"][0]
+          and got["urls"][0].startswith("https://wsrv.nl/?url=")
+          and "cdn.ncbi.nlm.nih.gov" in got["urls"][1],
+          str(got["urls"]))
+    check("  白名单外的（图库）已被挡掉", not any("699pic" in u for u in got["urls"]))
+    check("  每个源取到几条都记下来了（可排查）",
+          set(got["tried"]) == {"wikimedia", "europepmc", "bing"}, str(got["tried"]))
+
+    def _half_open(req, timeout):
+        if "Special:FilePath" in req.full_url:
+            raise OSError("Wikimedia 挂了")
+        if "bing.com" in req.full_url:
+            return _FakeResp(b'"murl":"https://bkimg.cdn.bcebos.com/ok.png"', "text/html")
+        raise OSError("epmc 也挂了")
+    W._open = _half_open
+    got2 = W.collect_candidates("cell membrane", "细胞膜", namer=_fake_namer)
+    check("★ 一个源挂掉不影响别的源（免费源本来就不稳）",
+          len(got2["urls"]) == 1 and "bkimg" in got2["urls"][0], str(got2))
+    check("  挂掉的源如实记在 errors 里", set(got2["errors"]) == {"wikimedia", "europepmc"},
+          str(got2["errors"]))
+    check("  候选数量有上限（每个候选可能一次视觉调用）",
+          W.MAX_CANDIDATES == 8 and W.MAX_IMAGES == 5)
+finally:
+    W._open = _OLD_OPEN
+
+# ---------------------------------------------------------------- 7 落盘内容寻址
 
 n1 = W.store_image(CDIR, {"raw": _png("q"), "ext": ".png", "sha1": "s1"})
 n2 = W.store_image(CDIR, {"raw": _png("q"), "ext": ".png", "sha1": "s1"})
@@ -206,41 +330,34 @@ check("  页面地址与笔记地址各自成形",
 check("  闸门问句里带着概念，并要求只回 JSON",
       "细胞膜" in W.gate_question("细胞膜") and "ok" in W.gate_question("细胞膜"))
 
-# ---------------------------------------------------------------- 6 一条龙（全假）
+# ---------------------------------------------------------------- 8 一条龙（全假）
 
-def _fake_search_ok(q, key):
-    return ["https://upload.wikimedia.org/不应该出现.png",   # 白名单外 → 由 filter 丢掉
-            "https://bkimg.cdn.bcebos.com/a.png",            # 下不动
-            "https://bkimg.cdn.bcebos.com/b.png",            # 收
-            "https://cdn.ncbi.nlm.nih.gov/c.jpg"]            # 闸门否掉
+def _fake_sources(query, concept):
+    return {"urls": ["https://img95.699pic.com/白名单外.png",   # 会被 filter 丢掉
+                     "https://bkimg.cdn.bcebos.com/a.png",      # 下不动
+                     "https://bkimg.cdn.bcebos.com/b.png",      # 收
+                     "https://cdn.ncbi.nlm.nih.gov/c.jpg"],     # 闸门否掉
+            "tried": {"wikimedia": 0, "europepmc": 1, "bing": 3}, "errors": {}}
+
 
 def _fake_fetch(u):
     if u.endswith("a.png"):
         return None                                          # 模拟"图床不达"
     if u.endswith("b.png"):
         return {"raw": _png("b"), "ext": ".png", "mime": "image/png",
-                "sha1": hashlib.sha1(_png("b")).hexdigest()}
+                "sha1": hashlib.sha1(_png("b")).hexdigest(), "via": "direct"}
     return {"raw": _png("c"), "ext": ".jpg", "mime": "image/jpeg",
-            "sha1": hashlib.sha1(_png("c")).hexdigest()}
+            "sha1": hashlib.sha1(_png("c")).hexdigest(), "via": "direct"}
+
 
 def _fake_gate(path, concept):
     if path.endswith(".jpg"):
         return {"ok": False, "caption": "", "model": "fake"}   # 明确否掉
     return {"ok": True, "caption": "细胞膜流动镶嵌模型示意图", "model": "fake"}
 
-check("★ 没 key 时给人话（不是 500、不是空白）",
-      (lambda r: (not r["ok"]) and ".exa.key" in r["msg"])(
-          W.find_images(CDIR, COURSE, "cell membrane", prog_dir=PROGD)),
-      str(W.find_images(CDIR, COURSE, "cell membrane", prog_dir=PROGD))[:120])
-
-# 放一个 key 文件（测试用的是假 key，绝不出网）
-with open(W.key_path(PROGD), "w", encoding="utf-8") as f:
-    f.write("# 测试用的假 key\nfake-key-123\n")
-check("★ key 文件按行读、跳过注释", W.load_key(PROGD) == "fake-key-123")
 
 res = W.find_images(CDIR, COURSE, "cell membrane", concept="细胞膜",
-                    prog_dir=PROGD, search=_fake_search_ok,
-                    fetch=_fake_fetch, gate=_fake_gate)
+                    sources=_fake_sources, fetch=_fake_fetch, gate=_fake_gate)
 check("★ 一条龙跑通：白名单外的丢、下不动的丢、闸门否掉的丢，其余收下",
       res["ok"] and len(res["images"]) == 1, json.dumps(res, ensure_ascii=False)[:200])
 img = (res["images"] or [{}])[0]
@@ -257,31 +374,40 @@ check("★ 缓存账本记了检索词与图片出处（内容寻址的键）",
       and img["sha1"] in led["by_sha1"], str(list(led["by_query"]))[:80])
 check("  出处里含原页 URL（图丢了能重取）",
       led["by_sha1"][img["sha1"]]["url"] == img["url"])
+check("  每个源取到几条也进了账本（下次排查不用重跑）",
+      led["by_query"][W.query_key("cell membrane")]["tried_by"]["bing"] == 3)
+check("★ 账本落在**课程目录**下（库的 .gitignore 只放行 /*/.ledger/**；放库根就不入库）",
+      os.path.isfile(os.path.join(CDIR, ".ledger", "webimg.json"))
+      and not os.path.isfile(os.path.join(LIB, ".ledger", "webimg.json")))
 
 _led_bytes = open(W.ledger_path(CDIR), "rb").read()
 
 
-def _boom_search(q, key):
-    raise AssertionError("命中缓存时**不许**再搜（白花额度）")
+def _boom_sources(q, c):
+    raise AssertionError("命中缓存时**不许**再搜（白花时间与额度）")
 
 
-res2 = W.find_images(CDIR, COURSE, "cell membrane", prog_dir=PROGD,
-                     search=_boom_search, fetch=_fake_fetch, gate=_fake_gate)
-check("★ 同一个检索词第二次：命中缓存、不再搜（幂等 + 省额度）",
+res2 = W.find_images(CDIR, COURSE, "cell membrane", sources=_boom_sources,
+                     fetch=_fake_fetch, gate=_fake_gate)
+check("★ 同一个检索词第二次：命中缓存、不再搜（幂等 + 省事）",
       res2.get("cached") is True and len(res2["images"]) == 1, str(res2)[:120])
 check("  缓存命中时账本一个字节都没变",
       open(W.ledger_path(CDIR), "rb").read() == _led_bytes)
 check("  force=True 时会重搜（留一个手动重取的口子）",
-      W.find_images(CDIR, COURSE, "cell membrane", prog_dir=PROGD, force=True,
-                    search=lambda q, k: [], fetch=_fake_fetch,
-                    gate=_fake_gate).get("cached") is False)
-check("★ 搜索抛异常 → 给人话（不把 500 甩到页面）",
-      (lambda r: (not r["ok"]) and "搜图失败" in r["msg"])(
-          W.find_images(CDIR, COURSE, "new query", prog_dir=PROGD,
-                        search=_boom_search, fetch=_fake_fetch, gate=_fake_gate)))
-check("  空检索词也不搜", W.find_images(CDIR, COURSE, "", prog_dir=PROGD)["ok"] is False)
+      (lambda r: not r.get("cached"))(
+          W.find_images(CDIR, COURSE, "cell membrane", force=True,
+                        sources=lambda q, c: {"urls": []}, fetch=_fake_fetch,
+                        gate=_fake_gate)))
+check("★ 三个源都空 → 给人话（不是 500、不是假图）",
+      (lambda r: (not r["ok"]) and "免费图源" in r["msg"])(
+          W.find_images(CDIR, COURSE, "没人搜过的词", sources=lambda q, c: {"urls": []},
+                        fetch=_fake_fetch, gate=_fake_gate)),
+      str(W.find_images(CDIR, COURSE, "没人搜过的词2",
+                        sources=lambda q, c: {"urls": []},
+                        fetch=_fake_fetch, gate=_fake_gate))[:140])
+check("  空检索词也不搜", W.find_images(CDIR, COURSE, "", concept="")["ok"] is False)
 
-# ---------------------------------------------------------------- 7 挂进账本 + 三处读同一份
+# ---------------------------------------------------------------- 9 挂进账本 + 三处读同一份
 
 LES = "生物:01 GC01:第1讲:survey"
 n = S.append_images(CDIR, LES, 12, "m12-1_2_3_4", "cell membrane", res["images"])
@@ -300,12 +426,7 @@ check("★ 页面/笔记直接用得上的形式：file + src 都齐",
       page_imgs and page_imgs[0]["file"].endswith(".png")
       and page_imgs[0]["src"].startswith("/assets/"), str(page_imgs)[:160])
 
-check("★ 账本落在**课程目录**下（库的 .gitignore 只放行 /*/.ledger/**；放库根就不入库）",
-      os.path.isfile(os.path.join(CDIR, ".ledger", "webimg.json"))
-      and not os.path.isfile(os.path.join(LIB, ".ledger", "webimg.json")),
-      str(sorted(os.listdir(os.path.join(LIB, ".ledger")))) if os.path.isdir(os.path.join(LIB, ".ledger")) else "无")
-
-# ---------------------------------------------------------------- 8 笔记出口
+# ---------------------------------------------------------------- 10 笔记出口
 
 import render as R  # noqa: E402
 
@@ -338,17 +459,9 @@ check("  没配图的页不出现空标题", "#### 🖼 配图" not in
 _by_stem = W.images_by_page_for_stem(CDIR, "01 GC01")
 check("★ 按讲次取图（笔记按讲次生成、图挂在过课件那节课上，stem 是一致的那一层）",
       set(_by_stem) == {12} and len(_by_stem.get(12) or []) == 1, str(_by_stem)[:160])
-check("★ 同一张图只留一次（它可能在好几轮对话里都被配到）",
-      len(_by_stem.get(12) or []) == 1)
 check("  别的讲次取不到图", W.images_by_page_for_stem(CDIR, "不存在的讲") == {})
 
-_src_render = open(os.path.join(PROJ, "src", "render.py"), encoding="utf-8").read()
-_src_run = open(os.path.join(PROJ, "run.py"), encoding="utf-8").read()
-check("★ 渲染管线真的把图传进去（不是写了函数没人调）",
-      "images_by_page=img_page" in _src_run
-      and "webimg.images_by_page_for_stem(" in _src_run)
-
-# ---------------------------------------------------------------- 9 卡片出口
+# ---------------------------------------------------------------- 11 卡片出口
 
 import cards as C  # noqa: E402
 
@@ -386,6 +499,29 @@ _note = C.to_anki_note(_c[0], "Basic", {"Front": "Front", "Back": "Back"}, "cp_x
 check("  卡背里真的会插 <img>（Anki 才显示得出图）",
       '<img src="cp_x.png">' in _note["fields"]["Back"], _note["fields"]["Back"][-80:])
 
+# ---------------------------------------------------------------- 12 接线（源码级）
+
+_src_serve = open(os.path.join(PROJ, "src", "serve.py"), encoding="utf-8").read()
+_src_les = open(os.path.join(PROJ, "src", "lesson_html.py"), encoding="utf-8").read()
+_src_run = open(os.path.join(PROJ, "run.py"), encoding="utf-8").read()
+_me = open(os.path.join(PROJ, "src", "webimg.py"), encoding="utf-8").read()
+check("★ 服务端有 /api/find-image（找图 + 挂账本）",
+      '"/api/find-image"' in _src_serve and "webimg.find_images(" in _src_serve)
+check("★ 找到的图会挂进账本（笔记与卡片才有得读）",
+      "study.append_images(" in _src_serve)
+check("★ 页面会自动去要图（不用你点按钮）",
+      "/api/find-image" in _src_les and "findImages(" in _src_les)
+check("★ 图一律 createElement/textContent（模型给的东西永不当代码）",
+      "figureOf" in _src_les and "im.src = it.src" in _src_les
+      and "innerHTML" not in _src_les.split("function figureOf")[1][:700])
+check("★ 渲染管线真的把图传进去（不是写了函数没人调）",
+      "images_by_page=img_page" in _src_run
+      and "webimg.images_by_page_for_stem(" in _src_run)
+_me_code = "\n".join(ln for ln in _me.splitlines() if not ln.strip().startswith("#"))
+check("★ Exa 已从链路里删掉（用户要求：不用它）",
+      "exa_search" not in _me and "EXA_API_KEY" not in _me and ".exa.key" not in _me
+      and "parse_exa_images" not in _me and "exa" not in _src_serve.lower())
+
 # ---------------------------------------------------------------- 汇总
 
 for p in PASSES:
@@ -394,6 +530,4 @@ for f_ in FAILS:
     print("FAIL  " + f_)
 print("=" * 60)
 print(f"通过 {len(PASSES)} / 失败 {len(FAILS)}")
-if _OLD_ENV is not None:
-    os.environ["EXA_API_KEY"] = _OLD_ENV
 raise SystemExit(1 if FAILS else 0)

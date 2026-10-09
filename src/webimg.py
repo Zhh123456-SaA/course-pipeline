@@ -1,28 +1,35 @@
 # -*- coding: utf-8 -*-
 """自动配图：问一个生物概念，联网找**能看的图**，存进你自己的学习库。
 
-判据：`../.ai-memory/web-images-req.md`（用户裁决：对话 + 笔记 + 卡片三处要；
-只对概念/结构类问题自动搜；教育/百科白名单 + 标出处；key 放 `.exa.key`）。
+判据：`../.ai-memory/web-images-req.md`（三轮裁决都在那）。
 
 ## 一条链（每一步都能单独测）
 
     AI 自报检索词（回答最后单独一行 `【图】…`，见 `serve.LADDER_SYSTEM`）
-      → Exa 搜「讲这个概念的页面 + 页面里的图片 URL」（**stdlib，不引 SDK**）
-      → **白名单**过滤（用户拍的版权口径：教育/百科才收）
+      → 三个**免费**图源找候选（见下）→ **白名单**过滤（用户拍的版权口径）
       → 逐个**真下载**（可达性就是判据；下不动就丢，不猜）
       → 内容寻址存进 `<课程>/assets/web/<sha1>.<ext>`
       → **视觉闸门**（复用 ppt-deepreader 的 `VisionClient`）判"这张图在讲这个概念吗"
       → 记账本（`.ledger/webimg.json` 缓存 + `study.json` 的 `lessons[].images[]`）
       → 三个出口：课程页对话 / Obsidian 笔记 / Anki 卡片
 
-## 为什么这么设计
+## 三个免费图源（2026-10-08 本机**实测**，都不需要 key）
 
-- **不引 SDK**：Exa 的搜索就是一次 POST，项目一贯用 stdlib（连引擎都不引框架）。
-- **下载成功是唯一判据**：Exa 给的图 URL 可能挂在不达的图床 —— 本机实测
-  `upload.wikimedia.org` 就超时。所以"能不能下下来"比"URL 看着对不对"可靠得多。
-- **内容寻址**：同一张图不重复存；同一个检索词不重复搜（缓存键 = query 的 sha1）。
-- **闸门默认开**：学习材料**插错图**比省一次模型调用严重得多。
-  但视觉后端不可用时**照收并标"未经核对"**，而不是整个功能瘫掉。
+| 源 | 实测 | 角色 |
+|---|---|---|
+| **Wikimedia**（经 `wsrv.nl` 代理 + `Special:FilePath`） | 真图到手（197KB 的细胞膜图）；直连 SSL 超时 | 质量/授权最好（CC） |
+| **Europe PMC**（官方 REST） | 200 | 学术权威（论文里的结构图） |
+| **必应图片搜索**（爬 HTML） | 一次抠出 33 个真图 URL | 通用召回 |
+
+**为什么不用 Exa**：用户明确要求。而且实测下来"免费"里**只有这三个 + NCBI 在本机可用**
+（DuckDuckGo / Brave / SearXNG 公开实例 / Openverse **全部超时**）。
+Wikimedia 的**搜索 API 被墙**、必应也搜不到 `site:commons.wikimedia.org`，
+所以它的"发现"靠**模型按命名习惯猜文件名 → 用 `Special:FilePath` 的 200/404 验证**。
+
+## 另外两条硬规矩
+
+- **不引 SDK**：全部 stdlib（`urllib`）。（Exa 时代也是这么做的。）
+- **下载成功是唯一判据**：候选 URL 可能挂在不达的图床 —— 本机实测 Wikimedia 直连就超时。
 """
 from __future__ import annotations
 
@@ -34,40 +41,65 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-#: Exa 搜索端点（本机实测可达；形状来自 exa-py 的 `ContentsOptions.extras.image_links: int`）
-EXA_URL = "https://api.exa.ai/search"
+# ---------------------------------------------------------------- 图源
 
-#: 密钥文件（**单行**，放程序目录；已在 .gitignore 里）。环境变量优先。
-KEY_FILE = ".exa.key"
+#: Wikimedia 的图**只能经代理取**（直连 SSL 握手超时）。wsrv.nl 是一个免费图片代理/CDN，
+#: 本机实测可达、且能把 SVG 转成 PNG 返回。
+PROXY = "https://wsrv.nl/?url="
+PROXY_HOSTS = ["wikimedia.org", "wikipedia.org"]
 
-#: 页面白名单：**这是用户拍的版权口径**，域名都是本机实测可达的教育/百科类。
-#: 改宽要用户点头（测试会钉住"wikimedia 不在里面"这类事实）。
+#: 必应图片搜索（爬 HTML）。免费、无 key —— 实测本机可用。
+BING_IMAGES = "https://www.bing.com/images/search?q={q}&form=HDRSC2&first=1"
+
+#: Europe PMC（官方 REST，免费无 key）。先搜开放获取论文，再去 PMC 文章页抠**真图地址**。
+EPMC_SEARCH = ("https://www.ebi.ac.uk/europepmc/webservices/rest/search"
+               "?query={q}&format=json&pageSize={n}&resultType=core")
+#: ★ 真图不在 `europepmc.org/articles/PMC…/bin/…` 里（实测 403，`.jpg` 是 404），
+#:   而在 PMC 文章页 HTML 里的 `cdn.ncbi.nlm.nih.gov/pmc/blobs/…`（实测 200 可下）。
+EPMC_PMC_PAGE = "https://pmc.ncbi.nlm.nih.gov/articles/{pmcid}/"
+_BLOB_RE = re.compile(
+    r"https://cdn\.ncbi\.nlm\.nih\.gov/pmc/blobs/[^\"'\s<>]+?\.(?:jpg|jpeg|png|webp|gif)",
+    re.I)
+
+#: Wikimedia 的"按文件名取图"入口（经代理）。文件名由模型按命名习惯猜。
+WIKI_FILEPATH = "https://wsrv.nl/?url=commons.wikimedia.org/wiki/Special:FilePath/{name}"
+
+#: 页面白名单：**这是用户拍的版权口径**，域名都是本机实测可达的教育/百科/学术类。
+#: 改宽要用户点头（测试钉住"wikimedia 直连域名不在里面""图库站必须被挡"）。
 PAGE_DOMAINS = [
     "baike.baidu.com", "baike.sogou.com", "kepuchina.cn", "cas.cn",
     "ncbi.nlm.nih.gov", "pmc.ncbi.nlm.nih.gov", "nature.com", "openstax.org",
     "medsci.cn", "bioon.com",
+    "europepmc.org", "www.ebi.ac.uk",          # Europe PMC（学术，免费）
+    # Wikimedia：图**只能经代理取**。两个宿主都要放行 ——
+    # `upload.wikimedia.org` 是真图床，`commons.wikimedia.org` 是 Special:FilePath 入口
+    # （只放行前者的话，"按文件名取图"这条路会被白名单整条挡掉；测试当场抓到）。
+    "upload.wikimedia.org", "commons.wikimedia.org",
 ]
-#: 通配后缀（`*.edu.cn` 这类）单独列，避免把 `evil-edu.cn` 也放进来
-WILD_SUFFIX = ["edu.cn"]
+#: 通配后缀：`*.edu.cn`（高校）、`*.ac.cn`（中国学术网，实测含 www.cemps.ac.cn）、
+#: `*.cas.cn`（中科院）
+WILD_SUFFIX = ["edu.cn", "ac.cn", "cas.cn"]
 
-#: 图片宿主白名单 = 页面白名单 ∪ 实测图床。页面在白名单**不等于**图在白名单。
+#: 图片宿主白名单 = 页面白名单 ∪ 实测图床
 IMAGE_HOSTS = PAGE_DOMAINS + [
     "bcebos.com", "bkimg.cdn.bcebos.com", "media.nature.com",
     "media.springernature.com", "cdn.ncbi.nlm.nih.gov", "openstax.org",
 ]
-IMAGE_WILD_SUFFIX = WILD_SUFFIX + ["kepuchina.cn", "cas.cn", "openstax.org"]
+IMAGE_WILD_SUFFIX = WILD_SUFFIX + ["kepuchina.cn", "openstax.org"]
 
-#: 一次要几张候选图 / 最终最多收几张
-EXA_IMAGE_LINKS = 6
-MAX_IMAGES = 3
+#: 候选与上屏张数（用户："实际上你可以多给我几张"）
+MAX_CANDIDATES = 8      # 下载 + 打分的上限（每个候选可能一次视觉调用，别放开）
+MAX_IMAGES = 5          # 最终上屏/入库张数
+
 #: 下载纪律
 TIMEOUT = 15
 MAX_BYTES = 8 * 1024 * 1024
-MAX_REDIRECTS = 5
-UA = "course-pipeline/1.0 (local study workbench)"
+UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+      "(KHTML, like Gecko) Chrome/124.0 Safari/537.36")
 
-ALLOWED_MIME = {"image/png": ".png", "image/jpeg": ".jpg",
-                "image/jpg": ".jpg", "image/webp": ".webp", "image/gif": ".gif"}
+ALLOWED_MIME = {"image/png": ".png", "image/jpeg": ".jpg", "image/jpg": ".jpg",
+                "image/webp": ".webp", "image/gif": ".gif",
+                "image/svg+xml": ".svg"}
 
 #: 模型自报检索词那一行（**必须单独一行**，取最后一处）
 HINT_RE = re.compile(r"^[ \t]*[\[【]图[\]】][ \t]*(.+?)[ \t]*$", re.M)
@@ -78,42 +110,43 @@ def _now() -> str:
     return datetime.datetime.now().strftime("%Y-%m-%d %H:%M")
 
 
-# ---------------------------------------------------------------- 密钥
-
-def key_path(prog_dir: str) -> str:
-    return os.path.join(prog_dir, KEY_FILE)
-
-
-def load_key(prog_dir: str) -> str:
-    """拿到 Exa 密钥：环境变量 `EXA_API_KEY` 优先，其次程序目录下的 `.exa.key`。
-
-    **永不打印它**。没有就返回空串（调用方给人话，不抛）。
-    """
-    env = (os.environ.get("EXA_API_KEY") or "").strip()
-    if env:
-        return env
-    p = key_path(prog_dir)
-    try:
-        with open(p, encoding="utf-8") as f:
-            for line in f:
-                t = line.strip()
-                if t and not t.startswith("#"):
-                    return t
-    except OSError:
-        return ""
-    return ""
+def _open(req, timeout: int):
+    """薄薄一层：测试可以替换它来喂假响应（不真联网）。"""
+    return urllib.request.urlopen(req, timeout=timeout)
 
 
-def no_key_msg(prog_dir: str) -> str:
-    return (f"还没有 Exa 密钥：把 key 写成**单行**放进 {key_path(prog_dir)}"
-            f"（或设环境变量 EXA_API_KEY）。取 key：https://dashboard.exa.ai/api-keys")
+def _get_text(url: str, *, timeout: int = TIMEOUT) -> str:
+    req = urllib.request.Request(url, headers={"User-Agent": UA})
+    with _open(req, timeout) as r:
+        return r.read().decode("utf-8", "replace")
 
 
 # ---------------------------------------------------------------- 白名单
 
+def unwrap_proxy(url: str) -> str:
+    """把代理地址还原成**真实源地址**。
+
+    ★ 这条是必须的：白名单要按**真源宿主**判，不能按代理宿主判 ——
+    否则 `https://wsrv.nl/?url=upload.wikimedia.org/...` 的宿主会被认成 `wsrv.nl`，
+    Wikimedia 的图**全都被白名单挡掉**（测试当场抓到的 bug）。
+    """
+    u = str(url or "").strip()
+    if u.startswith(PROXY):
+        bare = u[len(PROXY):].split("&")[0]
+        bare = urllib.parse.unquote(bare)
+        if bare and not bare.startswith("http"):
+            bare = "https://" + bare
+        return bare
+    return u
+
+
+def is_proxied(url: str) -> bool:
+    return str(url or "").strip().startswith(PROXY)
+
+
 def host_of(url: str) -> str:
     try:
-        return (urllib.parse.urlsplit(url).hostname or "").lower()
+        return (urllib.parse.urlsplit(unwrap_proxy(url)).hostname or "").lower()
     except ValueError:
         return ""
 
@@ -126,15 +159,23 @@ def host_allowed(host: str, hosts: list[str] | None = None,
         return False
     hosts = IMAGE_HOSTS if hosts is None else hosts
     wild = IMAGE_WILD_SUFFIX if wild is None else wild
-    for d in hosts:
-        d = d.lower()
-        if h == d or h.endswith("." + d):
-            return True
-    for d in wild:
+    for d in list(hosts) + list(wild):
         d = d.lower()
         if h == d or h.endswith("." + d):
             return True
     return False
+
+
+def needs_proxy(url: str) -> bool:
+    """这个宿主必须走代理吗（Wikimedia 系本机直连不通）。已代理的地址不再套一层。"""
+    h = host_of(url)
+    return any(h == d or h.endswith("." + d) for d in PROXY_HOSTS)
+
+
+def proxy_url(url: str) -> str:
+    """把要代理的地址改写成 `wsrv.nl` 形式（去掉协议，代理自己会取）。"""
+    bare = re.sub(r"^https?://", "", url.strip())
+    return PROXY + bare
 
 
 def filter_image_urls(urls: list[str]) -> list[str]:
@@ -172,61 +213,153 @@ def hint_of(text: str) -> tuple[str, str]:
     return clean, q[:200]
 
 
-# ---------------------------------------------------------------- Exa
+# ---------------------------------------------------------------- 三个免费图源
 
-def build_exa_body(query: str, n_links: int = EXA_IMAGE_LINKS,
-                   num_results: int = 8) -> dict:
-    """Exa 的请求体。`extras.image_links` 是**整数**（要几张图），不是布尔。"""
-    return {"query": query, "numResults": int(num_results),
-            "contents": {"extras": {"image_links": int(n_links)}},
-            "includeDomains": list(PAGE_DOMAINS)}
+def bing_image_urls(query: str, *, timeout: int = 25,
+                    limit: int = 40) -> list[str]:
+    """必应图片搜索（爬 HTML，免费无 key）。
 
-
-def parse_exa_images(payload: object) -> list[str]:
-    """从 Exa 的响应里抠出图片 URL。
-
-    字段位置**不稳**（不同版本可能在 `results[].extras.image_links`、
-    `results[].image_links`，甚至结果对象顶层）—— 所以三处都找，别只认一处。
+    抠的是 Bing 结果里的 `murl` 字段（原图地址）；字段有 `&quot;` 与裸 `"` 两种写法，
+    两种都认。**抓到之后一律过白名单** —— 否则图库/花瓣/知乎那些会混进来。
     """
+    html = _get_text(BING_IMAGES.format(q=urllib.parse.quote(query)), timeout=timeout)
+    urls = re.findall(r"&quot;murl&quot;:&quot;(.*?)&quot;", html)
+    urls += re.findall(r'"murl":"(.*?)"', html)
+    out: list[str] = []
+    for u in urls:
+        u = u.replace("\\/", "/").strip()
+        if u and u not in out:
+            out.append(u)
+    return out[:limit]
+
+
+def epmc_figure_urls(query: str, *, timeout: int = 25,
+                     n_papers: int = 2, limit: int = 12) -> list[str]:
+    """Europe PMC：搜**开放获取**论文 → 去 PMC 文章页抠**真图地址**（免费、无 key、官方）。
+
+    ★ 为什么要绕一次文章页：`europepmc.org/articles/PMC…/bin/xxx.webp` 实测 **403**、
+    `.jpg` 是 **404** —— 真正能下的地址是文章页 HTML 里那种
+    `https://cdn.ncbi.nlm.nih.gov/pmc/blobs/<hash>/<pmcid>/<hash>/<name>.webp`
+    （`cdn.ncbi.nlm.nih.gov` 本来就在白名单里）。**这条是真跑逼出来的，不是文档说的。**
+    """
+    q = urllib.parse.quote(f"({query}) AND OPEN_ACCESS:Y")
+    data = json.loads(_get_text(EPMC_SEARCH.format(q=q, n=int(n_papers)),
+                                timeout=timeout) or "{}")
+    out: list[str] = []
+    for it in ((data.get("resultList") or {}).get("result") or []):
+        pmcid = str(it.get("pmcid") or "").strip()
+        if not pmcid:
+            continue
+        try:
+            html = _get_text(EPMC_PMC_PAGE.format(pmcid=pmcid), timeout=timeout)
+        except Exception:  # noqa: BLE001 - 单篇拿不到不影响别的
+            continue
+        for u in _BLOB_RE.findall(html):
+            if u not in out:
+                out.append(u)
+        if len(out) >= limit:
+            break
+    return out[:limit]
+
+
+def wikimedia_filepath(name: str) -> str:
+    """按文件名拼出 Wikimedia 的取图地址（**经代理**，SVG 会被转成 PNG）。"""
+    nm = re.sub(r"^File:", "", str(name or "").strip()).replace(" ", "_")
+    return WIKI_FILEPATH.format(name=urllib.parse.quote(nm))
+
+
+def wikimedia_urls(names: list[str], *, timeout: int = 20,
+                   limit: int = 4) -> list[str]:
+    """拿一批**候选文件名**去 Wikimedia 验证（存在才收）。
+
+    为什么要"猜名"：Wikimedia 的搜索 API 本机**被墙**，必应也搜不到
+    `site:commons.wikimedia.org` —— 所以只能让模型按它的命名习惯给候选，
+    再用 `Special:FilePath` 的 200/404 当判据。**这里只做验证，不做猜测。**
+    """
+    out: list[str] = []
+    for nm in names or []:
+        if len(out) >= limit:
+            break
+        u = wikimedia_filepath(nm)
+        try:
+            req = urllib.request.Request(u, headers={"User-Agent": UA})
+            with _open(req, timeout) as r:
+                if getattr(r, "status", 200) == 200 and r.read(2048):
+                    out.append(u)
+        except Exception:  # noqa: BLE001 - 不存在/取不到都当"没有"
+            continue
+    return out
+
+
+WIKI_NAME_SYSTEM = """你在帮一个学习工具从 Wikimedia Commons 找示意图。
+Commons 的文件名有固定习惯：英文描述 + 下划线 + 类型后缀，例如
+`Cell_membrane_detailed_diagram_en.svg`、`Mitochondrion_structure.svg`、
+`Animal_cell_structure_en.svg`、`Golgi_apparatus.svg`。
+只输出 JSON：{"names": ["文件名1", "文件名2", ...]}（最多 5 个，不要带 File: 前缀）。"""
+
+
+def guess_wikimedia_names(concept: str, *, chat=None) -> list[str]:
+    """让**文本模型**按 Commons 的命名习惯产出候选文件名（免费图源的"发现"这一环）。
+
+    模型不可用时返回空表（调用方照旧走别的源）—— **不让整条链因为这一环失败**。
+    """
+    try:
+        if chat is None:
+            import engine as _e
+            obj, _meta = _e.chat_json(WIKI_NAME_SYSTEM,
+                                      f"概念：{concept}\n请给候选文件名。",
+                                      max_tokens=400)
+        else:
+            obj = chat(WIKI_NAME_SYSTEM, f"概念：{concept}")
+        names = (obj or {}).get("names") if isinstance(obj, dict) else obj
+        if isinstance(names, list):
+            return [str(x).strip() for x in names if str(x).strip()][:5]
+    except Exception:  # noqa: BLE001
+        return []
+    return []
+
+
+def collect_candidates(query: str, concept: str = "", *, namer=None,
+                       timeout: int = 25) -> dict:
+    """按优先级合并三个免费图源的候选：**Wikimedia（质量）→ EPMC（权威）→ 必应（召回）**。
+
+    单个源失败**不影响**别的源（免费源本来就不稳）。返回
+    `{urls, tried: {源: 条数}, errors: {源: 说明}}`（urls 已过白名单）。
+    """
+    namer = namer if namer is not None else guess_wikimedia_names
     urls: list[str] = []
-    if not isinstance(payload, dict):
-        return urls
+    tried: dict = {}
+    errors: dict = {}
 
-    def take(v: object) -> None:
-        if isinstance(v, str):
-            urls.append(v)
-        elif isinstance(v, list):
-            urls.extend([x for x in v if isinstance(x, str)])
-        elif isinstance(v, dict):
-            for k in ("image_links", "images", "url", "image"):
-                if k in v:
-                    take(v[k])
+    def add(src: str, fn) -> None:
+        try:
+            got = fn() or []
+            tried[src] = len(got)
+            urls.extend(got)
+        except Exception as e:  # noqa: BLE001
+            tried[src] = 0
+            errors[src] = f"{type(e).__name__}: {e}"
 
-    for r in (payload.get("results") or []):
-        if isinstance(r, dict):
-            take(r.get("image_links"))
-            ex = r.get("extras")
-            if isinstance(ex, dict):
-                take(ex.get("image_links"))
-    take(payload.get("image_links"))
-    return urls
+    def _wiki() -> list[str]:
+        """Wikimedia 这一源要分两步（猜名 → 验证），失败原因也得分清。
 
+        为什么不像别的源那样一句 `except` 了事：它的失败有**两种完全不同**的原因
+        （模型没给出文件名 / 名字或代理不对），用户看到"没图"时得知道该修哪个。
+        """
+        names = namer(concept or query) or []
+        if not names:
+            errors["wikimedia"] = "没拿到候选文件名（文本模型不可用？）"
+            return []
+        got = wikimedia_urls(names, timeout=timeout)
+        if not got:
+            errors["wikimedia"] = "候选文件名都没验证通过（代理不通或名字不对）"
+        return got
 
-def _open(req, timeout: int):
-    """薄薄一层：测试可以替换它来喂假响应（不真联网）。"""
-    return urllib.request.urlopen(req, timeout=timeout)
-
-
-def exa_search(query: str, key: str, *, timeout: int = TIMEOUT) -> list[str]:
-    """搜一次，返回**过滤后**的图片 URL 列表。网络/HTTP 失败抛异常（调用方兜）。"""
-    body = json.dumps(build_exa_body(query), ensure_ascii=False).encode("utf-8")
-    req = urllib.request.Request(
-        EXA_URL, data=body, method="POST",
-        headers={"Content-Type": "application/json", "x-api-key": key,
-                 "User-Agent": UA})
-    with _open(req, timeout) as r:
-        payload = json.loads(r.read().decode("utf-8", "replace") or "{}")
-    return filter_image_urls(parse_exa_images(payload))
+    add("wikimedia", _wiki)
+    add("europepmc", lambda: epmc_figure_urls(query, timeout=timeout))
+    add("bing", lambda: bing_image_urls(query, timeout=timeout))
+    return {"urls": filter_image_urls(urls)[:MAX_CANDIDATES],
+            "tried": tried, "errors": errors}
 
 
 # ---------------------------------------------------------------- 下载 / 落盘
@@ -241,27 +374,41 @@ def _sniff_ext(raw: bytes) -> str:
         return ".gif"
     if raw[:4] == b"RIFF" and raw[8:12] == b"WEBP":
         return ".webp"
+    head = raw[:400].lstrip()
+    if head[:5] == b"<?xml" or head[:4] == b"<svg":
+        return ".svg"
     return ""
 
 
 def download(url: str, *, timeout: int = TIMEOUT,
              max_bytes: int = MAX_BYTES) -> dict | None:
-    """真下载一张图。返回 `{raw, mime, ext, sha1, bytes}`；**任何失败返回 None，不抛**。"""
-    try:
-        req = urllib.request.Request(
-            url, headers={"User-Agent": UA, "Accept": "image/*,*/*;q=0.5"})
-        with _open(req, timeout) as r:
-            mime = (r.headers.get_content_type() or "").lower()
-            raw = r.read(max_bytes + 1)
-    except Exception:  # noqa: BLE001 - 一张图下不动不该让整批断掉
-        return None
-    if not raw or len(raw) > max_bytes:
-        return None
-    ext = ALLOWED_MIME.get(mime) or _sniff_ext(raw)
-    if not ext:
-        return None
-    return {"raw": raw, "mime": mime, "ext": ext,
-            "sha1": hashlib.sha1(raw).hexdigest(), "bytes": len(raw)}
+    """真下载一张图。返回 `{raw, mime, ext, sha1, bytes, via}`；**任何失败返回 None，不抛**。
+
+    需要代理的宿主（Wikimedia 系）**自动改写**成 `wsrv.nl` 形式；代理失败**回退直连**
+    （万一直连哪天通了，也不吃亏）。
+    """
+    # ★ 标签要按**实际取图地址**算：已经是代理地址的就别再打上 "direct"（真跑时抓到过 ——
+    #   账本里写着 direct，其实走的是 wsrv，排查时会被带偏）。
+    tries = [("proxy" if is_proxied(url) else "direct", url)]
+    if needs_proxy(url) and not is_proxied(url):
+        tries = [("proxy", proxy_url(url)), ("direct", url)]
+    for via, u in tries:
+        try:
+            req = urllib.request.Request(
+                u, headers={"User-Agent": UA, "Accept": "image/*,*/*;q=0.5"})
+            with _open(req, timeout) as r:
+                mime = (r.headers.get_content_type() or "").lower()
+                raw = r.read(max_bytes + 1)
+        except Exception:  # noqa: BLE001
+            continue
+        if not raw or len(raw) > max_bytes:
+            continue
+        ext = ALLOWED_MIME.get(mime) or _sniff_ext(raw)
+        if not ext:
+            continue
+        return {"raw": raw, "mime": mime, "ext": ext,
+                "sha1": hashlib.sha1(raw).hexdigest(), "bytes": len(raw), "via": via}
+    return None
 
 
 def web_dir(course_dir: str) -> str:
@@ -333,13 +480,13 @@ def gate_image(path: str, concept: str) -> dict | None:
 
 # ---------------------------------------------------------------- 账本
 
-def ledger_path(library_root: str) -> str:
-    return os.path.join(library_root, ".ledger", "webimg.json")
+def ledger_path(course_dir: str) -> str:
+    return os.path.join(course_dir, ".ledger", "webimg.json")
 
 
-def load_ledger(library_root: str) -> dict:
+def load_ledger(course_dir: str) -> dict:
     from ledger import load_json
-    d = load_json(ledger_path(library_root), None)
+    d = load_json(ledger_path(course_dir), None)
     if not isinstance(d, dict):
         return {"version": 1, "by_query": {}, "by_sha1": {}}
     d.setdefault("by_query", {})
@@ -348,10 +495,10 @@ def load_ledger(library_root: str) -> dict:
     return d
 
 
-def save_ledger(library_root: str, data: dict) -> None:
+def save_ledger(course_dir: str, data: dict) -> None:
     from ledger import atomic_write_json
-    os.makedirs(os.path.dirname(ledger_path(library_root)), exist_ok=True)
-    atomic_write_json(ledger_path(library_root), data)
+    os.makedirs(os.path.dirname(ledger_path(course_dir)), exist_ok=True)
+    atomic_write_json(ledger_path(course_dir), data)
 
 
 def query_key(query: str) -> str:
@@ -362,48 +509,50 @@ def query_key(query: str) -> str:
 # ---------------------------------------------------------------- 主流程
 
 def find_images(course_dir: str, course: str, query: str, concept: str = "",
-                prog_dir: str = "", *, force: bool = False,
-                search=None, fetch=None, gate=None) -> dict:
-    """一条龙：搜 → 白名单过滤 → 下载 → 落盘 → 闸门 → 记账。
+                *, force: bool = False, sources=None, fetch=None, gate=None,
+                namer=None) -> dict:
+    """一条龙：多源找候选 → 白名单过滤 → 下载 → 落盘 → 闸门 → 记账。
 
     ★ 第一个参数是**课程目录**（不是库根）—— 和 `study.*` 的约定一致：
       账本必须落在 `<库>/<课>/.ledger/` 下，因为学习库的 `.gitignore` 只放行
       `/*/.ledger/**`（放在库根 `.ledger/` 的账本**不会入库**）。
       `course` 只用来拼页面地址 `/assets/<课>/web/…`。
 
-    `search/fetch/gate` 是给测试注入的（缺省用真实现）。返回
-    `{ok, query, tried, images:[{sha1, ext, url, domain, caption, gate, at}], cached}`。
+    `sources/fetch/gate/namer` 是给测试注入的（缺省用真实现）。返回
+    `{ok, query, tried, tried_by, errors, images:[…], cached}`。
     """
     q = (query or "").strip()[:200]
-    if not q:
+    if not q and not (concept or "").strip():
         return {"ok": False, "msg": "没有检索词（模型没写【图】那一行？）"}
-    prog = prog_dir or os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    key = load_key(prog)
-    if not key:
-        return {"ok": False, "msg": no_key_msg(prog)}
 
     cache = load_ledger(course_dir)
-    ck = query_key(q)
+    ck = query_key(q or concept)
     if not force and ck in (cache.get("by_query") or {}):
         ent = cache["by_query"][ck]
         return {"ok": True, "cached": True, "query": q,
                 "tried": ent.get("tried") or 0,
                 "images": list(ent.get("images") or [])}
 
-    search = search or exa_search
+    collect = collect_candidates
     fetch = fetch or download
     gate = gate or gate_image
     try:
-        urls = filter_image_urls(list(search(q, key) or []))
+        # 注入的 sources 只签 (query, concept)；真实现还要个 namer（猜 Wikimedia 文件名）
+        got_src = sources(q, concept) if sources is not None \
+            else collect(q, concept, namer=namer)
     except Exception as e:  # noqa: BLE001
         return {"ok": False, "msg": f"搜图失败：{type(e).__name__}: {e}"}
+    urls = filter_image_urls(list((got_src or {}).get("urls") or []))
 
     kept: list[dict] = []
+    dropped: list[dict] = []          # 「为什么只有 1 张」要看得到原因（真跑时最需要这个）
     for u in urls:
         if len(kept) >= MAX_IMAGES:
-            break
+            dropped.append({"url": unwrap_proxy(u), "why": f"超过上屏张数上限（{MAX_IMAGES}）"})
+            continue
         got = fetch(u)
         if not got:
+            dropped.append({"url": unwrap_proxy(u), "why": "下不动（图床不可达或不是图）"})
             continue                     # 下不动就丢（可达性是唯一判据）
         name = store_image(course_dir, got)
         g = gate(os.path.join(web_dir(course_dir), name), concept or q)
@@ -413,28 +562,40 @@ def find_images(course_dir: str, course: str, query: str, concept: str = "",
                 os.remove(os.path.join(web_dir(course_dir), name))
             except OSError:
                 pass
+            dropped.append({"url": unwrap_proxy(u), "why": "闸门判为不相关"})
             continue
-        kept.append({"sha1": got["sha1"], "ext": got["ext"], "url": u,
+        kept.append({"sha1": got["sha1"], "ext": got["ext"],
+                     "url": unwrap_proxy(u),          # 出处：记**真源**地址
+                     "fetch_url": u,                  # 实际取图地址（可能是代理，重取靠它）
                      "domain": host_of(u),
+                     "via": got.get("via") or "direct",
                      "caption": (g or {}).get("caption") or "",
                      "gate": None if g is None else bool(g.get("ok")),
                      "at": _now()})
         cache.setdefault("by_sha1", {})[got["sha1"]] = {
-            "url": u, "domain": host_of(u), "at": _now(),
-            "mime": got.get("mime") or "", "bytes": got.get("bytes") or 0}
+            "url": unwrap_proxy(u), "fetch_url": u, "domain": host_of(u),
+            "at": _now(), "mime": got.get("mime") or "", "bytes": got.get("bytes") or 0}
 
     cache.setdefault("by_query", {})[ck] = {
-        "query": q, "at": _now(), "tried": len(urls), "images": kept}
+        "query": q, "at": _now(), "tried": len(urls), "images": kept,
+        "dropped": dropped,
+        "tried_by": (got_src or {}).get("tried") or {}}
     save_ledger(course_dir, cache)
+    if not kept and not urls:
+        return {"ok": False, "tried": 0, "tried_by": (got_src or {}).get("tried") or {},
+                "errors": (got_src or {}).get("errors") or {},
+                "msg": "三个免费图源这次都没给出能用的图（或都被白名单挡掉了）"}
     return {"ok": True, "cached": False, "query": q, "tried": len(urls),
-            "images": kept}
+            "tried_by": (got_src or {}).get("tried") or {},
+            "errors": (got_src or {}).get("errors") or {},
+            "images": kept, "dropped": dropped}
 
 
-def images_for_page(library_root: str, lesson: str, page: int = 0) -> list[dict]:
+def images_for_page(course_dir: str, lesson: str, page: int = 0) -> list[dict]:
     """页面/笔记/卡片都用它：这一节（或这一页）配过哪些图，带出可直接用的地址。"""
     import study
     out: list[dict] = []
-    for it in study.images_of(library_root, lesson, page):
+    for it in study.images_of(course_dir, lesson, page):
         course = (it.get("lesson") or "").split(":")[0]
         name = f"{it.get('sha1')}{it.get('ext') or '.png'}"
         out.append({**it, "file": name, "src": image_rel(course, name)})
