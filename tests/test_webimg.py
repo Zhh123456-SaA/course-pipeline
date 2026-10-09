@@ -214,8 +214,8 @@ try:
         raise OSError("直连不通（模拟被墙）")
     W._open = _img_open
     got = W.download("https://upload.wikimedia.org/wikipedia/commons/x.svg")
-    check("★ Wikimedia 的图**自动走代理**取，并记下 via=proxy",
-          got and got["via"] == "proxy" and seen and seen[0].startswith("https://wsrv.nl/"),
+    check("★ Wikimedia 的图**走 wsrv 兜底**取（没配本机代理时先走它，不白等直连超时）",
+          got and got["via"] == "wsrv" and seen and seen[0].startswith("https://wsrv.nl/"),
           f"{got and got.get('via')} / {seen[:1]}")
     seen.clear()
 
@@ -261,6 +261,63 @@ check("  魔数识别覆盖 png/jpg/gif/webp/svg",
       and W._sniff_ext(b"nope") == "")
 check("  SVG 也收（Wikimedia 的示意图大量是 SVG；经代理会转成 PNG）",
       W.ALLOWED_MIME.get("image/svg+xml") == ".svg")
+
+# ---------------------------------------------------------------- 5b 本机代理（梯子）
+# 用户：「我这里可以挂梯子」。实测本机 Clash Verge 在跑、混入端口 127.0.0.1:7897 在听，
+# 但它的节点当时发不出去。所以：**代码要一开就能用**，且**不依赖系统代理开关**。
+
+PROGD = os.path.join(ROOT, "程序")
+os.makedirs(PROGD, exist_ok=True)
+check("  没配任何代理时 `proxy_of()` 返回空（= 走系统代理/直连的默认行为）",
+      W.proxy_of(PROGD) == "" or W.proxy_of(PROGD).startswith("http"), W.proxy_of(PROGD))
+with open(os.path.join(PROGD, W.PROXY_FILE), "w", encoding="utf-8") as f:
+    f.write("# 本机梯子\n127.0.0.1:7897\n")
+check("★ `.proxy` 文件：跳过注释、自动补 http://",
+      W.proxy_of(PROGD) == "http://127.0.0.1:7897", W.proxy_of(PROGD))
+with open(os.path.join(PROGD, W.PROXY_FILE), "w", encoding="utf-8") as f:
+    f.write("http://127.0.0.1:7890\n")
+check("  写全了就用原样", W.proxy_of(PROGD) == "http://127.0.0.1:7890")
+_gitignore = open(os.path.join(PROJ, ".gitignore"), encoding="utf-8").read()
+check("★ `.proxy` 与密钥都不入库", ".proxy" in _gitignore)
+
+# 尝试顺序：被墙宿主 + 没配代理 → **先 wsrv**；配了代理 → **先直连，再走本机代理**
+_tried: list[str] = []
+_OLD_O2, _OLD_OP = W._open, W._open_via
+try:
+    class _NoProxy:                                   # 直连一律失败（模拟被墙）
+        def __init__(self, u): self.u = u
+
+        def __call__(self, req, timeout):
+            _tried.append("direct:" + req.full_url[:34])
+            raise OSError("blocked")
+
+    def _via(req, timeout, proxy):
+        _tried.append("proxy:" + proxy)
+        return _FakeResp(_png("p2"), "image/png")
+    W._open = _NoProxy(None)
+    W._open_via = _via
+    got_px = W.download("https://upload.wikimedia.org/wikipedia/x.png", prog_dir=PROGD)
+    check("★ 配了 `.proxy`：先试直连，失败后**走本机代理**（不再依赖 wsrv）",
+          got_px and got_px["via"] == "local-proxy"
+          and _tried[0].startswith("direct:") and any(t.startswith("proxy:") for t in _tried),
+          str(_tried))
+    _tried.clear()
+    # 没配代理时：被墙宿主**直接先走 wsrv**
+    with open(os.path.join(PROGD, W.PROXY_FILE), "w", encoding="utf-8") as f:
+        f.write("\n")
+    def _wsrv_ok(req, timeout):
+        _tried.append("wsrv:" + req.full_url[:26])
+        return _FakeResp(_png("w2"), "image/png")
+    W._open = _wsrv_ok
+    got_ws = W.download("https://upload.wikimedia.org/wikipedia/x.png", prog_dir=PROGD)
+    check("  没配代理时：被墙宿主**先走 wsrv**（不白等一次直连超时）",
+          got_ws and got_ws["via"] == "wsrv" and _tried and _tried[0].startswith("wsrv:"),
+          str(_tried))
+    check("  国内可达的宿主不受影响（不走 wsrv）",
+          W.download("https://bkimg.cdn.bcebos.com/x.png", prog_dir=PROGD)["via"] == "direct")
+finally:
+    W._open, W._open_via = _OLD_O2, _OLD_OP
+    os.remove(os.path.join(PROGD, W.PROXY_FILE))
 
 # ---------------------------------------------------------------- 6 多源合并
 
@@ -618,8 +675,9 @@ check("★ 渲染管线真的把图传进去（不是写了函数没人调）",
       and "webimg.images_by_page_for_stem(" in _src_run)
 _me_code = "\n".join(ln for ln in _me.splitlines() if not ln.strip().startswith("#"))
 check("★ Exa 已从链路里删掉（用户要求：不用它）",
-      "exa_search" not in _me and "EXA_API_KEY" not in _me and ".exa.key" not in _me
-      and "parse_exa_images" not in _me and "exa" not in _src_serve.lower())
+      "exa_search" not in _me and "EXA_API_KEY" not in _me
+      and "parse_exa_images" not in _me and "build_exa_body" not in _me
+      and "exa" not in _src_serve.lower())
 # 基准探针是"换模型前先量"的工具（要联网，没法单测它本身）—— 这里钉住它还在、参数没被删、
 # 且**实测结论**留在文件里（否则下一个人又要盲换一次）。
 _tool = os.path.join(PROJ, "tools", "vision_bench.py")

@@ -8,6 +8,9 @@ library.path
 # 密钥**永不入库**：Exa 搜索的 key 就放这个单行文件（也可用环境变量 EXA_API_KEY）
 .exa.key
 
+# 本机代理（单行，如 http://127.0.0.1:7897）：让程序走梯子，但不改系统代理
+.proxy
+
 # 桌面应用的 Edge profile（运行时数据，几十 MB，绝不入库）
 .app-profile/
 

@@ -115,10 +115,93 @@ def _open(req, timeout: int):
     return urllib.request.urlopen(req, timeout=timeout)
 
 
-def _get_text(url: str, *, timeout: int = TIMEOUT) -> str:
-    req = urllib.request.Request(url, headers={"User-Agent": UA})
-    with _open(req, timeout) as r:
-        return r.read().decode("utf-8", "replace")
+#: 本机代理配置文件（**单行**，如 `http://127.0.0.1:7897`；已 gitignore，不入库）。
+#: 为什么要个文件而不是只靠环境变量：服务是「启动学习库.bat」起的，改它的环境变量麻烦；
+#: 而 Clash 的「系统代理」开关是**全局**的，用户不一定想开。一个单行文件最省事。
+PROXY_FILE = ".proxy"
+
+#: 按代理串缓存 opener（opener 里带着 ProxyHandler，换了代理不能复用）
+_OPENERS: dict = {}
+
+
+def prog_dir_of() -> str:
+    """程序目录（`.proxy` 放这儿，跟 `.exa.key` 当年同一个位置）。"""
+    return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def proxy_of(prog_dir: str = "") -> str:
+    """拿到本机代理：程序目录 `.proxy` 文件优先，其次环境变量（HTTP(S)_PROXY / ALL_PROXY）。
+
+    没有就返回空串 —— 那就是"直连 + 系统代理"的默认行为（Windows 上 urllib 会自动读系统代理）。
+    """
+    p = os.path.join(prog_dir or prog_dir_of(), PROXY_FILE)
+    try:
+        with open(p, encoding="utf-8") as f:
+            for line in f:
+                t = line.strip()
+                if t and not t.startswith("#"):
+                    return t if "://" in t else "http://" + t
+    except OSError:
+        pass
+    for k in ("HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY"):
+        v = (os.environ.get(k) or "").strip()
+        if v:
+            return v if "://" in v else "http://" + v
+    return ""
+
+
+def _open_via(req, timeout: int, proxy: str):
+    """走**指定的**代理发请求（测试也可以替换它）。"""
+    op = _OPENERS.get(proxy)
+    if op is None:
+        op = urllib.request.build_opener(
+            urllib.request.ProxyHandler({"http": proxy, "https": proxy}))
+        _OPENERS[proxy] = op
+    return op.open(req, timeout=timeout)
+
+
+def _try_get(url: str, *, timeout: int = TIMEOUT, max_bytes: int = MAX_BYTES,
+             headers: dict | None = None, prog_dir: str = "") -> tuple:
+    """依次尝试 **直连（含系统代理）→ 本机代理 →（需要时）wsrv 兜底**。
+
+    返回 `(via, {raw, mime})`；全失败抛最后一个异常（调用方按需吞）。
+    `via` ∈ `direct` / `local-proxy` / `wsrv` —— 记进账本，排查"这张图是怎么拿到的"。
+    """
+    hdr = {"User-Agent": UA, **(headers or {})}
+    blocked = needs_proxy(url) and not is_proxied(url)
+    px = proxy_of(prog_dir)
+    if blocked and not px:
+        # 已知被墙 + 没配本机代理 → **先走 wsrv**（否则要先白等一次直连超时）
+        attempts = [("wsrv", proxy_url(url), ""), ("direct", url, "")]
+    else:
+        attempts = [("direct", url, "")]
+        if px:
+            attempts.append(("local-proxy", url, px))   # 直连不通再走本机梯子
+        if blocked:
+            attempts.append(("wsrv", proxy_url(url), ""))
+    last: Exception | None = None
+    for via, u, p in attempts:
+        try:
+            req = urllib.request.Request(u, headers=hdr)
+            resp = _open_via(req, timeout, p) if p else _open(req, timeout)
+            with resp as r:
+                raw = r.read(max_bytes)
+            if raw:
+                return via, {"raw": raw,
+                             "mime": (r.headers.get_content_type() or "").lower()}
+        except Exception as e:  # noqa: BLE001 - 换下一条路继续试
+            last = e
+            continue
+    if last is not None:
+        raise last
+    return "", {}
+
+
+def _get_text(url: str, *, timeout: int = TIMEOUT, prog_dir: str = "") -> str:
+    hdr = {"Accept": "application/json,text/html,*/*;q=0.5"}
+    _via, info = _try_get(url, timeout=timeout, max_bytes=2_000_000, headers=hdr,
+                          prog_dir=prog_dir)
+    return (info.get("raw") or b"").decode("utf-8", "replace")
 
 
 # ---------------------------------------------------------------- 白名单
@@ -381,34 +464,28 @@ def _sniff_ext(raw: bytes) -> str:
 
 
 def download(url: str, *, timeout: int = TIMEOUT,
-             max_bytes: int = MAX_BYTES) -> dict | None:
+             max_bytes: int = MAX_BYTES, prog_dir: str = "") -> dict | None:
     """真下载一张图。返回 `{raw, mime, ext, sha1, bytes, via}`；**任何失败返回 None，不抛**。
 
-    需要代理的宿主（Wikimedia 系）**自动改写**成 `wsrv.nl` 形式；代理失败**回退直连**
-    （万一直连哪天通了，也不吃亏）。
+    走哪条路交给 `_try_get`：直连（含系统代理）→ 本机代理（`.proxy`/环境变量）→ wsrv 兜底。
+    被墙宿主且没配本机代理时，**先走 wsrv**（不白等一次直连超时）。
     """
-    # ★ 标签要按**实际取图地址**算：已经是代理地址的就别再打上 "direct"（真跑时抓到过 ——
-    #   账本里写着 direct，其实走的是 wsrv，排查时会被带偏）。
-    tries = [("proxy" if is_proxied(url) else "direct", url)]
-    if needs_proxy(url) and not is_proxied(url):
-        tries = [("proxy", proxy_url(url)), ("direct", url)]
-    for via, u in tries:
-        try:
-            req = urllib.request.Request(
-                u, headers={"User-Agent": UA, "Accept": "image/*,*/*;q=0.5"})
-            with _open(req, timeout) as r:
-                mime = (r.headers.get_content_type() or "").lower()
-                raw = r.read(max_bytes + 1)
-        except Exception:  # noqa: BLE001
-            continue
-        if not raw or len(raw) > max_bytes:
-            continue
-        ext = ALLOWED_MIME.get(mime) or _sniff_ext(raw)
-        if not ext:
-            continue
-        return {"raw": raw, "mime": mime, "ext": ext,
-                "sha1": hashlib.sha1(raw).hexdigest(), "bytes": len(raw), "via": via}
-    return None
+    try:
+        via, info = _try_get(url, timeout=timeout, max_bytes=max_bytes + 1,
+                             headers={"Accept": "image/*,*/*;q=0.5"},
+                             prog_dir=prog_dir)
+    except Exception:  # noqa: BLE001 - 一张图下不动不该让整批断掉
+        return None
+    raw = info.get("raw") or b""
+    if not raw or len(raw) > max_bytes:
+        return None
+    mime = info.get("mime") or ""
+    ext = ALLOWED_MIME.get(mime) or _sniff_ext(raw)
+    if not ext:
+        return None
+    return {"raw": raw, "mime": mime, "ext": ext,
+            "sha1": hashlib.sha1(raw).hexdigest(), "bytes": len(raw),
+            "via": via or "direct"}
 
 
 def web_dir(course_dir: str) -> str:
