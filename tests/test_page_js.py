@@ -292,7 +292,8 @@ var parent = document.createElement("div");
 parent.appendChild(anchor);
 __stub = true;
 __reply = { ok: true, images: [
-  { src: "/assets/生物/web/ab.png", caption: "流动镶嵌模型", domain: "bkimg.cdn.bcebos.com", gate: true },
+  { src: "/assets/生物/web/ab.png", caption: "流动镶嵌模型", domain: "bkimg.cdn.bcebos.com",
+    gate: true, license: "CC BY-SA 4.0", author: "Dhatfield" },
   { src: "/assets/生物/web/cd.jpg", caption: "", domain: "ncbi.nlm.nih.gov", gate: null }
 ] };
 var box = findImages(anchor, "cell membrane fluid mosaic model", "细胞膜长什么样",
@@ -350,6 +351,9 @@ if _got:
           "来源：ncbi.nlm.nih.gov" in (_got.get("cap1") or ""), str(_got.get("cap1"))[:120])
     check("★ 没过闸门的图显式标「未经核对」（不假装核对过）",
           "未经核对" in (_got.get("cap1") or ""))
+    check("★ 有许可与作者时一并标出来（标出处只是底线）",
+          "许可：CC BY-SA 4.0" in (_f0.get("cap") or "")
+          and "作者：Dhatfield" in (_f0.get("cap") or ""), str(_f0.get("cap"))[:160])
     check("★ 全走 createElement/textContent（**没有 innerHTML**）",
           not (_f0.get("html") or ""), str(_f0.get("html"))[:80])
     check("  图贴在回话气泡**后面**（不是别处）", _got.get("anchorNext") == 1,

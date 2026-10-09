@@ -722,7 +722,8 @@ LEC = {"id": "01 GC01", "slug": "01-GC01", "file": "01.pptx", "page_count": 2,
                  {"no": 2, "text": "第二章正文", "image": "p002.png",
                   "has_text_layer": True}]}
 IMG_OK = {"file": "ab.png", "caption": "流动镶嵌模型", "domain": "bkimg.cdn.bcebos.com",
-          "url": "https://bkimg.cdn.bcebos.com/a.png", "gate": True, "sha1": "ab"}
+          "url": "https://bkimg.cdn.bcebos.com/a.png", "gate": True, "sha1": "ab",
+          "license": "CC BY-SA 4.0", "author": "Someone"}
 IMG_UNCHECKED = {"file": "cd.jpg", "caption": "", "domain": "ncbi.nlm.nih.gov",
                  "url": "https://cdn.ncbi.nlm.nih.gov/c.jpg", "gate": None, "sha1": "cd"}
 md = R.render_lecture_body("生物", LEC, include_images=False,
@@ -733,6 +734,8 @@ check("★ 每张图都带来源链接（用户拍的版权口径：标出处）
       "配图来源：[bkimg.cdn.bcebos.com](https://bkimg.cdn.bcebos.com/a.png)" in md
       and "仅供个人学习" in md)
 check("★ 没过闸门的图标「未经核对」（不假装核对过）", "（未经核对）" in md)
+check("★ 笔记里也标**许可与作者**（标出处只是底线，标许可是升级）",
+      "许可：CC BY-SA 4.0" in md and "作者：Someone" in md, md[:300])
 check("  图注为空时用兜底词（不是裸 ![]()）", "![配图](../assets/web/cd.jpg)" in md)
 check("★ 配图挂在该页的知识点后面（概念旁边就是图）",
       md.index("![流动镶嵌模型]") < md.index("### 第 2 页"), "顺序不对")
@@ -764,12 +767,17 @@ _c, _sk = C.build_cards_from_threads(
     "生物", "生物:01 GC01:第1讲:survey", "01.pptx", "a" * 40, TH2,
     images_by_tid={("m12-1_2_3_4", 12): [{"path": IMG_PATH,
                                           "domain": "bkimg.cdn.bcebos.com",
-                                          "url": "https://bkimg.cdn.bcebos.com/a.png"}]})
+                                          "url": "https://bkimg.cdn.bcebos.com/a.png",
+                                          "license": "CC BY-SA 4.0",
+                                          "author": "Someone"}]})
 check("  准备：这段出了两张卡（两轮都给了讲解）", len(_c) == 2, str(len(_c)))
 check("★ 卡背带上配图与出处（用户拍的版权口径：必须标出处）",
       _c[0]["fields"]["Back"].count("配图来源") == 1
       and "bkimg.cdn.bcebos.com" in _c[0]["fields"]["Back"]
-      and "授权请自行确认" in _c[0]["fields"]["Back"], _c[0]["fields"]["Back"][-120:])
+      and "仅供个人学习" in _c[0]["fields"]["Back"], _c[0]["fields"]["Back"][-120:])
+check("★ 卡背也标**许可与作者**（有就给）",
+      "许可：CC BY-SA 4.0" in _c[0]["fields"]["Back"]
+      and "作者：Someone" in _c[0]["fields"]["Back"], _c[0]["fields"]["Back"][-160:])
 check("★ 配图的文件路径挂在卡上（Anki 那边靠它传媒体）",
       _c[0].get("img") == IMG_PATH, str(_c[0].get("img")))
 check("★ 一段对话的图**只挂第一张卡**（否则同一张图出三张卡）",

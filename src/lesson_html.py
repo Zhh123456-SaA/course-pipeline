@@ -793,6 +793,9 @@ _NET_JS = """
     var bits = [];
     if (it.caption) bits.push(it.caption);
     if (it.domain) bits.push("来源：" + it.domain + (it.gate === null ? "（未经核对）" : ""));
+    // ★ 许可与作者（Wikimedia API / Openverse 给的）：标出处只是底线，标许可是升级
+    if (it.license) bits.push("许可：" + it.license);
+    if (it.author) bits.push("作者：" + it.author);
     cap.textContent = bits.join(" · ");
     f.appendChild(im);
     f.appendChild(cap);

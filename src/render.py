@@ -445,9 +445,15 @@ def render_images_md(imgs: list[dict]) -> str:
         if it.get("domain"):
             url = str(it.get("url") or "")
             bits.append(f"[{it['domain']}]({url})" if url else str(it["domain"]))
+        # ★ 许可与作者：Wikimedia/Openverse 会给（判据 §9.3）—— 标出处只是底线，标许可是升级
+        if it.get("license"):
+            bits.append("许可：" + str(it["license"]))
+        if it.get("author"):
+            bits.append("作者：" + str(it["author"])[:40])
         note = "（未经核对）" if it.get("gate") is None else ""
-        src_txt = "、".join(bits) or "（来源未记）"
-        out.append(f"> 配图来源：{src_txt}{note} ｜ 自动搜得，仅供个人学习，授权请自行确认")
+        src_txt = " · ".join(bits) or "（来源未记）"
+        out.append(f"> 配图来源：{src_txt}{note} ｜ 自动搜得，仅供个人学习；"
+                   "转载/商用请按上面那条许可执行")
         out.append("")
     return "\n".join(out).rstrip()
 

@@ -251,8 +251,12 @@ def build_cards_from_threads(course: str, lesson_label: str, source_file: str,
                     src_bits.append(str(first_pic["domain"]))
                 if first_pic.get("url"):
                     src_bits.append(str(first_pic["url"]))
+                if first_pic.get("license"):
+                    src_bits.append("许可：" + str(first_pic["license"]))
+                if first_pic.get("author"):
+                    src_bits.append("作者：" + str(first_pic["author"])[:40])
                 back_txt = (back + "\n\n配图来源：" + "｜".join(src_bits)
-                            + "（自动搜得，仅供个人学习，授权请自行确认）")
+                            + "（自动搜得，仅供个人学习；转载/商用请按上面那条许可执行）")
             out.append({
                 "id": thread_card_id(sha, page, tid, i),
                 "deck": deck,
