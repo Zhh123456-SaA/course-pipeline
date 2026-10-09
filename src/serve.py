@@ -18,7 +18,8 @@
     GET  /lessons/<课>/<文件>    学习页（过课件 / ask-first / teach-first）
     GET  /assets/<课>/<路径>     课件页图
     GET  /api/ping              页面用它探测"服务在不在"
-    GET  /api/mistakes          错题本（跨讲次的一本书；course 缺省则扫整个库）
+    GET  /_m/<课程>              ❌ 错题本总表页（跨讲次的一本书，Q7）
+    GET  /api/mistakes          错题本的 JSON（course 缺省则扫整个库）
     POST /api/mark              标记 / 提问 → **直接进账本**（不再需要导出）
     POST /api/grade             三档自评 → 直接进账本（❌/🤔 同时落一条错题）
     POST /api/mistake           错题：带 id 改一条 / 不带 id 手工新建（Q4）
@@ -54,6 +55,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import engine
 import lesson_html
 import mistakes
+import mistakes_html
 import reconcile
 import study
 import targets
@@ -593,6 +595,14 @@ class Handler(BaseHTTPRequestHandler):
             m0 = re.match(r"^/_c/([^/]+)$", path)
             if m0:
                 return self._course(urllib.parse.unquote(m0.group(1)))
+            # ❌ 错题本总表页（判据 ../.ai-memory/mistakes-req.md Q7）：
+            #   「我的错题」跨讲次的一本书；`?f=` 是筛选（服务端过滤，关掉 JS 也能用）。
+            m0m = re.match(r"^/_m/([^/]+)$", path)
+            if m0m:
+                f0 = (urllib.parse.parse_qs(parsed.query).get("f") or [""])[0]
+                body = mistakes_html.render_page(
+                    self.library_root, urllib.parse.unquote(m0m.group(1)), f0)
+                return self._send(200, body.encode("utf-8"), "text/html; charset=utf-8")
             # 专题：`/_t/<专题>` = 8 周路线；`/_t/<专题>/<W3>` = 单元页（Q6 的五步）
             m0t = re.match(r"^/_t/([^/]+)/([^/]+)$", path)
             if m0t:

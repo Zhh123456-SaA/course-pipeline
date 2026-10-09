@@ -107,6 +107,19 @@ def save_mistakes(root: str, data: dict) -> None:
     atomic_write_json(ledger_path(root), data)
 
 
+def _load_soft(root: str) -> dict:
+    """**读页面**用的那份读取：坏账本一律当"没有"。
+
+    为什么与 `load_mistakes` 分开：账本自己损坏时写路径**必须大声报错**
+    （见 `ledger.load_json`），但工作台首页/错题本页不能因为一份烂 JSON 就打不开
+    —— 与 `workbench._load` 同一个决定（实测踩过：合法 JSON 但不是对象 → 整页 500）。
+    """
+    try:
+        return load_mistakes(root)
+    except (OSError, ValueError):
+        return {"version": 1, "by_id": {}}
+
+
 def _roots(root: str) -> list[str]:
     """把 `root` 解析成「真有错题账本的那些目录」。
 
@@ -343,7 +356,7 @@ def list_of(root: str, lesson: str = "", today: str = "") -> list[dict]:
     """
     out: list[dict] = []
     for r in _roots(root):
-        for _k, v in (load_mistakes(r).get("by_id") or {}).items():
+        for _k, v in (_load_soft(r).get("by_id") or {}).items():
             if not isinstance(v, dict):
                 continue
             rec = normalize(v)
@@ -354,6 +367,18 @@ def list_of(root: str, lesson: str = "", today: str = "") -> list[dict]:
             out.append(decorate(rec, today))
     out.sort(key=lambda x: (x.get("lesson") or "", int(x.get("page") or 0),
                             x.get("at") or "", x.get("id") or ""))
+    return out
+
+
+def by_lesson(root: str, today: str = "") -> dict[str, list[dict]]:
+    """按 lesson id 分组 —— 课页要「本节那几条」，生成时一次性取好。
+
+    为什么不让调用方自己拼 lesson id：那个形状（`<课程>:<stem>:<部分>:<课型>`）
+    已经写在 `lesson_html.build_lesson` 一处，这里再拼一遍就是两处漂。
+    """
+    out: dict[str, list[dict]] = {}
+    for r in list_of(root, "", today):
+        out.setdefault(r.get("lesson") or MANUAL_LESSON, []).append(r)
     return out
 
 

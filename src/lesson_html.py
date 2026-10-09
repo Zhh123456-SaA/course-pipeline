@@ -1961,8 +1961,15 @@ def _upload_section(n_kc: int, n_q: int) -> str:
 
 def build_lesson(course_label: str, chapter: dict, part: str,
                  kc_list: list[dict], img_rel_of, mode: str = MODE_ASK,
-                 marks_by_page: dict | None = None) -> str:
-    """生成一节 HTML 课。`img_rel_of(kc) -> (相对路径 or None, 页号)`。"""
+                 marks_by_page: dict | None = None,
+                 mistakes_by_lesson: dict | None = None) -> str:
+    """生成一节 HTML 课。`img_rel_of(kc) -> (相对路径 or None, 页号)`。
+
+    `mistakes_by_lesson`：账本里的错题按节分好（键 = lesson id，值 = 那几条）。
+    本节有错题时，页头挂一个「❌ 我的错题」区块（判据
+    `../.ai-memory/mistakes-req.md` Q7）—— 做错过的题就在眼前这一页上，
+    不用再回工作台翻。没有就不挂（每页都来一行「0 条」只是噪音）。
+    """
     if mode not in MODES:
         mode = MODE_ASK
     outline = chapter.get("outline") or {}
@@ -2003,6 +2010,15 @@ def build_lesson(course_label: str, chapter: dict, part: str,
                                      + "）" for p, lb, m in rows)
                          + "</div>")
 
+    # ❌ 本节那几条错题（判据 mistakes-req.md Q7）。区块的 HTML 由 mistakes_html 出，
+    # 免得课页与单元页各拼一份、日后漂掉；这里只负责"取本节那几条"。
+    mk_html = ""
+    if mistakes_by_lesson:
+        rows = mistakes_by_lesson.get(lesson_id) or []
+        if rows:
+            import mistakes_html
+            mk_html = mistakes_html.section_html(course_label, rows)
+
     # 收尾：把这一节的问题再列一遍（问题为第一等公民）
     all_q = [(k.get("label"), q) for k in kc_list for q in (k.get("self_test") or [])]
     checklist = "".join(
@@ -2034,6 +2050,7 @@ def build_lesson(course_label: str, chapter: dict, part: str,
   <div class="hint">{howto}</div>
   {goal_html}
   {mine_html}
+  {mk_html}
   <div class="bar"><i></i></div>
   <div class="stat"><span class="done">0 / {n_q} 题已自评</span>
     <span>进度只存在本机浏览器里</span></div>

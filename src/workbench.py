@@ -25,6 +25,7 @@ import json
 import os
 import urllib.parse
 
+import mistakes
 import topic as topic_mod
 
 MODE_TAG = {"survey": "📖 过课件", "ask-first": "❓ 先问后看",
@@ -113,6 +114,10 @@ def course_stats(library_root: str, course: str) -> dict:
         "threads": threads,
         "turns": turns,
         "cards": len((cards.get("by_id") or {})),
+        # 错题本（判据 ../.ai-memory/mistakes-req.md Q7）：卡片上要多一行
+        # 「❌ N 条（M 待补 / K 到期）」。派生状态（掌握/到期）**只在 mistakes 里算**，
+        # 这里不重写一遍 —— 两处各写一份必然漂。
+        "mistakes": mistakes.counts(cdir),
         "last_at": last_at,
         "last_page": last_page,
     }
@@ -199,6 +204,19 @@ def _card(c: dict) -> str:
     if c["cards"]:
         bits.append(f"卡 {c['cards']} 张")
     last = f" · 上次 {_esc(c['last_at'])}" if c["last_at"] else ""
+    # 错题本那一行（Q7：`❌ N 条（M 待补 / K 到期）`）。**一条都没有就不显示** ——
+    # 每张卡上都挂一句「0 条」只是噪音。
+    mk = c.get("mistakes") or {}
+    mk_line = ""
+    if mk.get("n"):
+        extra = []
+        if mk.get("pending"):
+            extra.append(f"{mk['pending']} 待补")
+        if mk.get("due"):
+            extra.append(f"{mk['due']} 到期")
+        mk_line = (f'<span class="m">❌ 错题 {mk["n"]} 条'
+                   + (f'（{" / ".join(extra)}）' if extra else "")
+                   + "</span>")
     # 专题 → 8 周路线页；有课页的课程 → 课程页；
     # 都没有（还没生成课页）→ 不是链接，免得点进去是 404
     href = ""
@@ -207,7 +225,7 @@ def _card(c: dict) -> str:
     elif c["lessons"]:
         href = f"/_c/{urllib.parse.quote(c['name'])}"
     inner = (f'<span class="t">{_esc(c["name"])}</span>'
-             f'<span class="m">{" · ".join(bits)}{last}</span>')
+             f'<span class="m">{" · ".join(bits)}{last}</span>{mk_line}')
     if href:
         return f'<a class="card" href="{href}">{inner}</a>'
     return f'<div class="card">{inner}</div>'
@@ -286,8 +304,15 @@ def render_course(d: dict, c: dict) -> str:
            '<div class="card"><span class="t">这门课的家底</span>'
            f'<span class="m">{c["pages"]} 页 · {c["kcs"]} 个知识点 · '
            f'对话 {c["threads"]} 段（{c["turns"]} 轮） · 卡 {c["cards"]} 张'
-           f'{" · 上次 " + _esc(c["last_at"]) if c["last_at"] else ""}</span></div>',
-           '<h2>📖 开始学</h2>']
+           f'{" · 上次 " + _esc(c["last_at"]) if c["last_at"] else ""}</span></div>']
+    # ❌ 错题本入口（Q7）：首页卡片直达课页，课页再进错题本 —— 一条路走通。
+    mk = c.get("mistakes") or {}
+    if mk.get("n"):
+        out.append(f'<a class="card" href="/_m/{urllib.parse.quote(c["name"])}">'
+                   f'<span class="t">❌ 我的错题 {mk["n"]} 条</span>'
+                   f'<span class="m">待确认 {mk["wait_confirm"]} · 待补 {mk["pending"]}'
+                   f' · 到期 {mk["due"]} · 已复做做对 {mk["mastered"]}</span></a>')
+    out.append('<h2>📖 开始学</h2>')
     if c["lessons"]:
         out.append('<div class="row">')
         for one in c["lessons"]:

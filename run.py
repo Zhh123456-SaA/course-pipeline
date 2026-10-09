@@ -654,6 +654,16 @@ def cmd_lesson(course: str, only: str | None = None,
         report.append(f"[marks] 账本里有 {sum(v['n'] for v in marks_by_page.values())} 处课件标记"
                       f"，涉及 {len(marks_by_page)} 页 —— 会标进对应的知识点")
 
+    # ❌ 错题按节分好（判据 ../.ai-memory/mistakes-req.md Q7）：本节那几条会挂在课页上，
+    # 做错的题就在眼前这一页，不用回工作台翻。一条都没有的节，课页上不显示区块。
+    mk_by_lesson = mistakes_mod.by_lesson(root)
+    if mk_by_lesson:
+        n_mk = sum(len(v) for v in mk_by_lesson.values())
+        n_due = sum(1 for v in mk_by_lesson.values() for r in v if r.get("due"))
+        report.append(f"[错题] 账本里有 {n_mk} 条错题"
+                      + (f"（{n_due} 条到期）" if n_due else "")
+                      + "，会挂到各自那一节的课页上")
+
     for ch in chapters:
         stem = ch.get("id")
         slug = slugs.get(stem)
@@ -723,7 +733,8 @@ def cmd_lesson(course: str, only: str | None = None,
 
                 html_text = lesson_html.build_lesson(
                     course, ch, title, picked, img_of, mode=mode,
-                    marks_by_page=marks_by_page)
+                    marks_by_page=marks_by_page,
+                    mistakes_by_lesson=mk_by_lesson)
                 # 文件名单里带上课型，两种形态可以并存互不覆盖
                 fn = lesson_html.safe_filename(f"{stem} - {title}")
                 p = lesson_html.write_lesson(root, fn, html_text)

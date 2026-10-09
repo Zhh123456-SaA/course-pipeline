@@ -35,6 +35,8 @@ import os
 import urllib.parse
 
 import kcs as kcs_mod
+import mistakes
+import mistakes_html
 import reconcile
 import study
 import targets
@@ -1420,6 +1422,9 @@ def render_unit(library_root: str, topic: str, unit_id: str) -> str:
             f'<div class="goal"><b>本周目标：</b>{bold(esc(u.get("goal") or ""))}</div>',
             f'<div class="hint">靶子：{esc(u.get("target") or "")} · '
             f'节奏：5 次 × 30~40 分钟 + 周末 1 次 60 分钟评审</div>',
+            # ❌ 本单元那几条错题（判据 ../.ai-memory/mistakes-req.md Q7）。
+            # 单元页是**现渲染**的，所以直接读账本；没有就不显示。
+            mistakes_html.section_html(topic, mistakes.list_of(cdir, lesson)),
 
             '<section class="step"><div class="no">①</div><h2>输入：这周读什么</h2>',
             '<ul class="read">']
