@@ -620,6 +620,14 @@ _me_code = "\n".join(ln for ln in _me.splitlines() if not ln.strip().startswith(
 check("★ Exa 已从链路里删掉（用户要求：不用它）",
       "exa_search" not in _me and "EXA_API_KEY" not in _me and ".exa.key" not in _me
       and "parse_exa_images" not in _me and "exa" not in _src_serve.lower())
+# 基准探针是"换模型前先量"的工具（要联网，没法单测它本身）—— 这里钉住它还在、参数没被删、
+# 且**实测结论**留在文件里（否则下一个人又要盲换一次）。
+_tool = os.path.join(PROJ, "tools", "vision_bench.py")
+check("★ 视觉模型基准探针还在（换模型前先量，不许盲换）",
+      os.path.isfile(_tool)
+      and "--must" in open(_tool, encoding="utf-8").read()
+      and "HTTP 404" in open(_tool, encoding="utf-8").read(),
+      "探针或它的实测结论丢了")
 
 # ---------------------------------------------------------------- 汇总
 
