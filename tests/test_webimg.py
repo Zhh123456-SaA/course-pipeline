@@ -202,6 +202,76 @@ finally:
 check("  猜名提示词要求 Commons 命名习惯 + 只要 JSON",
       "Commons" in W.WIKI_NAME_SYSTEM and "names" in W.WIKI_NAME_SYSTEM)
 
+# ---- 官方 API 源（真检索 + 许可）与 Openverse（CC 库）----
+_api_payload = {"query": {"pages": {
+    "1": {"title": "File:Cell_membrane_detailed_diagram_en.svg",
+          "imageinfo": [{"thumburl": "https://upload.wikimedia.org/x/1400px.png",
+                         "descriptionurl": "https://commons.wikimedia.org/wiki/File:X",
+                         "extmetadata": {
+                             "LicenseShortName": {"value": "CC BY-SA 4.0"},
+                             "Artist": {"value": "<a href='#'>Someone</a>"}}}]},
+    "2": {"title": "File:Noinfo.svg", "imageinfo": [{}]},
+}}}
+_ov_payload = {"results": [
+    {"url": "https://live.staticflickr.com/1/a.jpg", "title": "Cell",
+     "license": "by-sa", "license_version": "4.0", "creator": "Ann",
+     "foreign_landing_url": "https://flickr.com/photos/1"},
+    {"title": "no url"}, {},
+]}
+_OLD_OPEN2 = W._open
+try:
+    def _api_open(req, timeout):
+        u = req.full_url
+        if "api.php" in u:
+            return _FakeResp(json.dumps(_api_payload).encode(), "application/json")
+        if "openverse" in u:
+            return _FakeResp(json.dumps(_ov_payload).encode(), "application/json")
+        raise OSError("不该请求：" + u)
+    W._open = _api_open
+    _wapi = W.wikimedia_api_urls("cell membrane")
+    check("★ Wikimedia **官方 API**：真检索 + 直接拿到许可与作者（Artist 里的 HTML 会剥掉）",
+          len(_wapi) == 1 and _wapi[0]["url"].startswith("https://upload.wikimedia.org/")
+          and _wapi[0]["license"] == "CC BY-SA 4.0" and _wapi[0]["author"] == "Someone"
+          and _wapi[0]["source_page"].startswith("https://commons"),
+          json.dumps(_wapi, ensure_ascii=False)[:160])
+    check("  没 imageinfo 的条目会被跳过（不塞空 url）",
+          all(x.get("url") for x in _wapi))
+    _ov = W.openverse_urls("cell membrane")
+    check("★ Openverse：带 creator / license / 原页链接",
+          len(_ov) == 1 and _ov[0]["author"] == "Ann"
+          and _ov[0]["license"] == "by-sa 4.0"
+          and "flickr" in _ov[0]["source_page"], json.dumps(_ov, ensure_ascii=False)[:160])
+finally:
+    W._open = _OLD_OPEN2
+
+# ---- 版权口径：白名单 或 「许可明确的 CC」 ----
+check("★ 白名单宿主 → 收（老口径不变）",
+      W.item_allowed({"url": "https://bkimg.cdn.bcebos.com/a.png"}))
+check("★ 白名单外但**许可明确是 CC** → 也收（Openverse 那种；'许可明确'比'域名像教育站'更强）",
+      W.item_allowed({"url": "https://live.staticflickr.com/a.jpg",
+                      "license": "by-sa 4.0"}))
+check("★ 白名单外且**没有许可** → 不收（不能因为能下载就收）",
+      not W.item_allowed({"url": "https://random-blog.com/a.jpg"}))
+check("★ 水印/图库站 → 一律不收（即使 Openverse 给了 CC 许可）",
+      not W.item_allowed({"url": "https://img95.699pic.com/a.jpg", "license": "cc by"})
+      and not W.item_allowed({"url": "https://www.shutterstock.com/a.jpg", "license": "cc0"}))
+check("  空 url / 空条目 → 不收（不炸）",
+      not W.item_allowed({}) and not W.item_allowed({"url": ""}))
+
+# ★ API/JSON **不走 wsrv**：它是**图片**代理，拿它取 api.php 只会白等一次失败
+_seen_api: list[str] = []
+_OLD_OPEN4 = W._open
+try:
+    def _rec_api(req, timeout):
+        _seen_api.append(req.full_url)
+        return _FakeResp(b'{"ok":1}', "application/json")
+    W._open = _rec_api
+    W._get_text("https://commons.wikimedia.org/w/api.php?action=query&format=json")
+    check("★ API/JSON 请求不经过 wsrv（只走直连/本机代理）",
+          bool(_seen_api) and all("wsrv.nl" not in u for u in _seen_api), str(_seen_api))
+finally:
+    W._open = _OLD_OPEN4
+
 # ---------------------------------------------------------------- 5 下载纪律
 
 try:
@@ -351,7 +421,8 @@ try:
           str(got["urls"]))
     check("  白名单外的（图库）已被挡掉", not any("699pic" in u for u in got["urls"]))
     check("  每个源取到几条都记下来了（可排查）",
-          set(got["tried"]) == {"wikimedia", "europepmc", "bing"}, str(got["tried"]))
+          set(got["tried"]) == {"wikimedia", "openverse", "europepmc", "bing"},
+          str(got["tried"]))
 
     def _half_open(req, timeout):
         if "Special:FilePath" in req.full_url:
@@ -363,8 +434,8 @@ try:
     got2 = W.collect_candidates("cell membrane", "细胞膜", namer=_fake_namer)
     check("★ 一个源挂掉不影响别的源（免费源本来就不稳）",
           len(got2["urls"]) == 1 and "bkimg" in got2["urls"][0], str(got2))
-    check("  挂掉的源如实记在 errors 里", set(got2["errors"]) == {"wikimedia", "europepmc"},
-          str(got2["errors"]))
+    check("  挂掉的源如实记在 errors 里",
+          {"wikimedia", "europepmc"} <= set(got2["errors"]), str(got2["errors"]))
     check("  候选数量有上限（每个候选可能一次视觉调用）",
           W.MAX_CANDIDATES == 8 and W.MAX_IMAGES == 5)
 finally:
@@ -392,11 +463,19 @@ W.src_reset()
 
 # 真跑一遍 collect_candidates（三个源都换成假的不联网）：连败到阈值后**不再调它**
 _calls = {"wikimedia": 0, "europepmc": 0, "bing": 0}
-_old_srcs = (W.wikimedia_urls, W.epmc_figure_urls, W.bing_image_urls)
+_old_srcs = (W.wikimedia_urls, W.wikimedia_api_urls, W.openverse_urls,
+             W.epmc_figure_urls, W.bing_image_urls)
 try:
+    def _wm_api(concept, timeout=0, limit=4):
+        _calls["wikimedia"] += 1
+        raise OSError("墙外源不通")
+
     def _wm(names, timeout=0, limit=4):
         _calls["wikimedia"] += 1
         raise OSError("墙外源不通")
+
+    def _ov(concept, timeout=0, limit=4):
+        raise OSError("Openverse 也不通")
 
     def _ep(q, timeout=0, **kw):
         _calls["europepmc"] += 1
@@ -405,7 +484,8 @@ try:
     def _bing(q, timeout=0, limit=40):
         _calls["bing"] += 1
         return []
-    W.wikimedia_urls, W.epmc_figure_urls, W.bing_image_urls = _wm, _ep, _bing
+    W.wikimedia_api_urls, W.wikimedia_urls = _wm_api, _wm
+    W.openverse_urls, W.epmc_figure_urls, W.bing_image_urls = _ov, _ep, _bing
     W.src_reset()
     for _ in range(W.SRC_SKIP_AFTER):
         W.collect_candidates("q", "c", namer=lambda x: ["A.svg"])
@@ -419,7 +499,8 @@ try:
           _calls["europepmc"] == W.SRC_SKIP_AFTER + 1
           and _got3["tried"].get("europepmc") == 1, str(_got3["tried"]))
 finally:
-    (W.wikimedia_urls, W.epmc_figure_urls, W.bing_image_urls) = _old_srcs
+    (W.wikimedia_urls, W.wikimedia_api_urls, W.openverse_urls,
+     W.epmc_figure_urls, W.bing_image_urls) = _old_srcs
     W.src_reset()
 
 # ---------------------------------------------------------------- 7 落盘内容寻址

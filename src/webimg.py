@@ -85,15 +85,136 @@ WILD_SUFFIX = ["edu.cn", "ac.cn", "cas.cn"]
 IMAGE_HOSTS = PAGE_DOMAINS + [
     "bcebos.com", "bkimg.cdn.bcebos.com", "media.nature.com",
     "media.springernature.com", "cdn.ncbi.nlm.nih.gov", "openstax.org",
+    # Wikimedia 的缩略图走**独立宿主**（真跑时才发现的：API 给的 thumburl 在 thumb.wikimedia.org）
+    "thumb.wikimedia.org",
 ]
 IMAGE_WILD_SUFFIX = WILD_SUFFIX + ["kepuchina.cn", "openstax.org"]
 
-#: 候选与上屏张数（用户："实际上你可以多给我几张"）
-MAX_CANDIDATES = 8      # 下载 + 打分的上限（每个候选可能一次视觉调用，别放开）
-MAX_IMAGES = 5          # 最终上屏/入库张数
+#: 网络超时。
+#: ★ 必须**定义在用到它的 `def` 之前**：`def f(*, timeout: int = TIMEOUT)` 的默认值
+#:   在**定义时**求值 —— 放到底下去就是导入期 NameError，整个 `run.py` 都起不来
+#:   （实测：下面那几个 API 函数就是这么把 webimg 炸掉的）。
+TIMEOUT = 15
+
+#: Wikimedia Commons 的**官方搜索 API**（判据 §9.3 第 1 条）：真检索 + `extmetadata` 给许可。
+#: `iiurlwidth=1400` 要缩略图 —— 原图常有几十 MB，学习页用不着。
+WIKI_API = ("https://commons.wikimedia.org/w/api.php?action=query&format=json"
+            "&generator=search&gsrsearch={q}&gsrnamespace=6&gsrlimit={n}"
+            "&prop=imageinfo&iiprop=url|mime|extmetadata&iiurlwidth=1400")
+
+#: Openverse：真·CC 图库 API（带 creator / license / 原页）。授权最干净的一档。
+OPENVERSE = ("https://api.openverse.org/v1/images/?q={q}&page_size={n}"
+             "&license_type=all-cc&mature=false")
+
+#: 明确不收的宿主（图库/水印站；即使用 Openverse 给了 CC 许可也不收 —— 用户口径如此）
+BLOCK_HOSTS = ["699pic.com", "shutterstock.com", "gettyimages.com", "alamy.com",
+               "dreamstime.com", "58pic.com", "huaban.com", "zhimg.com",
+               "qiantucdn.com", "tuchong.com", "vcg.com"]
+
+_TAG_RE = re.compile(r"<[^>]+>")
+
+
+def _plain(s: str) -> str:
+    """去掉 HTML 标签并压空白（Commons 的 `Artist` 字段是 HTML）。"""
+    return re.sub(r"\s+", " ", _TAG_RE.sub("", str(s or ""))).strip()[:120]
+
+
+def wikimedia_api_urls(concept: str, *, timeout: int = TIMEOUT,
+                       limit: int = 4) -> list[dict]:
+    """Wikimedia Commons **官方搜索**：真检索 + 直接拿到**许可与作者**。
+
+    比原来"让模型猜文件名 + 200/404 验证"强在两点：① 是真检索；② `extmetadata` 里
+    有 `LicenseShortName` / `Artist` / `descriptionurl` → 把"标出处"升级成**标许可**。
+    返回 `[{url, title, license, author, source_page}]`。
+    """
+    q = urllib.parse.quote(concept or "")
+    data = json.loads(_get_text(WIKI_API.format(q=q, n=int(limit)),
+                                timeout=timeout) or "{}")
+    pages = ((data.get("query") or {}).get("pages") or {})
+    out: list[dict] = []
+    for _pid, pg in pages.items():
+        info = (pg.get("imageinfo") or [{}])[0]
+        url = str(info.get("thumburl") or info.get("url") or "").strip()
+        if not url:
+            continue
+        # ★ 只收**图**：Commons 里还有 PDF / 视频 / TIFF，它们的 thumburl 下下来浏览器也不认
+        #   （真跑时 4 条候选里就有 2 条这么"下不动"）
+        mime = str(info.get("mime") or "").lower()
+        if mime and not (mime.startswith("image/") and "tiff" not in mime):
+            continue
+        em = info.get("extmetadata") or {}
+
+        def val(k: str) -> str:
+            v = em.get(k) or {}
+            return str(v.get("value") or "").strip() if isinstance(v, dict) else ""
+
+        out.append({"url": url,
+                    "title": str(pg.get("title") or "").replace("File:", "")[:120],
+                    "license": _plain(val("LicenseShortName")),
+                    "author": _plain(val("Artist")),
+                    "source_page": str(info.get("descriptionurl") or "")})
+    return out[:limit]
+
+
+def openverse_urls(concept: str, *, timeout: int = TIMEOUT,
+                   limit: int = 4) -> list[dict]:
+    """Openverse：**真·CC 图库 API**（带 creator / license / 原页链接）。
+
+    返回 `[{url, title, license, author, source_page}]`。
+    """
+    data = json.loads(_get_text(OPENVERSE.format(q=urllib.parse.quote(concept or ""),
+                                                 n=int(limit)), timeout=timeout) or "{}")
+    out: list[dict] = []
+    for it in (data.get("results") or []):
+        if not isinstance(it, dict):
+            continue
+        u = str(it.get("url") or "").strip()
+        if not u:
+            continue
+        lic = " ".join(x for x in (str(it.get("license") or ""),
+                                   str(it.get("license_version") or "")) if x).strip()
+        out.append({"url": u, "title": str(it.get("title") or "")[:120],
+                    "license": lic, "author": str(it.get("creator") or "")[:120],
+                    "source_page": str(it.get("foreign_landing_url")
+                                       or it.get("detail_url") or "")})
+    return out[:limit]
+
+
+def _license_ok(lic: str) -> bool:
+    """这个许可串算不算"明确的可再利用许可"。
+
+    ⚠️ 两种写法都要认：Commons 给的是 `CC BY-SA 4.0`；**Openverse 给的是短码 `by-sa`**
+    （不带 `cc` 前缀）—— 只认 `cc` 会把 Openverse 的图全挡掉（测试当场抓到的）。
+    """
+    t = str(lic or "").strip().lower()
+    if not t:
+        return False
+    if t.startswith("cc") or "public domain" in t or t in ("pdm", "cc0"):
+        return True
+    return re.split(r"[\s/_-]+", t)[0] == "by"      # by / by-sa / by-nc-sa / by-nd …
+
+
+def item_allowed(it: dict) -> bool:
+    """这一条收不收 —— **版权口径**（用户拍的：教育/百科白名单 + 标出处）。
+
+    规则（两条腿）：
+    1. 宿主在白名单里 → 收（原来那条路）；
+    2. 宿主**不在**白名单，但带**明确的 CC / 公有领域许可**（Openverse 那种）→ 也收，
+       因为"许可明确"比"域名像不像教育站"更强；**水印站/图库站一律不收**（BLOCK_HOSTS）。
+       许可原样记进账本并显示出来（NC/ND 这类限制也在，用户自己看得到）。
+    """
+    u = str((it or {}).get("url") or "")
+    h = host_of(u)
+    if not h:
+        return False
+    for b in BLOCK_HOSTS:
+        if h == b or h.endswith("." + b):
+            return False
+    if host_allowed(h):
+        return True
+    return _license_ok(str((it or {}).get("license") or ""))
 
 #: 下载纪律
-TIMEOUT = 15
 MAX_BYTES = 8 * 1024 * 1024
 UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
       "(KHTML, like Gecko) Chrome/124.0 Safari/537.36")
@@ -101,6 +222,10 @@ UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
 ALLOWED_MIME = {"image/png": ".png", "image/jpeg": ".jpg", "image/jpg": ".jpg",
                 "image/webp": ".webp", "image/gif": ".gif",
                 "image/svg+xml": ".svg"}
+
+#: 候选与上屏张数（用户："实际上你可以多给我几张"）
+MAX_CANDIDATES = 8      # 下载 + 打分的上限（每个候选可能一次视觉调用，别放开）
+MAX_IMAGES = 5          # 最终上屏/入库张数
 
 #: 模型自报检索词那一行（**必须单独一行**，取最后一处）
 HINT_RE = re.compile(r"^[ \t]*[\[【]图[\]】][ \t]*(.+?)[ \t]*$", re.M)
@@ -162,14 +287,18 @@ def _open_via(req, timeout: int, proxy: str):
 
 
 def _try_get(url: str, *, timeout: int = TIMEOUT, max_bytes: int = MAX_BYTES,
-             headers: dict | None = None, prog_dir: str = "") -> tuple:
-    """依次尝试 **直连（含系统代理）→ 本机代理 →（需要时）wsrv 兜底**。
+             headers: dict | None = None, prog_dir: str = "",
+             allow_wsrv: bool = True) -> tuple:
+    """依次尝试 **直连（含系统代理/TUN）→ 本机代理 →（需要时）wsrv 兜底**。
 
     返回 `(via, {raw, mime})`；全失败抛最后一个异常（调用方按需吞）。
     `via` ∈ `direct` / `local-proxy` / `wsrv` —— 记进账本，排查"这张图是怎么拿到的"。
+
+    `allow_wsrv=False`：**API/JSON 一律不要走 wsrv** —— 它是**图片**代理，
+    拿它去取 `api.php` 只会白等一次失败（TUN 开了以后直连本来就通）。
     """
     hdr = {"User-Agent": UA, **(headers or {})}
-    blocked = needs_proxy(url) and not is_proxied(url)
+    blocked = allow_wsrv and needs_proxy(url) and not is_proxied(url)
     px = proxy_of(prog_dir)
     if blocked and not px:
         # 已知被墙 + 没配本机代理 → **先走 wsrv**（否则要先白等一次直连超时）
@@ -200,8 +329,9 @@ def _try_get(url: str, *, timeout: int = TIMEOUT, max_bytes: int = MAX_BYTES,
 
 def _get_text(url: str, *, timeout: int = TIMEOUT, prog_dir: str = "") -> str:
     hdr = {"Accept": "application/json,text/html,*/*;q=0.5"}
+    # ★ API/JSON **不走 wsrv**（它是图片代理，取 api.php 只会白等一次失败）
     _via, info = _try_get(url, timeout=timeout, max_bytes=2_000_000, headers=hdr,
-                          prog_dir=prog_dir)
+                          prog_dir=prog_dir, allow_wsrv=False)
     return (info.get("raw") or b"").decode("utf-8", "replace")
 
 
@@ -439,17 +569,19 @@ def src_reset() -> None:
 
 def collect_candidates(query: str, concept: str = "", *, namer=None,
                        timeout: int = 25) -> dict:
-    """按优先级合并三个免费图源的候选：**Wikimedia（质量）→ EPMC（权威）→ 必应（召回）**。
+    """按优先级合并免费图源的候选：
+    **Wikimedia 官方 API（质量+许可）→ Openverse（CC 库）→ Europe PMC（权威）→ 必应（召回）**。
 
     单个源失败**不影响**别的源（免费源本来就不稳）。返回
-    `{urls, tried: {源: 条数}, errors: {源: 说明}}`（urls 已过白名单）。
+    `{items: [{url, license, author, source_page, title}], urls: [...], tried, errors}`
+    —— `items` 已按**版权口径**（`item_allowed`）过滤过。
 
     **源级冷处理**：某个源连着失败 `SRC_SKIP_AFTER` 次就跳过 `SRC_SKIP_SECONDS` 秒
-    —— 墙外源（Wikimedia API / Openverse，等代理修好后会加）在梯子没开时是**必然**失败，
-    不冷处理的话每次找图都要白等两次超时，用户会直接感觉"配图变慢了"。
+    —— 墙外源在梯子没开时是**必然**失败，不冷处理的话每次找图都要白等超时，
+    用户会直接感觉"配图变慢了"。
     """
     namer = namer if namer is not None else guess_wikimedia_names
-    urls: list[str] = []
+    items: list[dict] = []
     tried: dict = {}
     errors: dict = {}
 
@@ -462,34 +594,46 @@ def collect_candidates(query: str, concept: str = "", *, namer=None,
         try:
             got = fn() or []
             tried[src] = len(got)
-            urls.extend(got)
+            for x in got:
+                items.append(x if isinstance(x, dict) else {"url": str(x)})
             src_ok(src)                  # 这一源跑通了 → 清掉它的失败计数
         except Exception as e:  # noqa: BLE001
             tried[src] = 0
             errors[src] = f"{type(e).__name__}: {e}"
             src_failed(src)
 
-    def _wiki() -> list[str]:
-        """Wikimedia 这一源要分两步（猜名 → 验证），失败原因也得分清。
+    def _wiki() -> list[dict]:
+        """Wikimedia：**官方 API 优先**（真检索 + 带许可）；它给不出东西时，
+        再退回"让模型猜文件名 + 200/404 验证"那条老路。
 
-        为什么不像别的源那样一句 `except` 了事：它的失败有**两种完全不同**的原因
-        （模型没给出文件名 / 名字或代理不对），用户看到"没图"时得知道该修哪个。
+        为什么保留老路：API 的失效会是**静默**的（改版、限流），有兜底至少还能出图；
+        两级都挂才把这一源记成失败。
         """
+        got: list[dict] = []
+        try:
+            got = wikimedia_api_urls(concept or query, timeout=timeout)
+        except Exception as e:  # noqa: BLE001
+            errors["wikimedia"] = f"官方 API 失败（{type(e).__name__}），退回猜文件名"
+            got = []
+        if got:
+            return got
         names = namer(concept or query) or []
         if not names:
-            errors["wikimedia"] = "没拿到候选文件名（文本模型不可用？）"
+            errors["wikimedia"] = errors.get("wikimedia") or "官方 API 没结果，也没拿到候选文件名"
             src_failed("wikimedia")
             return []
-        got = wikimedia_urls(names, timeout=timeout)
-        if not got:
-            errors["wikimedia"] = "候选文件名都没验证通过（代理不通或名字不对）"
+        urls = wikimedia_urls(names, timeout=timeout)
+        if not urls:
+            errors["wikimedia"] = "官方 API 与猜名都没结果"
             src_failed("wikimedia")
-        return got
+        return [{"url": u} for u in urls]
 
     add("wikimedia", _wiki)
+    add("openverse", lambda: openverse_urls(concept or query, timeout=timeout))
     add("europepmc", lambda: epmc_figure_urls(query, timeout=timeout))
     add("bing", lambda: bing_image_urls(query, timeout=timeout))
-    return {"urls": filter_image_urls(urls)[:MAX_CANDIDATES],
+    allowed = [it for it in items if item_allowed(it)][:MAX_CANDIDATES]
+    return {"items": allowed, "urls": [it["url"] for it in allowed],
             "tried": tried, "errors": errors}
 
 
@@ -744,14 +888,22 @@ def find_images(course_dir: str, course: str, query: str, concept: str = "",
             else collect(q, concept, namer=namer)
     except Exception as e:  # noqa: BLE001
         return {"ok": False, "msg": f"搜图失败：{type(e).__name__}: {e}"}
-    urls = filter_image_urls(list((got_src or {}).get("urls") or []))
+    # 真源给的是 `items`（带许可/作者/原页）；测试注入的老式 sources 给 `urls` —— 两种都吃
+    raw_items = list((got_src or {}).get("items") or [])
+    if not raw_items:
+        raw_items = [{"url": u} for u in ((got_src or {}).get("urls") or [])]
+    items = [it for it in raw_items if item_allowed(it)][:MAX_CANDIDATES]
 
     scored: list[dict] = []
     dropped: list[dict] = []          # 「为什么只有 1 张」要看得到原因（真跑时最需要这个）
-    for idx, u in enumerate(urls):
+    for idx, it in enumerate(items):
+        u = str(it.get("url") or "")
         got = fetch(u)
         if not got:
-            dropped.append({"url": unwrap_proxy(u), "why": "下不动（图床不可达或不是图）"})
+            # 说清可能的原因：真跑时 3 条 Commons **原图**就是栽在体积上限上（不是"不可达"）
+            dropped.append({"url": unwrap_proxy(u),
+                            "why": f"下不动或不是图（可能：图床不可达 / 非图片 / "
+                                   f"超过 {MAX_BYTES // 1024 // 1024}MB 上限）"})
             continue                     # 下不动就丢（可达性是唯一判据）
         name = store_image(course_dir, got)
         g = gate(os.path.join(web_dir(course_dir), name), concept or q)
@@ -762,15 +914,19 @@ def find_images(course_dir: str, course: str, query: str, concept: str = "",
             continue
         # 判不了（g is None）→ 照收但标"未经核对"；分数按 0.5 算，不占便宜也不吃亏
         score = 0.5 if g is None else float(g.get("score", 0.5))
+        # ★ 把**源条目的元数据**（许可/作者/原页）一起带上：它在这条链上只能活到这里，
+        #   下面的排序循环里 `it` 换成打分项了（真跑时许可就是这么丢的）。
         scored.append({"idx": idx, "score": score, "name": name, "url": u, "got": got,
                        "gate": None if g is None else True,
-                       "caption": (g or {}).get("caption") or ""})
+                       "caption": (g or {}).get("caption") or "",
+                       "src_item": it})
 
     # ★ 多候选**打分排序**：分高的在前；同分保持收集顺序（Wikimedia → EPMC → 必应 的质量序）
     scored.sort(key=lambda x: (-x["score"], x["idx"]))
     kept: list[dict] = []
     for pos, it in enumerate(scored):
         got, u = it["got"], it["url"]
+        meta = it.get("src_item") or {}          # ★ 源条目的许可/作者/原页（别丢）
         if pos >= MAX_IMAGES:
             # 排在后面没上屏 → 不再引用它（文件同样只在没被别处引用时才删）
             _drop_file(course_dir, cache, got["sha1"], it["name"], keep=True)
@@ -785,21 +941,28 @@ def find_images(course_dir: str, course: str, query: str, concept: str = "",
                      "score": round(float(it["score"]), 2),
                      "caption": it["caption"],
                      "gate": it["gate"],
+                     # ★ 许可与作者（Wikimedia API / Openverse 给的）—— 把"标出处"升级成"标许可"
+                     "license": str(meta.get("license") or "")[:80],
+                     "author": str(meta.get("author") or "")[:80],
+                     "source_page": str(meta.get("source_page") or "")[:300],
+                     "title": str(meta.get("title") or "")[:120],
                      "at": _now()})
         cache.setdefault("by_sha1", {})[got["sha1"]] = {
             "url": unwrap_proxy(u), "fetch_url": u, "domain": host_of(u),
+            "license": str(meta.get("license") or "")[:80],
+            "author": str(meta.get("author") or "")[:80],
             "at": _now(), "mime": got.get("mime") or "", "bytes": got.get("bytes") or 0}
 
     cache.setdefault("by_query", {})[ck] = {
-        "query": q, "at": _now(), "tried": len(urls), "images": kept,
+        "query": q, "at": _now(), "tried": len(items), "images": kept,
         "dropped": dropped,
         "tried_by": (got_src or {}).get("tried") or {}}
     save_ledger(course_dir, cache)
-    if not kept and not urls:
+    if not kept and not items:
         return {"ok": False, "tried": 0, "tried_by": (got_src or {}).get("tried") or {},
                 "errors": (got_src or {}).get("errors") or {},
-                "msg": "三个免费图源这次都没给出能用的图（或都被白名单挡掉了）"}
-    return {"ok": True, "cached": False, "query": q, "tried": len(urls),
+                "msg": "免费图源这次都没给出能用的图（或都被版权口径挡掉了）"}
+    return {"ok": True, "cached": False, "query": q, "tried": len(items),
             "tried_by": (got_src or {}).get("tried") or {},
             "errors": (got_src or {}).get("errors") or {},
             "images": kept, "dropped": dropped}
