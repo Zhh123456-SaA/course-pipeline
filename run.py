@@ -175,6 +175,15 @@ def cmd_render(course: str, images: bool = True) -> list[str]:
             th_by_stem.setdefault(stem, []).extend(got)
     n_threads = sum(len(v) for v in th_by_stem.values())
 
+    # ❌ 错题（判据 mistakes-req.md Q8：用户裁决「两边都要」）——
+    # 讲次笔记里**按页挂**（复习到那一页就得看见它），另外出一页总表。
+    mk_by_stem: dict[str, list[dict]] = {}
+    for r in mistakes_mod.list_of(root):
+        stem = study.stem_of(r.get("lesson") or "")
+        if stem:
+            mk_by_stem.setdefault(stem, []).append(r)
+    n_mk = sum(len(v) for v in mk_by_stem.values())
+
     for stem in sorted(sources["sources"]):
         data = led.load_pages(stem)
         if data is None:
@@ -188,6 +197,7 @@ def cmd_render(course: str, images: bool = True) -> list[str]:
 
         lec_kcs = kcs_by_lecture.get(stem) or []
         th_page = render.render_threads_by_page(th_by_stem.get(stem, []))
+        mk_page = render.group_by_page(mk_by_stem.get(stem, []))
         # 🖼 自动搜来的配图（按讲次取：图挂在"过课件"那节课上，笔记按讲次生成；
         #    第一个参数是**课程目录** —— 与 study.* 一致）
         img_page = webimg.images_by_page_for_stem(root, stem)
@@ -196,7 +206,8 @@ def cmd_render(course: str, images: bool = True) -> list[str]:
                                           kcs=lec_kcs,
                                           outline=outline_by_lecture.get(stem),
                                           threads_by_page=th_page,
-                                          images_by_page=img_page)
+                                          images_by_page=img_page,
+                                          mistakes_by_page=mk_page)
         note_name = f"{stem}.md"
         title = stem
         if data.get("running_head"):
@@ -211,8 +222,9 @@ def cmd_render(course: str, images: bool = True) -> list[str]:
         ann_note = f"，含归档追问 {sum(len(v) for v in ann_by_page.values())} 条" if ann_by_page else ""
         kc_note = f"，{len(lec_kcs)} 个知识点" if lec_kcs else ""
         th_note = f"，含我和 AI 的对话 {sum(len(v) for v in th_page.values())} 段" if th_page else ""
+        mk_note = f"，含错题 {sum(len(v) for v in mk_page.values())} 条" if mk_page else ""
         report.append(f"[note] {note_name}  {data['page_count']} 页"
-                      f"{ann_note}{kc_note}{th_note}")
+                      f"{ann_note}{kc_note}{th_note}{mk_note}")
 
     render.write_note(
         os.path.join(notes_dir, "_课程索引.md"),
@@ -233,6 +245,19 @@ def cmd_render(course: str, images: bool = True) -> list[str]:
         )
         n_turn = sum(len(t.get("turns") or []) for v in th_by_stem.values() for t in v)
         report.append(f"[note] _我和AI的对话.md  {n_threads} 段对话 / {n_turn} 轮")
+
+    # 「❌ 我的错题」总表（Q8）：按讲次 → 页分组，带双链跳回原页
+    if n_mk:
+        stem_note = {stem: stem for stem in sources["sources"]}
+        render.write_note(
+            os.path.join(notes_dir, "_我的错题.md"),
+            f"{course} · 我的错题",
+            render.render_mistakes_page(course, mk_by_stem, stem_note),
+            tail=render.MK_HANDWRITTEN,
+        )
+        n_due = sum(1 for v in mk_by_stem.values() for r in v if r.get("due"))
+        report.append(f"[note] _我的错题.md  {n_mk} 条错题"
+                      + (f"（{n_due} 条到期）" if n_due else ""))
 
     # 知识点总览（只在真有骨架时才写）
     chapters = [c for c in kcs_data.get("chapters", []) if c.get("kcs")]
@@ -435,6 +460,20 @@ def cmd_cards(course: str, sync: bool = False, rebuild: bool = False,
                           "那一轮 AI 会给你完整讲解 —— 下次跑 cards 它就成卡了。")
         for r in th_skip_reasons[:3]:
             report.append(f"[skip ] {r}")
+
+    # ---- ❌ 错题也出卡（Q8 的第三个来源）----
+    # 一条错题一张卡：正面 = 题面（+ 出处），背面 = **错步 + 错因 + 订正**。
+    # 「我上次错在哪」比「正确答案」更值钱 —— 这是用户选 A+B 档的初衷。
+    # sim=true 的卡进单独的「模拟」牌组（Q2 硬规矩①：模拟不许混进真实队列）。
+    mk_rows = mistakes_mod.list_of(root)
+    if mk_rows:
+        mk_cards, mk_skipped = cards_mod.build_cards_from_mistakes(course, mk_rows)
+        all_cards += mk_cards
+        all_skipped += mk_skipped
+        report.append(f"[card ] 从错题本出了 {len(mk_cards)} 张"
+                      f"（账本里 {len(mk_rows)} 条）")
+        for s in mk_skipped[:3]:
+            report.append(f"[skip ] {s['reason']}")
 
     if not all_cards:
         msg = ["[warn] 没有可制卡的追问 —— 先跑 archive（需账本里有匹配到讲次的批注）"]

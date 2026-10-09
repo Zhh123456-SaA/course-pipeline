@@ -331,6 +331,7 @@ python tests\test_office.py        # PPTX/DOCX 摄取：分派 + 页图落盘 + 
 python tests\test_serve.py         # 本地服务：接口 + 裁图读框 + 子对话 + 框/删除
 python tests\test_mistakes.py      # 错题本：身份幂等 + A/B 档入口 + 接口 + 删前备份 + 状态现推
 python tests\test_mistakes_page.py # 错题本页面：总表页筛选 + 课页区块 + 首页计数 + 手写内容不当 HTML
+python tests\test_mistakes_output.py # 错题本输出：讲次笔记按页挂 + `_我的错题.md` 总表 + 错题卡（含模拟牌组）
 python tests\test_lesson.py        # HTML 课：不截断 + 多课型 + 页图路径 + 子对话交互
 python tests\test_page_js.py       # 页面 JS **真跑**：node --check + 子对话卡片实调用
 python tests\test_threads_note.py  # 对话进笔记：挂对页 + 幂等 + 不碰你写的字

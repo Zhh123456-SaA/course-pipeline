@@ -278,6 +278,140 @@ def _esc(s: str) -> str:
     return (str(s or "").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;"))
 
 
+# ---------------------------------------------------------------- ❌ 错题 → 卡片
+#
+# 判据 `../.ai-memory/mistakes-req.md` Q8：一条错题一张卡，
+# **正面 = 题面（+ 出处）**，**背面 = 错步 + 错因 + 订正** ——
+# 「我上次错在哪」比「正确答案」更值钱（这也是用户选 A+B 档的初衷）。
+#
+# 与别的来源同一个精神：**身份只由源数据决定**（错题 id）、**不出垃圾卡**
+# （题干待补 / 背面会空 → 跳过并说清为什么）、**账本里存同步状态**（merge_cards）。
+#
+# `sim=true` 的卡（模拟/演示）打「模拟」标签，并且**进单独的牌组** ——
+# Q2 的硬规矩①：模拟作答不许混进真实复习队列。
+
+def mistake_card_id(mid: str) -> str:
+    """错题卡的身份：`mk:<错题 id 的短哈希>`。
+
+    为什么取哈希而不是把 `mid` 原样拿来用：`mid` 里有 `:` 与 `#`
+    （`q:<lesson>#<qid>`），而 Anki 的媒体文件名是从卡片 id 派生的
+    （`cp_<id>`，见 `sync_to_anki`）；短哈希更省事，也与 `thread_card_id` 一致。
+    ★ 与"第几条错题"无关 —— 错题**是可以删的**（Q3/Q7 都能删），
+    按序号当身份的话，删掉一条，后面每张卡的身份都会挪位。
+    """
+    import hashlib
+    h = hashlib.sha1(str(mid or "").encode("utf-8")).hexdigest()[:12]
+    return f"mk:{h}"
+
+
+def mistake_cardable(r: dict) -> tuple[bool, str]:
+    """这条错题够不够格做成卡（**宁可少一张，也别出一张没法回答的卡**）。
+
+    两道闸门，对应实测踩过的两类垃圾卡：
+      - **题干待补**（服务端取不到自测题）→ 正面写着「（题干待补）」，没法回答；
+      - **错步/错因/订正一个字都没有** → 背面是空的，等于没有答案。
+    两条都是"补完再来"就能过，所以跳过时要**说清缺什么**。
+    """
+    if not str(r.get("stem") or "").strip():
+        return False, "题干待补 —— 先在错题本里补上题面，再跑 cards"
+    if not any(str(r.get(k) or "").strip()
+               for k in ("step_wrong", "cause", "fix")):
+        return False, "错步 / 错因 / 订正一个字都没有 —— 背面会是空的"
+    return True, ""
+
+
+def _mk_list(items: list[tuple[str, str]]) -> str:
+    """`[(标签, 内容)]` → `<ul>`，空的不印。"""
+    lis = [f"<li><b>{_esc(k)}</b>：{_esc(v).replace(chr(10), '<br>')}</li>"
+           for k, v in items if str(v or "").strip()]
+    return f"<ul>{''.join(lis)}</ul>" if lis else ""
+
+
+def render_mistake_front(r: dict) -> str:
+    """错题卡正面：**题面 + 出处**（不写答案，也不写"我错过"之外的暗示）。"""
+    stem = str(r.get("stem") or "").strip()
+    if not stem:
+        raise ValueError("render_mistake_front 收到空题面：这种卡应当在 mistake_cardable 被挡掉")
+    out = [f"<b>❓ {_esc(stem).replace(chr(10), '<br>')}</b>"]
+    where = []
+    if str(r.get("origin") or "").strip():
+        where.append(str(r["origin"]).strip())
+    les = str(r.get("lesson") or "").strip()
+    if les and les != "@manual":
+        where.append(les)
+    if int(r.get("page") or 0):
+        where.append(f"第 {r['page']} 页")
+    if where:
+        out.append(f"<br><small>出处：{_esc(' · '.join(where))}</small>")
+    return "\n".join(out)
+
+
+def render_mistake_back(r: dict) -> str:
+    """错题卡背面：**错步 + 错因 + 订正**（+ 再做一题），最后带出处与状态。"""
+    out = ["<b>我上次错在哪</b>",
+           _mk_list([("错步", str(r.get("step_wrong") or "")),
+                     ("错因", (f"（{r['cause_kind']}）" if str(r.get("cause_kind") or "").strip()
+                               else "") + str(r.get("cause") or "")),
+                     ("订正", str(r.get("fix") or ""))])]
+    redo = _mk_list([("再做一题", str(r.get("redo_stem") or "")),
+                     ("答案", str(r.get("redo_answer") or ""))])
+    if redo:
+        out.append("<br><b>再做一题</b>")
+        out.append(redo)
+    log = r.get("review_log") or []
+    if log:
+        out.append("<br><small>复做历史：" + _esc(" · ".join(
+            f"{x.get('at') or ''} {x.get('result') or ''}" for x in log)) + "</small>")
+    out.append("<br><br><hr>")
+    bits = [f"《{_esc(r.get('lesson') or '')}》" if str(r.get("lesson") or "").strip()
+            else "（手工录入）"]
+    if int(r.get("page") or 0):
+        bits.append(f"第 {r['page']} 页")
+    if str(r.get("origin") or "").strip():
+        bits.append(_esc(r["origin"]))
+    bits.append("状态：" + _esc(str(r.get("state") or "")))
+    if r.get("sim"):
+        bits.append("**模拟，不计入真实掌握**")
+    out.append("<small>" + " · ".join(bits) + "</small>")
+    return "\n".join(out)
+
+
+def build_cards_from_mistakes(course: str, rows: list[dict]) -> tuple[list[dict], list[dict]]:
+    """**错题本** → 卡片（Q8 的第三个来源）。**本函数不联网、不调模型**。
+
+    一条错题一张卡；`sim=true` 的进 `课程::<课程>::模拟` 牌组并打「模拟」标签
+    （Q2 硬规矩①：模拟作答不许写进真实进度/常规队列）。
+    """
+    out: list[dict] = []
+    skipped: list[dict] = []
+    for r in rows or []:
+        mid = str(r.get("id") or "")
+        if not mid:
+            continue
+        ok, why = mistake_cardable(r)
+        if not ok:
+            skipped.append({"lecture": r.get("lesson") or "", "page": r.get("page") or 0,
+                            "no": 0, "reason": f"错题 `{mid}`：{why}"})
+            continue
+        page = int(r.get("page") or 0)
+        deck = f"课程::{course}::模拟" if r.get("sim") else f"课程::{course}"
+        source = {"lecture": str(r.get("lesson") or ""), "file": "", "page": page,
+                  "bbox": "", "kind": "mistake", "mid": mid,
+                  "state": str(r.get("state") or ""), "sim": bool(r.get("sim"))}
+        out.append({
+            "id": mistake_card_id(mid),
+            "deck": deck,
+            "fields": {"Front": render_mistake_front(r),
+                       "Back": render_mistake_back(r)},
+            "tags": ["course-pipeline", course, str(r.get("lesson") or ""),
+                     f"p{page}", "错题"] + (["模拟"] if r.get("sim") else []),
+            "source": source,
+            "crop": None,
+            "img": None,
+        })
+    return out, skipped
+
+
 # ---------------------------------------------------------------- 转写清洗
 #
 # 背景（用户实测发现）：ppt-deepreader 的 transcript 里**散文与公式混在一起**，而且

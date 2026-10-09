@@ -463,7 +463,8 @@ def render_lecture_body(course: str, lecture: dict, include_images: bool = True,
                         kcs: list[dict] | None = None,
                         outline: dict | None = None,
                         threads_by_page: dict[int, list[dict]] | None = None,
-                        images_by_page: dict[int, list[dict]] | None = None) -> str:
+                        images_by_page: dict[int, list[dict]] | None = None,
+                        mistakes_by_page: dict[int, list[dict]] | None = None) -> str:
     """渲染一篇讲义笔记的「生成块」内容。
 
     `annotations_by_page`：来自 ppt-deepreader 的框选追问（归档通道搬进来的）。
@@ -471,8 +472,10 @@ def render_lecture_body(course: str, lecture: dict, include_images: bool = True,
     `threads_by_page`：**你在这套页面上和 AI 的对话**（子对话），同样按页挂。
     `images_by_page`：**自动搜来的配图**（`webimg.images_by_page_for_stem`），
     挂在知识点后面 —— 概念旁边就是图，翻笔记复习时不用另开一个窗口找。
+    `mistakes_by_page`：**这一讲里你做错的题**（判据 mistakes-req.md Q8），
+    挂在**你当时做错的那一页**下面 —— 复习到那一页时，错题和原页必须在同一屏。
 
-    每页的顺序固定为：**讲义原文 → 知识点 → 配图 → AI 追问记录 →
+    每页的顺序固定为：**讲义原文 → 知识点 → 配图 → 我的错题 → AI 追问记录 →
     我和 AI 的对话 → 我的手写批注位**。
     """
     import archive as _archive   # 延迟导入，避免模块级循环依赖
@@ -481,6 +484,7 @@ def render_lecture_body(course: str, lecture: dict, include_images: bool = True,
     ann_by_page = annotations_by_page or {}
     th_by_page = threads_by_page or {}
     img_by_page = images_by_page or {}
+    mk_by_page = mistakes_by_page or {}
     kc_list = kcs or []
     out: list[str] = []
     head = lecture.get("running_head") or ""
@@ -501,6 +505,12 @@ def render_lecture_body(course: str, lecture: dict, include_images: bool = True,
         out.append(">")
         out.append(f"> 含 **{n_th}** 段你和 AI 的对话（第 {pages} 页）"
                    f" —— 详见 [[_我和AI的对话]]")
+    n_mk = sum(len(v) for v in mk_by_page.values())
+    if n_mk:
+        pages = "、".join(str(k) for k in sorted(mk_by_page))
+        out.append(">")
+        out.append(f"> ❌ 含 **{n_mk}** 条你做错的题（第 {pages} 页）"
+                   f" —— 详见 [[_我的错题]]")
     if lecture.get("boilerplate"):
         shown = "、".join(lecture["boilerplate"][:4])
         out.append(f">")
@@ -547,6 +557,11 @@ def render_lecture_body(course: str, lecture: dict, include_images: bool = True,
             out.append("")
             out.append(render_images_md(img_by_page[no]))
             out.append("")
+
+        # ❌ 你做错的题 —— 就挂在**你当时做错的那一页**下面（复习到这一页就得看见它）
+        for i, r in enumerate(mk_by_page.get(no, []), 1):
+            out.append("")
+            out.append(render_mistake_md(r, i))
 
         # 归档进来的 AI 追问记录（来自逐页精读器的框选提问）
         for a in ann_by_page.get(no, []):
@@ -619,8 +634,13 @@ def render_thread_md(th: dict, idx: int = 1) -> str:
 
 def render_threads_by_page(threads: list[dict]) -> dict[int, list[dict]]:
     """按页号分组（同一页多段按时间先后排）。"""
+    return group_by_page(threads)
+
+
+def group_by_page(rows: list[dict]) -> dict[int, list[dict]]:
+    """按页号分组 —— 对话与错题共用（两处各写一份必然漂）。"""
     out: dict[int, list[dict]] = {}
-    for th in threads:
+    for th in rows:
         try:
             p = int(th.get("page") or 0)
         except (TypeError, ValueError):
@@ -661,6 +681,121 @@ def render_threads_page(course: str, by_stem: dict[str, list[dict]],
             out.append("")
             for i, th in enumerate(by_page[page], 1):
                 out.append(render_thread_md(th, i))
+                out.append("")
+    return "\n".join(out).rstrip() + "\n"
+
+
+# ---------------------------------------------------------------- ❌ 我的错题
+#
+# 为什么也要进笔记（判据 `../.ai-memory/mistakes-req.md` Q8：用户裁决「两边都要」）：
+# **「我上次错在哪」比「正确答案」更值钱**，而 Obsidian 才是他真正反复翻的地方。
+# 与对话同一个套路：**讲次笔记里按页挂**（就在你当时做错的那页下面）+
+# **一页总表**（`_我的错题.md`，按讲次 → 页分组，带双链跳回原页）。
+
+#: 错题总表附带的「你的地盘」（和 `TH_HANDWRITTEN` 同一个作用）
+MK_HANDWRITTEN = """## 我的补充
+
+> 这一节是你的地盘 —— 程序重跑只替换上面的生成块，这里一个字都不动。
+> 建议写：**这道题当时为什么错**、**下次遇到同类题先看哪一步**。
+"""
+
+
+def _mk_field(label: str, text: str) -> list[str]:
+    """一格内容 → markdown 行（多行用引用块包住，免得把列表串起来）。"""
+    t = str(text or "").strip()
+    if not t:
+        return []
+    if "\n" in t:
+        return [f"- **{label}**：", "", _md_quote(t), ""]
+    return [f"- **{label}**：{t}"]
+
+
+def render_mistake_md(r: dict, idx: int = 1, note_name: str = "") -> str:
+    """一条错题 → 笔记里的一块 markdown（讲次笔记与错题总表共用）。
+
+    `note_name`：讲次笔记的文件名（给了就带 `[[笔记#第 N 页]]` 双链跳回原页）。
+    """
+    page = int(r.get("page") or 0)
+    state = str(r.get("state") or "")
+    flags = [state] if state else []
+    if r.get("due"):
+        flags.append("⏰ 到期")
+    if r.get("sim"):
+        flags.append("模拟")
+    out = [f"#### ❌ 错题 #{idx}" + (f"（{' · '.join(flags)}）" if flags else ""), ""]
+    out.append("> 题面：**" + (str(r.get("stem") or "").strip() or "（题干待补）") + "**")
+    src = []
+    les = str(r.get("lesson") or "")
+    if les:
+        src.append(les)
+    if page:
+        link = f"[[{note_name}#第 {page} 页]]" if note_name else f"第 {page} 页"
+        src.append(link)
+    if str(r.get("origin") or "").strip():
+        src.append("出处：" + str(r["origin"]).strip())
+    if src:
+        out.append("> 位置：" + " · ".join(src))
+    if str(r.get("review_at") or "").strip():
+        out.append(f"> 复做提醒：{r['review_at']}"
+                   + ("（**已到期**）" if r.get("due") else ""))
+    out.append("")
+    for label, key in (("我的作答（原貌）", "mine"), ("错步", "step_wrong"),
+                       ("错因", "cause"), ("订正", "fix"),
+                       ("再做一题", "redo_stem"), ("再做一题的答案", "redo_answer")):
+        txt = str(r.get(key) or "").strip()
+        if key == "cause" and txt and str(r.get("cause_kind") or "").strip():
+            txt = f"（{r['cause_kind']}）{txt}"
+        out += _mk_field(label, txt)
+    log = r.get("review_log") or []
+    if log:
+        out.append("")
+        out.append("- **复做历史**：" + " · ".join(
+            f"{x.get('at') or ''} {x.get('result') or ''}" for x in log))
+    return "\n".join(out).rstrip()
+
+
+def render_mistakes_page(course: str, by_stem: dict[str, list[dict]],
+                         stem_note: dict[str, str] | None = None) -> str:
+    """全课程的「❌ 我的错题」总表（按 **讲次 → 页** 分组，带双链跳回原页）。
+
+    `by_stem`：讲次 → 该讲的错题（每条自带页号）。
+    `stem_note`：讲次 → 笔记文件名（做 `[[笔记#第 N 页]]` 双链，与对话总表同一套）。
+    """
+    rows = [r for v in by_stem.values() for r in v]
+    n_due = sum(1 for r in rows if r.get("due"))
+    n_pend = sum(1 for r in rows if r.get("pending"))
+    out = [f"> 共 **{len(rows)}** 条错题"
+           + (f"，其中 **{n_due}** 条到期" if n_due else "")
+           + (f"、**{n_pend}** 条还缺东西（错步/错因/订正）" if n_pend else "")
+           + "。", ">",
+           "> 「我上次错在哪」比「正确答案」更值钱 —— 卡背也是这么出的。", ">",
+           "> 程序生成，重跑会更新；你自己的补充写在这一节最下面。", ""]
+    if not rows:
+        out.append("（还没有错题。在课里点「❌ 不会 / 🤔 不确定」会自动进来，"
+                   "也可以在网页 `/_m/<课程>` 上手工新建。）")
+        return "\n".join(out).rstrip() + "\n"
+
+    for stem in sorted(by_stem):
+        one = by_stem[stem]
+        if not one:
+            continue
+        out.append(f"## 📂 {stem}")
+        out.append("")
+        note = (stem_note or {}).get(stem) or stem
+        by_page = group_by_page(one)
+        # 手工新建的（没有页号）也要有地方待着，别让它们消失
+        nopage = [r for r in one if not int(r.get("page") or 0)]
+        for page in sorted(by_page):
+            out.append(f"### 第 {page} 页 · [[{note}#第 {page} 页]]")
+            out.append("")
+            for i, r in enumerate(by_page[page], 1):
+                out.append(render_mistake_md(r, i, note_name=note))
+                out.append("")
+        if nopage:
+            out.append("### 手工新建（没挂到某一页）")
+            out.append("")
+            for i, r in enumerate(nopage, 1):
+                out.append(render_mistake_md(r, i))
                 out.append("")
     return "\n".join(out).rstrip() + "\n"
 
