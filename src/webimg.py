@@ -415,6 +415,24 @@ def web_dir(course_dir: str) -> str:
     return os.path.join(course_dir, "assets", "web")
 
 
+def _drop_file(course_dir: str, cache: dict, sha: str, name: str,
+               keep: bool = False) -> None:
+    """不再引用这张图时，把文件删掉 —— **除非别处还在用它**。
+
+    为什么不能直接 `os.remove`：图是**内容寻址**的，同一个文件可能已经被别的检索词
+    （甚至上个月那一轮）记进账本并在页面上显示。删掉它会让**那些地方变破图**。
+    所以判据是"`by_sha1` 里还有没有它"，而不是"这一次用不用它"。
+    """
+    if not keep:
+        return
+    if str(sha) in (cache.get("by_sha1") or {}):
+        return
+    try:
+        os.remove(os.path.join(web_dir(course_dir), name))
+    except OSError:
+        pass
+
+
 def store_image(course_dir: str, got: dict) -> str:
     """按内容 sha1 落盘（同图不重复写）。返回文件名。"""
     d = web_dir(course_dir)
@@ -449,12 +467,18 @@ def gate_question(concept: str) -> str:
     return (f"这张图是不是在讲「{concept}」？\n"
             "① 是相关的**结构图/示意图/显微照片/解剖图** → ok=true；\n"
             "② 是无关的（广告、logo、人脸照、纯文字截图、装饰图）→ ok=false；\n"
-            "③ 顺便给一句**中文图注**（≤40 字，说明图上画的是什么，别吹）。\n"
-            '只输出：{"ok": true/false, "caption": "…"}')
+            "③ 给一个 **0 到 1 的相关度分**：是不是**正中这个概念的核心**（1.0 = 教科书级的\n"
+            "   结构示意图；0.6 = 沾边、要拐个弯才用得上；0.2 = 只是同领域的别的图）。\n"
+            "④ 顺便给一句**中文图注**（≤40 字，说明图上画的是什么，别吹）。\n"
+            '只输出：{"ok": true/false, "score": 0.0~1.0, "caption": "…"}')
 
 
 def gate_image(path: str, concept: str) -> dict | None:
-    """过视觉闸门。返回 `{ok, caption, model}`。
+    """过视觉闸门。返回 `{ok, score, caption, model}`。
+
+    `score` 是**相关度分**（0~1）：用来在多张候选里**排序取前几名** ——
+    真跑时发现"先到先得"会把一篇病毒论文里的图当成细胞膜概念图（主题沾边但不是），
+    所以改成"全部候选都打分 → 按分排序 → 取前 K"。模型没给分时按 0.5 算（不吃亏也不占便宜）。
 
     **返回 None 表示"判不了"**（视觉后端没配 / 调用失败 / 不是 JSON）——
     调用方应当**照收但标"未经核对"**，而不是把图丢掉或者假装判过了。
@@ -471,7 +495,13 @@ def gate_image(path: str, concept: str) -> dict | None:
         obj = engine.parse_json(text)
         if not isinstance(obj, dict) or "ok" not in obj:
             return None
-        return {"ok": bool(obj.get("ok")),
+        raw = obj.get("score")
+        try:
+            score = float(raw) if raw is not None else 0.5
+        except (TypeError, ValueError):
+            score = 0.5
+        score = min(1.0, max(0.0, score))
+        return {"ok": bool(obj.get("ok")), "score": round(score, 2),
                 "caption": str(obj.get("caption") or "").strip()[:200],
                 "model": got.get("model") or ""}
     except Exception:  # noqa: BLE001 - 闸门坏了不该让配图整个瘫掉
@@ -544,12 +574,9 @@ def find_images(course_dir: str, course: str, query: str, concept: str = "",
         return {"ok": False, "msg": f"搜图失败：{type(e).__name__}: {e}"}
     urls = filter_image_urls(list((got_src or {}).get("urls") or []))
 
-    kept: list[dict] = []
+    scored: list[dict] = []
     dropped: list[dict] = []          # 「为什么只有 1 张」要看得到原因（真跑时最需要这个）
-    for u in urls:
-        if len(kept) >= MAX_IMAGES:
-            dropped.append({"url": unwrap_proxy(u), "why": f"超过上屏张数上限（{MAX_IMAGES}）"})
-            continue
+    for idx, u in enumerate(urls):
         got = fetch(u)
         if not got:
             dropped.append({"url": unwrap_proxy(u), "why": "下不动（图床不可达或不是图）"})
@@ -557,20 +584,35 @@ def find_images(course_dir: str, course: str, query: str, concept: str = "",
         name = store_image(course_dir, got)
         g = gate(os.path.join(web_dir(course_dir), name), concept or q)
         if g is not None and not g.get("ok"):
-            # 闸门明确否掉 → **不留文件**（库里只该有核对过的图）
-            try:
-                os.remove(os.path.join(web_dir(course_dir), name))
-            except OSError:
-                pass
+            # 闸门明确否掉 → 不再引用它（文件只在**没被别处引用**时才删，见 _drop_file）
+            _drop_file(course_dir, cache, got["sha1"], name, keep=True)
             dropped.append({"url": unwrap_proxy(u), "why": "闸门判为不相关"})
+            continue
+        # 判不了（g is None）→ 照收但标"未经核对"；分数按 0.5 算，不占便宜也不吃亏
+        score = 0.5 if g is None else float(g.get("score", 0.5))
+        scored.append({"idx": idx, "score": score, "name": name, "url": u, "got": got,
+                       "gate": None if g is None else True,
+                       "caption": (g or {}).get("caption") or ""})
+
+    # ★ 多候选**打分排序**：分高的在前；同分保持收集顺序（Wikimedia → EPMC → 必应 的质量序）
+    scored.sort(key=lambda x: (-x["score"], x["idx"]))
+    kept: list[dict] = []
+    for pos, it in enumerate(scored):
+        got, u = it["got"], it["url"]
+        if pos >= MAX_IMAGES:
+            # 排在后面没上屏 → 不再引用它（文件同样只在没被别处引用时才删）
+            _drop_file(course_dir, cache, got["sha1"], it["name"], keep=True)
+            dropped.append({"url": unwrap_proxy(u),
+                            "why": f"打分 {it['score']:.2f} 排在第 {pos + 1}，只上屏前 {MAX_IMAGES} 张"})
             continue
         kept.append({"sha1": got["sha1"], "ext": got["ext"],
                      "url": unwrap_proxy(u),          # 出处：记**真源**地址
                      "fetch_url": u,                  # 实际取图地址（可能是代理，重取靠它）
                      "domain": host_of(u),
                      "via": got.get("via") or "direct",
-                     "caption": (g or {}).get("caption") or "",
-                     "gate": None if g is None else bool(g.get("ok")),
+                     "score": round(float(it["score"]), 2),
+                     "caption": it["caption"],
+                     "gate": it["gate"],
                      "at": _now()})
         cache.setdefault("by_sha1", {})[got["sha1"]] = {
             "url": unwrap_proxy(u), "fetch_url": u, "domain": host_of(u),

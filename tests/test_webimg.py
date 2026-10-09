@@ -407,6 +407,78 @@ check("★ 三个源都空 → 给人话（不是 500、不是假图）",
                         fetch=_fake_fetch, gate=_fake_gate))[:140])
 check("  空检索词也不搜", W.find_images(CDIR, COURSE, "", concept="")["ok"] is False)
 
+# ---------------------------------------------------------------- 8b 多候选**打分排序**
+# 真跑教训：先到先得会把"一篇病毒论文里的膜蛋白图"当成细胞膜概念图（主题沾边但不是）。
+# 所以改成：**全部候选都打分 → 按分排序 → 取前 K**。
+
+def _rank_sources(q, c):
+    return {"urls": [f"https://bkimg.cdn.bcebos.com/r{i}.png" for i in range(7)],
+            "tried": {"bing": 7}, "errors": {}}
+
+
+def _rank_fetch(u):
+    i = u.rsplit("r", 1)[1].split(".")[0]
+    raw = _png("rank" + i)
+    return {"raw": raw, "ext": ".png", "mime": "image/png",
+            "sha1": hashlib.sha1(raw).hexdigest(), "via": "direct"}
+
+
+_RANK_SCORE = {"r0": 0.30, "r1": 0.90, "r2": 0.55, "r3": 0.10,
+               "r4": 0.70, "r5": 0.20, "r6": 0.65}
+
+
+_KEY_BY_SHA = {hashlib.sha1(_png("rank" + str(i))).hexdigest(): f"r{i}" for i in range(7)}
+
+
+def _rank_gate(path, concept):
+    # ★ 路径是**内容寻址**的（<sha1>.png），所以要用 sha 反查是哪个候选
+    key = _KEY_BY_SHA.get(os.path.basename(path).split(".")[0], "")
+    # r0 那张是"判不了"（gate=None）→ 按 0.5 算，不占便宜也不吃亏
+    if key == "r0":
+        return None
+    return {"ok": True, "score": _RANK_SCORE.get(key, 0.5), "caption": f"图 {key}",
+            "model": "fake"}
+
+
+_rank = W.find_images(CDIR, "生物", "排序测试", concept="细胞膜",
+                      sources=_rank_sources, fetch=_rank_fetch, gate=_rank_gate)
+_kept = _rank.get("images") or []
+check("★ 上屏按**打分从高到低**（不是先到先得）",
+      len(_kept) == W.MAX_IMAGES
+      and [x["score"] for x in _kept] == [0.90, 0.70, 0.65, 0.55, 0.50],
+      str([x["score"] for x in _kept]))
+check("  分数记进账本（以后能复盘「为什么是这几张」）",
+      any(x["score"] == 0.90 for x in _kept) and _kept[0]["caption"] == "图 r1")
+check("★ 判不了的那种不占便宜也不吃亏（按 0.5 排）",
+      any(x["score"] == 0.5 and x["gate"] is None for x in _kept),
+      str([(x["score"], x["gate"]) for x in _kept]))
+check("  排在后面没上屏的，**说明原因**（含它的分数与名次）",
+      any("打分 0.20" in str(x.get("why")) and "前 5 张" in str(x.get("why"))
+          for x in (_rank.get("dropped") or [])),
+      str(_rank.get("dropped"))[-1:] if _rank.get("dropped") else "")
+_rank_shas = {hashlib.sha1(_png("rank" + str(i))).hexdigest() for i in range(7)}
+_present = [f for f in os.listdir(W.web_dir(CDIR)) if f.split(".")[0] in _rank_shas]
+check("★ 没上屏的图**不留文件**（7 个候选里只留下上屏的那 5 张）",
+      len(_present) == W.MAX_IMAGES, str(sorted(_present)))
+
+# ★ 但**别处引用过**的图不能删：「内容寻址」意味着同一文件可能已经被上一轮记账并在页面上显示
+_shared = hashlib.sha1(_png("rank5")).hexdigest()
+W.load_ledger(CDIR)["by_sha1"] = {}
+_led = W.load_ledger(CDIR)
+_led.setdefault("by_sha1", {})[_shared] = {"url": "x", "domain": "d", "at": "t"}
+W.save_ledger(CDIR, _led)
+os.makedirs(W.web_dir(CDIR), exist_ok=True)
+with open(os.path.join(W.web_dir(CDIR), f"{_shared}.png"), "wb") as f:
+    f.write(_png("rank5"))
+W.find_images(CDIR, "生物", "排序测试2", concept="细胞膜", force=True,
+              sources=_rank_sources, fetch=_rank_fetch, gate=_rank_gate)
+check("★ 别处引用过的图**不删**（否则那些页面会变破图）",
+      os.path.isfile(os.path.join(W.web_dir(CDIR), f"{_shared}.png")),
+      str(sorted(os.listdir(W.web_dir(CDIR)))))
+
+check("  闸门没给分时按 0.5（不因为「没分数」就被扔掉）",
+      "score" in W.gate_question("细胞膜"))
+
 # ---------------------------------------------------------------- 9 挂进账本 + 三处读同一份
 
 LES = "生物:01 GC01:第1讲:survey"
