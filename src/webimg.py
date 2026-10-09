@@ -415,6 +415,53 @@ def web_dir(course_dir: str) -> str:
     return os.path.join(course_dir, "assets", "web")
 
 
+#: 「看图写检索词」的提示词。为什么让多模态看图而不是只让文本模型猜：
+#: 他问得含糊时（"这个图什么意思"），只有**看着那一页**才知道该搜什么。
+QUERY_SYSTEM = """你在帮一个学习工具决定「去网上搜什么图」。
+
+你会看到学生正在看的那一页课件（可能还有他刚问的问题）。请判断：
+这一页在讲什么**看得见的结构 / 过程 / 概念**，然后给一个**最可能搜到结构示意图**的检索词。
+
+要求：
+- 英文短语优先（Wikipedia / Commons / Europe PMC 都是英文索引），不超过 8 个词；
+- 要是**具体结构**（`cell membrane fluid mosaic model diagram`），不要空泛词（`biology`）；
+- 这一页要是**没有可视化的东西**（纯推导、纯公式、纯文字），query 给空串。
+
+只输出 JSON，不要别的话：{"query": "cell membrane fluid mosaic model diagram"}"""
+
+
+def query_from_image(image_path: str, question: str = "", *, ask=None) -> str:
+    """让**多模态**看着那一页课件写检索词（判据 §7.3 第 4 条）。
+
+    **判不了、后端不可用、回复不是 JSON → 一律返回空串**（调用方退回文本模型的猜词，
+    不让这一环把整条链拖死）。`ask` 是给测试注入的：`ask(path, prompt) -> str`。
+    """
+    try:
+        prompt = QUERY_SYSTEM + (f"\n\n他刚问的是：{question}" if question else "")
+        if ask is not None:
+            text = ask(image_path, prompt) or ""
+        else:
+            import engine  # 局部导入：本模块的纯函数不该依赖引擎
+            engine.settings()          # ★ 先取 settings：它把真源目录加进 sys.path
+            from src.vision import VisionClient  # noqa: PLC0415
+            v = VisionClient(engine.settings())
+            if not v.enabled:
+                return ""
+            got = v.followup(image_path, prompt)
+            text = (got.get("explanation") or got.get("transcript") or "").strip()
+            out = engine.parse_json(text)
+            return str((out or {}).get("query") or "").strip()[:120] \
+                if isinstance(out, dict) else ""
+        # 测试注入路径也要走同一套解析（宽容 JSON）
+        import engine
+        out = engine.parse_json(text)
+        if isinstance(out, dict):
+            return str(out.get("query") or "").strip()[:120]
+        return (text or "").strip()[:120] if text and not out else ""
+    except Exception:  # noqa: BLE001 - 这一环坏了不该影响找图
+        return ""
+
+
 def _drop_file(course_dir: str, cache: dict, sha: str, name: str,
                keep: bool = False) -> None:
     """不再引用这张图时，把文件删掉 —— **除非别处还在用它**。

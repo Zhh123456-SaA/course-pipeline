@@ -479,6 +479,30 @@ check("★ 别处引用过的图**不删**（否则那些页面会变破图）",
 check("  闸门没给分时按 0.5（不因为「没分数」就被扔掉）",
       "score" in W.gate_question("细胞膜"))
 
+# ---------------------------------------------------------------- 8c 看图写检索词
+# 判据 §7.3 第 4 条：不再只靠文本模型猜词 —— 你问的那一页**页图**先给多模态看一眼。
+# 关键：这一环坏了**不能拖死找图**（返回空串即退回原词）。
+
+check("  提示词要求英文短语 + 具体结构 + 没有可视内容给空串",
+      "英文短语优先" in W.QUERY_SYSTEM and "没有可视化的东西" in W.QUERY_SYSTEM)
+
+_q1 = W.query_from_image("x.png", "这个图什么意思",
+                         ask=lambda p, prompt: '{"query": "cell membrane fluid mosaic model diagram"}')
+check("★ 看图写词：拿得到就用它", _q1 == "cell membrane fluid mosaic model diagram", _q1)
+check("  模型回一段大白话（不是 JSON）→ 退回空串，由调用方用原词",
+      W.query_from_image("x.png", "q", ask=lambda p, prompt: "这页讲的是细胞膜") == "")
+check("  给了空 query → 空串（「这页没什么可看的」是合法回答）",
+      W.query_from_image("x.png", "q", ask=lambda p, prompt: '{"query": ""}') == "")
+check("  这一环抛异常也不影响找图（返回空串）",
+      W.query_from_image("x.png", "q",
+                         ask=lambda p, prompt: (_ for _ in ()).throw(OSError("vision down"))) == "")
+_seen_prompts: list[str] = []
+W.query_from_image("x.png", "这个图什么意思",
+                   ask=lambda p, prompt: (_seen_prompts.append(prompt) or '{"query": "q"}'))
+check("  问句会带给模型（他问得含糊时更关键）",
+      "他刚问的是：这个图什么意思" in (_seen_prompts[-1] if _seen_prompts else ""),
+      str(_seen_prompts[-1])[:80] if _seen_prompts else "")
+
 # ---------------------------------------------------------------- 9 挂进账本 + 三处读同一份
 
 LES = "生物:01 GC01:第1讲:survey"
@@ -579,6 +603,9 @@ _src_run = open(os.path.join(PROJ, "run.py"), encoding="utf-8").read()
 _me = open(os.path.join(PROJ, "src", "webimg.py"), encoding="utf-8").read()
 check("★ 服务端有 /api/find-image（找图 + 挂账本）",
       '"/api/find-image"' in _src_serve and "webimg.find_images(" in _src_serve)
+check("★ 服务端**先用页图写检索词**，再拿它去搜（看图写词优先于文本猜词）",
+      "webimg.query_from_image(" in _src_serve and _src_serve.index(
+          "webimg.query_from_image(") < _src_serve.index("webimg.find_images("))
 check("★ 找到的图会挂进账本（笔记与卡片才有得读）",
       "study.append_images(" in _src_serve)
 check("★ 页面会自动去要图（不用你点按钮）",
