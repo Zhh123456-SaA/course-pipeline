@@ -61,13 +61,34 @@ def ping(timeout: float = 1.0) -> bool:
         return False
 
 
-def wait_up(seconds: float = 25.0) -> bool:
+def wait_up(seconds: float = 25.0, timeout: float = 3.0) -> bool:
+    """等服务工作（每次探测给 3 秒）。等不到就超时返回 False，**绝不死等**。
+
+    ★ 2026-10-11 实测事故：启动器连等 90 秒都没等到，于是弹出「学习库没起来」，
+    可那时服务**其实已经在监听、/api/ping 17 毫秒就回**。同一台机器上冷启动
+    连测 3 次都是 0.5 秒 —— 说明那次是**偶发卡顿**（机器忙、杀软扫描之类），
+    而原来 1 秒的探测超时太紧：一卡就永远探不到，白等 90 秒还吓用户一跳。
+    所以探测放宽到 3 秒；90 秒仍等不到，再补一次长探测（见 wait_up_hard）。
+    """
     end = time.time() + seconds
     while time.time() < end:
-        if ping():
+        if ping(timeout=timeout):
             return True
         time.sleep(0.4)
     return False
+
+
+def wait_up_hard(seconds: float = 90.0) -> tuple[bool, bool]:
+    """等服务工作。返回 (起来了没, 是不是慢得离谱)。
+
+    最后**再补一次 10 秒的长探测**：只要它还能答，就别把「没起来」那页甩给用户
+    —— 用户看到的“失败”，十次里有九次是启动器自己没耐心。
+    """
+    if wait_up(seconds=seconds):
+        return True, False
+    if ping(timeout=10.0):
+        return True, True
+    return False, False
 
 
 def find_edge() -> str:
@@ -90,12 +111,23 @@ def edge_cmd(edge: str, url: str = URL, profile: str = PROFILE) -> list[str]:
             "--window-size=1280,900"]
 
 
+def server_log_handle():
+    """打开服务输出日志。**每次启动一律截断**（不是追加）。
+
+    ★ 为什么要截断（2026-10-11 实测）：这个文件以前是 append 模式，于是
+    「学习库没起来」那页的「服务自己的输出」里显示的，是**几个月前**的报错 ——
+    路径还写着搬家前那个 deepseek harness 目录（早就不存在了）。
+    用户照着它排查只会越看越糊涂。日志的价值在于「**这一次**为什么没起来」。
+    """
+    try:
+        return open(SERVER_LOG, "wb")
+    except OSError:
+        return subprocess.DEVNULL
+
+
 def start_server() -> subprocess.Popen | None:
     """起服务，**把它的输出留下来**（App 模式下没有控制台，出事只能靠这个文件）。"""
-    try:
-        out = open(SERVER_LOG, "ab")
-    except OSError:
-        out = subprocess.DEVNULL
+    out = server_log_handle()
     try:
         log(f"起服务：{pythonw()} run.py serve --port {PORT}")
         return subprocess.Popen(
@@ -129,7 +161,10 @@ b{{color:#e0c675}} code{{color:#7fc9a0}}</style></head><body>
 <code>{LOG}</code><br><code>{SERVER_LOG}</code></p>
 <h3>服务自己的输出（最后 4000 字）</h3><pre>{tail}</pre>
 <p>常见原因：① 端口 {PORT} 被另一个服务占着（把别的黑窗口关掉再试）；
-② Python 环境坏了。</p>
+② 当时机器很卡（杀软扫描、别的程序占满 CPU）—— <b>再双击一次图标通常就好了</b>；
+③ Python 环境坏了。</p>
+<p><b>注意</b>：下面的输出是<b>这一次</b>启动的（每次启动都会重写它），
+不会再拿上一次的旧报错误导你。</p>
 </body></html>"""
     try:
         with open(FAIL_PAGE, "w", encoding="utf-8") as f:
@@ -186,16 +221,18 @@ def main() -> int:
     started = None
     if not ping():
         started = start_server()
-        # ★ 等久一点：冷启动要加载引擎和真源（实测 8 秒，但第一次可能更慢）。
-        #   宁可多等，也不要在"快好了"的时候放弃。
-        if started is None or not wait_up(seconds=90):
+        # ★ 等久一点：冷启动要加载引擎和真源（实测 0.5 秒，但机器忙时会飘）。
+        #   宁可多等，也不要在「快好了」的时候放弃 —— 这正是 wait_up_hard 的理由。
+        ok2, slow = ((False, False) if started is None
+                     else wait_up_hard(seconds=90))
+        if not ok2:
             why = ("启动器没能把服务拉起来" if started is None
                    else "服务 90 秒内没有响应")
             log(f"失败：{why}")
             page = fail_page(why)
             _open(page)
             return 1
-        log("服务已就绪")
+        log("服务已就绪" + ("（很慢：第一轮 90 秒没等到，补探测才通）" if slow else ""))
 
     edge = find_edge()
     if not edge:

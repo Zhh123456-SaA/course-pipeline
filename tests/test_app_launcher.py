@@ -60,6 +60,71 @@ check("  ping 不会因为服务没起就炸",
 check("  等不到服务时 wait_up 会**超时返回 False**，不会死等",
       A.wait_up(seconds=0.5) in (True, False))
 
+# ------------------------------------------------ 2.1 「服务答得慢」也算起来了
+#
+# ★ 2026-10-11 实测事故：启动器连等 90 秒没等到，弹出「学习库没起来」，可那时
+#   服务其实已经在监听、/api/ping 17 毫秒就回（冷启动连测 3 次都是 0.5 秒）。
+#   根因是原来每次探测只给 1 秒 —— 机器一卡就永远探不到。下面用「故意答得慢」
+#   的本地服务把这条回归钉住。
+import http.server  # noqa: E402
+import threading  # noqa: E402
+import time as _time  # noqa: E402
+
+
+class _Slow(http.server.BaseHTTPRequestHandler):
+    delay = 0.0
+
+    def do_GET(self):  # noqa: N802
+        _time.sleep(type(self).delay)
+        body = b'{"ok": true}'
+        self.send_response(200)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, *a):
+        pass
+
+
+_srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Slow)
+_sport = _srv.server_address[1]
+threading.Thread(target=_srv.serve_forever, daemon=True).start()
+_old_url = A.URL
+A.URL = f"http://127.0.0.1:{_sport}/"
+try:
+    _Slow.delay = 0.0
+    check("  快服务直接等到", A.wait_up(seconds=3) is True)
+    _Slow.delay = 2.5
+    check("★ 服务答得慢（每次 2.5 秒）也能等到 —— 原来 1 秒超时会永远探不到",
+          A.wait_up(seconds=8, timeout=3.0) is True)
+    # 比单次探测超时（3 秒）还慢 → 第一轮必然等不到，只能靠最后那次长探测
+    _Slow.delay = 4.5
+    _slow = A.wait_up_hard(seconds=0.5)
+    check("★ wait_up_hard：第一轮没等到、补一次长探测才通 → 标出「很慢」",
+          _slow == (True, True), str(_slow))
+    _srv.shutdown()
+    _srv.server_close()
+    _time.sleep(0.3)
+    _dead = A.wait_up_hard(seconds=0.5)
+    check("★ wait_up_hard：真没服务时才判失败（也不长死等）",
+          _dead == (False, False), str(_dead))
+finally:
+    A.URL = _old_url
+    try:
+        _srv.server_close()
+    except OSError:
+        pass
+
+# ------------------------------------------------ 2.2 服务日志每次启动截断
+with open(A.SERVER_LOG, "w", encoding="utf-8") as _f:
+    _f.write("上一次运行留下的旧报错（指向早就删掉的目录）")
+_h = A.server_log_handle()
+_h.close()
+with open(A.SERVER_LOG, encoding="utf-8") as _f:
+    _left = _f.read()
+check("★ 每次启动把服务日志**截断**（否则失败页显示的是几个月前的旧报错）",
+      _left == "", repr(_left[:40]))
+
 # ---------------------------------------------------------------- 3 安装产物
 
 icon = os.path.join(PROJ, "学习库.ico")
