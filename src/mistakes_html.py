@@ -21,6 +21,7 @@ import os
 import urllib.parse
 
 import mistakes
+import ui
 
 #: 筛选口径（键 → 标题）。**只写这一处**，页面与判据都用它。
 FILTERS: list[dict] = [
@@ -37,7 +38,23 @@ RESULT_BUTTONS = [("solo_ok", "独立做对"), ("fixed_ok", "订正后做对"),
 
 
 def page_url(course: str) -> str:
-    return "/_m/" + urllib.parse.quote(str(course or ""))
+    """这门课错题本的地址。**course 为空 = 全库那一本**（跨课程聚合，评估 §05 P0）。
+
+    两处各拼一遍必然漂，所以地址只在这里生成（页内链接、课页区块都用它）。
+    """
+    c = str(course or "")
+    return "/_m/" + urllib.parse.quote(c) if c else "/_m"
+
+
+def course_of(rec: dict) -> str:
+    """一条错题属于哪门课 —— 从节 id 的前缀取（形状 <课程>:<讲>:<部分>:<课型>）。
+
+    手工新建的那条没有课程前缀（lesson = @manual），返回空串。
+    """
+    les = str(rec.get("lesson") or "")
+    if les and les != mistakes.MANUAL_LESSON and ":" in les:
+        return les.split(":", 1)[0]
+    return ""
 
 
 def _esc(s) -> str:
@@ -63,58 +80,48 @@ def _match(r: dict, f: str) -> bool:
 
 
 _CSS = """
-*{box-sizing:border-box}
-body{margin:0;background:#16181c;color:#e8e6e3;
-  font:15px/1.7 -apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
-.wb{max-width:900px;margin:0 auto;padding:24px 16px 80px}
-h1{font-size:20px;margin:0 0 4px}
-h2{font-size:14px;color:#9aa0a6;font-weight:600;margin:26px 0 10px;letter-spacing:.06em}
-a{color:#7fc9a0;text-decoration:none}
-a:hover{text-decoration:underline}
-.sub{color:#9aa0a6;font-size:13px;margin:0 0 18px}
-.card{background:#1c1f24;border:1px solid #2c3036;border-radius:12px;
-  padding:12px 15px;margin:10px 0;font-variant-numeric:tabular-nums}
-.pill{display:inline-block;background:#232830;border:1px solid #2c3036;border-radius:99px;
-  padding:1px 9px;font-size:11.5px;color:#9aa0a6;margin-right:6px;white-space:nowrap}
-.pill.wait{background:#2a2416;border-color:#6b5520;color:#e2c07a}
-.pill.todo{background:#232830;color:#9aa0a6}
-.pill.fixed{background:#1b2430;border-color:#2f4f6f;color:#8fb8dd}
-.pill.done{background:#1b2a22;border-color:#2f6f4e;color:#8fd7ab}
-.pill.due{background:#2c1a1a;border-color:#7a3b3b;color:#f0a2a2}
-.tabs{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0 6px}
-.tabs a,.tabs span.on{background:#1c1f24;border:1px solid #2c3036;border-radius:99px;
-  padding:5px 13px;font-size:13px;color:#cfd4da}
-.tabs span.on{background:#2f6f4e;border-color:#2f6f4e;color:#fff}
-.mk{background:#1c1f24;border:1px solid #2c3036;border-radius:12px;padding:13px 15px;margin:10px 0}
-.mk .stem{font-size:15.5px;font-weight:600;display:block;margin-bottom:4px;word-break:break-word}
-.mk .meta{color:#7c8288;font-size:12.5px;margin:2px 0 8px;word-break:break-word}
+/* 错题页自己的样式。**颜色一律走 ui.py 的令牌**（全站唯一一份 :root），
+   这里再写死一遍颜色就是"两个子系统像两个产品"的老毛病（评估 §03 P1-2）。 */
+.wrap{max-width:880px}
+h2{display:block;font-size:14px;color:var(--dim);font-weight:600;margin:26px 0 10px;
+  letter-spacing:.06em}
+.sub{color:var(--dim);font-size:13px;margin:0 0 16px}
+.pill.wait{background:var(--warn2);color:var(--warn)}
+.pill.todo{background:var(--bg);color:var(--dim)}
+.pill.fixed,.pill.done{background:var(--acc2);color:var(--acc)}
+.pill.due{background:var(--bad2);color:var(--bad)}
+.mk{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
+  padding:13px 15px;margin:10px 0;box-shadow:var(--shadow)}
+.mk .stem{font-size:15.5px;font-weight:600;display:block;margin-bottom:4px;
+  word-break:break-word}
+.mk .meta{color:var(--soft);font-size:12.5px;margin:2px 0 8px;word-break:break-word}
 .checks{list-style:none;margin:6px 0 8px;padding:0;font-size:13px}
-.checks li{margin:2px 0;color:#9aa0a6}
-.checks li.bad{color:#e6b0b0}
-.checks li.unknown{color:#8a8f96}
-.checks .r{display:inline-block;min-width:66px;color:#7c8288}
+.checks li{margin:2px 0;color:var(--dim)}
+.checks li.bad{color:var(--bad)}
+.checks li.unknown{color:var(--soft)}
+.checks .r{display:inline-block;min-width:66px;color:var(--soft)}
 details{margin-top:6px}
-summary{cursor:pointer;color:#7fc9a0;font-size:13.5px;padding:6px 0}
+summary{cursor:pointer;color:var(--acc);font-size:13.5px;padding:6px 0}
 form.mf{display:grid;gap:8px;margin:10px 0 4px}
-label{display:block;font-size:12.5px;color:#9aa0a6;margin-bottom:2px}
-input[type=text],textarea,select,input[type=date]{width:100%;background:#14161a;
-  color:#e8e6e3;border:1px solid #2c3036;border-radius:8px;padding:8px 10px;
+label{display:block;font-size:12.5px;color:var(--dim);margin-bottom:2px}
+input[type=text],textarea,select,input[type=date]{width:100%;background:var(--bg);
+  color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px 10px;
   font:14px/1.5 inherit}
 textarea{min-height:64px;resize:vertical}
-.grid2{display:grid;gap:10px;grid-template-columns:1fr 1fr}
-@media(max-width:620px){.grid2{grid-template-columns:1fr}}
-button{background:#2f6f4e;color:#fff;border:0;border-radius:8px;padding:9px 16px;
-  font-size:14px;cursor:pointer}
-button:hover{background:#3a8560}
-button.ghost{background:transparent;border:1px solid #3a4048;color:#cfd4da}
-button.danger{background:#5c2626}
-button.danger:hover{background:#743030}
+button{background:var(--acc);color:#fff;border:0;border-radius:9px;padding:9px 16px;
+  font-size:14px;cursor:pointer;min-height:40px}
+button:hover{background:var(--acc-dark)}
+button.ghost{background:transparent;border:1px solid var(--line);color:var(--fg)}
+button.ghost:hover{border-color:var(--acc);color:var(--acc);background:transparent}
+button.danger{background:var(--bad2);color:var(--bad);
+  border:1px solid var(--bad)}
+button.danger:hover{background:var(--bad);color:#fff}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:4px}
-.empty{color:#7c8288;font-size:13.5px;border:1px dashed #2c3036;border-radius:12px;padding:16px}
-.msg{color:#8fd7ab;font-size:13px;margin-left:6px}
-.newbox{background:#1a1e23;border:1px solid #2c3036;border-radius:12px;padding:14px 16px}
-.hint{color:#7c8288;font-size:12.5px}
-.small{color:#8a8f96;font-size:12px}
+.msg{color:var(--acc);font-size:13px;margin-left:6px}
+.newbox{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
+  padding:14px 16px}
+.small{color:var(--soft);font-size:12px}
+@media(max-width:620px){.grid2{grid-template-columns:1fr}}
 """
 
 #: 页面上**唯一**那段 JS：把表单收成 JSON 发给接口，成功就整页刷新。
@@ -311,36 +318,54 @@ def _new_form() -> str:
 
 
 def _tabs(course: str, cur: str, rows: list[dict]) -> str:
+    """四个筛选。**链接 + 服务端过滤**，关掉 JS 也能用（评估 §05 的验收判据）。"""
     out = []
+    base = page_url(course)
     for f in FILTERS:
         n = sum(1 for r in rows if _match(r, f["k"]))
         label = f'{f["t"]} {n}'
         if f["k"] == cur:
-            out.append(f'<span class="on">{_esc(label)}</span>')
+            out.append(f'<span class="chip" aria-current="true">{_esc(label)}</span>')
         else:
-            href = page_url(course) + (f'?f={f["k"]}' if f["k"] else "")
-            out.append(f'<a href="{href}">{_esc(label)}</a>')
-    return f'<div class="tabs">{"".join(out)}</div>'
+            href = base + (f'?f={f["k"]}' if f["k"] else "")
+            out.append(f'<a class="chip" href="{href}">{_esc(label)}</a>')
+    return f'<div class="chips">{"".join(out)}</div>'
 
 
-def render_page(library_root: str, course: str, filt: str = "") -> str:
-    """总表页 `/_m/<课程>`：「我的错题」（Q7）。**只读账本**。"""
+def _home_of(r: dict) -> str:
+    """跨课程那一本里，每条要能**跳回它自己那门课的错题本**（否则读着读着就迷路）。"""
+    c = course_of(r)
+    if not c:
+        return ""
+    return ' · 归属 <a href="%s">%s</a>' % (page_url(c), _esc(c))
+
+
+def render_page(library_root: str, course: str, filt: str = "",
+                engine_ok: bool | None = None,
+                engine_why: str = "") -> str:
+    """错题本页。**只读账本**。
+
+    /_m/<课程> = 这门课的一本；**/_m（course 为空）= 全库那一本**
+    （跨课程聚合，评估 §05 P0：「跨课程的错题需聚合 /api/mistakes 的服务端计数，
+    不在前端发明到期算法」—— 这里走的就是同一个 mistakes.counts()）。
+
+    界面壳（导航 / 配色 / 骨架）一律走 ui.page —— 见 src/ui.py 的说明。
+    """
     cdir = os.path.join(library_root, str(course or ""))
     rows = mistakes.list_of(cdir)
     c = mistakes.counts(cdir)
     if filt not in [f["k"] for f in FILTERS if f["k"]]:
         filt = ""
     shown = [r for r in rows if _match(r, filt)]
-    qc = urllib.parse.quote(str(course or ""))
+    title = f"我的错题 · {course}" if course else "错题与复习"
 
-    out = ['<!DOCTYPE html><html lang=zh-CN><head><meta charset=utf-8>',
-           '<meta name=viewport content="width=device-width,initial-scale=1">',
-           f'<title>我的错题 · {_esc(course)}</title>',
-           f'<style>{_CSS}</style></head><body><div class="wb">',
-           f'<h1>❌ 我的错题 · {_esc(course)}</h1>',
-           '<p class="sub"><a href="/">← 回工作台</a> · '
-           f'<a href="/_c/{qc}">这门课</a> · '
-           '错题本是「跨讲次」的一本书，每节课页上也挂着本节那几条</p>',
+    back = ('<a href="/">工作台</a> / '
+            f'<a href="/_c/{urllib.parse.quote(str(course))}">这门课</a> / '
+            if course else '<a href="/">工作台</a> / ')
+    out = ['<div class="wrap">',
+           f'<h1>❌ {_esc(title)}</h1>',
+           f'<p class="sub">{back}错题本是「跨讲次」的一本书，'
+           '每节课页上也挂着本节那几条</p>',
            f'<div class="card">共 <b>{c["n"]}</b> 条 · 待确认 {c["wait_confirm"]} · '
            f'待补 {c["pending"]} · 到期 {c["due"]} · 已复做做对 {c["mastered"]}</div>']
 
@@ -354,17 +379,20 @@ def render_page(library_root: str, course: str, filt: str = "") -> str:
             out.append(f'<div class="mk"><span class="stem">'
                        f'{_esc(r.get("stem") or "（题干待补）")}</span>'
                        f'<div>{_pills(r)}</div>'
-                       f'<div class="meta">{_esc(_where(r))}</div>'
+                       f'<div class="meta">{_esc(_where(r))}{_home_of(r)}</div>'
                        f'{_checks_html(r)}{_editor(r, i)}</div>')
         if not shown:
-            out.append('<div class="empty">这个筛选下没有条目。</div>')
+            out.append('<div class="empty">这个筛选下没有条目。'
+                       f'换一个筛选，或者 <a href="{page_url(course)}">看全部</a>。</div>')
 
     out.append('<h2>手工新建</h2>')
     out.append(_new_form())
     out.append(f'<script>window.__MCOURSE__ = {_json(course)};</script>')
     out.append(f'<script>{_JS}</script>')
-    out.append('</div></body></html>')
-    return "\n".join(out)
+    out.append('</div>')
+    return ui.page(title, "review", "".join(out), crumb=title,
+                   review_count=c["pending"] + c["due"],
+                   engine_ok=engine_ok, engine_why=engine_why)
 
 
 def section_html(course: str, rows: list[dict]) -> str:

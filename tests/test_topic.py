@@ -342,6 +342,15 @@ check("  路线页上有五步节奏与 Q8 的三条硬规矩",
       "每周怎么做" in idx and "什么条件下相反做法更好" in idx)
 check("  路线页报进度（交了 2 个：W2 与 W3）", "已交设计" in idx and "2/8" in idx,
       re.search(r"已交设计 <b>\d+/\d+</b>", idx).group(0) if "已交设计" in idx else "")
+# 2026-10-11 前端统一（判据 ../../.ai-memory/frontend-ux-req.md §2 P1-2）：
+# 专题页以前是"自己一套壳"，现在和首页/课程/错题共用 src/ui.py 那一份。
+check("★ 专题路线页走统一导航壳（四栏都是真链接，当前页标高亮）",
+      '<a class="nav" href="/_t" aria-current="page">' in idx
+      and '<a class="nav" href="/_m"' in idx
+      and "--acc:#186b52" in idx)
+check("  专题页不再自带那套旧配色（用 ui.py 的令牌，只留自己专有的 --ai）",
+      "--bg:#fbfaf7" not in idx and "--acc:#2f6f4e" not in idx
+      and "--ai:#1d4ed8" in idx)
 
 # ---------------------------------------------------------------- 4 工作台
 
@@ -384,6 +393,8 @@ check("★ 单元页把以前聊过的从账本读回来（换设备/清缓存�
       if "之前聊过" in pg3 else "没读到")
 check("  没聊过的单元不摆一个空的「之前聊过」",
       "之前聊过" not in T.render_unit(LIB, TOPIC, "W7"))
+check("★ 单元页也在同一套壳里，且 body 上的 data-* 没丢（页面 JS 靠它）",
+      "<body data-lesson=" in pg3 and '<a class="nav" href="/_t"' in pg3)
 
 # 空库/空专题的老行为不能坏（第一阶段的行为是回归基线）
 check("  没有专题时给一句人话（不是空白栏）",

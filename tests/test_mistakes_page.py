@@ -131,6 +131,22 @@ check("  ?f=wait 只留待确认的（Q3：mid 默认进、要他来确认）",
 check("  乱传的筛选值当「全部」（不炸、也不给空页）",
       H.render_page(LIB, COURSE, "什么鬼") == PAGE)
 
+# ★ 跨课程那一本（/_m，course 为空）—— 评估 §05 P0：跨课程错题要聚合服务端计数
+ALL = H.render_page(LIB, "")
+check("★ 全库那一本出得来，标题是「错题与复习」",
+      "错题与复习" in ALL and len(ALL) > 2000)
+check("  全库计数 = 这门课的计数（库里只有一门课）",
+      f'共 <b>{len(_rows)}</b> 条' in ALL)
+check("★ 每条能跳回它自己那门课的错题本（跨课程时不至于迷路）",
+      '归属 <a href="/_m/%E7%94%9F%E7%89%A9">生物</a>' in ALL
+      or "归属 <a href=" in ALL)
+check("★ 页面带统一导航（四栏都是真链接，关掉 JS 也能走）",
+      all(f'<a class="nav" href="{h}"' in ALL
+          for _k, _t, h, _i in [("", "", "/", ""), ("", "", "/_c", ""),
+                                ("", "", "/_t", ""), ("", "", "/_m", "")]))
+check("  全库那一本的筛选链接指向 /_m（不是 /_m/空）",
+      'href="/_m?f=due"' in ALL, ALL[ALL.find("chips"):ALL.find("chips") + 200])
+
 # 空账本
 EMPTY = H.render_page(LIB, "没有这门课")
 check("  没有错题时给人话 + 两种进法",
@@ -204,7 +220,7 @@ check("  计数从账本现算（course_stats 里带 mistakes）",
       _stats["mistakes"]["n"] == 2 and _stats["mistakes"]["due"] == 1
       and _stats["mistakes"]["pending"] == 1,
       json.dumps(_stats["mistakes"], ensure_ascii=False))
-_course = W.render_course({}, _stats)
+_course = W.render_course(_stats)
 check("  课页上有进错题本的入口", "/_m/" in _course and "错题" in _course)
 check("  坏账本不让首页打不开（当没有）",
       W.course_stats(os.path.join(ROOT, "首页库无"), "某课")["mistakes"]["n"] == 0)

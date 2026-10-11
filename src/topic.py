@@ -40,6 +40,7 @@ import mistakes_html
 import reconcile
 import study
 import targets
+import ui
 
 #: 单元页的课型标记（写进 <body data-mode>，也进 study.json 的 lesson id）
 MODE = "topic"
@@ -863,15 +864,12 @@ def progress(library_root: str, topic: str) -> dict[str, dict]:
 
 # ---------------------------------------------------------------- 渲染
 
+#: 专题页自己的样式。**颜色令牌一律走 ui.py**（全站唯一一份 :root）——
+#: 这里再定义一遍就是"不同子系统像不同产品"的老毛病（评估 §03 P1-2）。
 _CSS = """
-:root{--bg:#fbfaf7;--fg:#1f2328;--dim:#6b7280;--line:#e5e3dd;--card:#fff;
-  --acc:#2f6f4e;--acc2:#eef5f0;--warn:#b45309;--ai:#1d4ed8}
-@media (prefers-color-scheme:dark){:root{--bg:#16181c;--fg:#e8e6e3;--dim:#9aa0a6;
-  --line:#2c3036;--card:#1c1f24;--acc:#7fc9a0;--acc2:#1b2a22;--warn:#f5c451;--ai:#8ab4f8}}
-*{box-sizing:border-box}
-body{margin:0;background:var(--bg);color:var(--fg);line-height:1.75;
-  font:15px/1.75 -apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
-.wrap{max-width:820px;margin:0 auto;padding:26px 20px 70px}
+:root{--ai:#1d4ed8}
+@media (prefers-color-scheme:dark){:root{--ai:#8ab4f8}}
+.wrap{max-width:820px;margin:0 auto}
 a{color:var(--acc)}
 h1{font-size:21px;margin:6px 0 6px}
 h2{font-size:16px;margin:0 0 10px}
@@ -976,14 +974,14 @@ def bold(s: str) -> str:
     return "".join(p if i % 2 == 0 else f"<b>{p}</b>" for i, p in enumerate(parts))
 
 
-def _page(title: str, body: str) -> str:
-    return (f'<!DOCTYPE html><html lang=zh-CN><head><meta charset=utf-8>'
-            f'<meta name=viewport content="width=device-width,initial-scale=1">'
-            f'<title>{esc(title)}</title><style>{_CSS}</style></head>'
-            f'<body>{body}</body></html>')
+def _page(title: str, body: str, engine_ok: bool | None = None) -> str:
+    """一页 HTML。**界面壳走 ui.page**（导航/配色/骨架全站唯一一份）。"""
+    return ui.page(title, "topics", body, crumb=title, css=_CSS,
+                   engine_ok=engine_ok)
 
 
-def render_index(library_root: str, topic: str) -> str:
+def render_index(library_root: str, topic: str,
+                engine_ok: bool | None = None) -> str:
     """8 周路线页（工作台 `/_t/<专题>`）。"""
     units = units_of(library_root, topic)
     if not units:
@@ -1025,7 +1023,7 @@ def render_index(library_root: str, topic: str) -> str:
                 '③ 关键结论要给一个能验证的例子。</div>')
     body.append('<footer>由 course-pipeline 生成 · 单元页由账本现渲染'
                 '（改骨架重跑 <code>topic</code> 就变）</footer></div>')
-    return _page(f"{topic} · 8 周路线", "\n".join(body))
+    return _page(f"{topic} · 8 周路线", "\n".join(body), engine_ok)
 
 
 _JS = """
@@ -1383,7 +1381,8 @@ def form_html() -> str:
     return "".join(out)
 
 
-def render_unit(library_root: str, topic: str, unit_id: str) -> str:
+def render_unit(library_root: str, topic: str, unit_id: str,
+               engine_ok: bool | None = None) -> str:
     """单元页 = Q6 的固定五步。数据全部来自账本。"""
     ch = unit_of(library_root, topic, unit_id)
     if not ch:
@@ -1496,9 +1495,9 @@ def render_unit(library_root: str, topic: str, unit_id: str) -> str:
              + json_script(payload)
              + '</script>',
              f'<script>{_JS}</script>']
-    return (f'<!DOCTYPE html><html lang=zh-CN><head><meta charset=utf-8>'
-            f'<meta name=viewport content="width=device-width,initial-scale=1">'
-            f'<title>{esc(unit_id)} · {esc(ch.get("label") or "")} · {esc(topic)}</title>'
-            f'<style>{_CSS}</style></head>'
-            f'<body data-lesson="{esc(lesson)}" data-mode="{MODE}" '
-            f'data-unit="{esc(unit_id)}">' + "\n".join(body) + "</body></html>")
+    # data-* 挂在 body 上（页面自己的 JS 要读），其余交给 ui.page。
+    return ui.page(f'{unit_id} · {ch.get("label") or ""} · {topic}', "topics",
+                   "\n".join(body), crumb=f"{topic} · {unit_id}", css=_CSS,
+                   engine_ok=engine_ok,
+                   body_attr=(f'data-lesson="{esc(lesson)}" data-mode="{MODE}" '
+                              f'data-unit="{esc(unit_id)}"'))

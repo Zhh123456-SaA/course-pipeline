@@ -4,39 +4,85 @@
 用户原话：「你能否做一个强化的工作台，让我可以直接进入这个工作台，选择学习
 什么东西而不是全都要回归 DSH？相当于就是做一个前端和 UI 的包装优化」
 
-为什么要单独一个模块：现在 `/` 只是一张**课程索引**（一长串 lesson 链接），
-等于把 DSH 当日常入口。工作台要回答的是三个每天都会问的问题：
+工作台要回答三个每天都会问的问题：
 
-  1. 我上次学到哪了？     → 「继续上次」（数据取账本里最近一次来回/标记）
+  1. 我上次学到哪了？     → 「继续上次」
   2. 我有什么可学的？     → 课程卡片（有课件）+ 专题卡片（没课件，AI 按骨架带）
-  3. 学完的东西去哪了？   → 复习那一栏（卡片数量 + 去 Anki）
+  3. 学完的东西去哪了？   → 复习出口（错题 + Anki）
 
-**数据全部来自账本**（唯一真相源），本模块不写任何账本、不联网，
-纯函数 → 可离线测试。渲染风格与课件页保持一致（同一套配色/字号）。
+**数据全部来自账本**（唯一真相源），本模块不写任何账本、不联网，纯函数 → 可离线测试。
 
-「课程」和「专题」怎么分（不用新增文件格式）：
-  - 有 `source.json`（有原件）→ **课程**
-  - 有 `kcs.json` 但没有 `source.json` → **专题**（骨架是 AI 生成的，没有原件）
-这样专题天然继承账本、笔记、知识点、卡片的全套能力。
+## 2026-10-11：按《体验评估与前端优化方案》重做渲染层
+
+判据 ../../.ai-memory/frontend-ux-req.md（用户拍板范围 A）。改了三件事：
+
+  * **「继续上次」的口径**（评估 §03 P0-2）—— 老实现只遍历 ladder（提问），
+    于是「只框选 / 只自评 / 只交设计」的动手不会刷新首页；注释却写着
+    「最近一次来回/标记」。现在走 _events_of()：把账本里**五类带时间戳的
+    动手事件**全收进来（提问 / 标记 / 自评 / 作答 / 交设计）。
+    ★ 时间戳全部来自账本字段，**不从文件修改时间猜** —— 评估明说不许猜。
+  * **入口可达性**（P0-1）—— 复习出口从静态 div 变成真链接；错题提到首屏。
+  * **空状态说人话**（P0-3）—— 不再写「把讲义拖进来就会出现在这里」
+    （真实流程是放进 source/ 再跑命令），而是给出**真的下一步**。
+  * **卡片先答「我现在能做什么」**（P1-1），页数/知识点等统计退到次级。
+
+界面壳（导航 / 配色 / 骨架）一律走 src/ui.py —— 见那里的说明。
 """
 from __future__ import annotations
 
 import json
 import os
+import re
 import urllib.parse
 
 import mistakes
 import topic as topic_mod
+import ui
 
+#: 课型的短标签（课程页第一层就用它，文件名退到第二层）。
 MODE_TAG = {"survey": "📖 过课件", "ask-first": "❓ 先问后看",
             "teach-first": "✍️ 先教后考", "topic": "🧠 单元"}
+
+#: 课型的**行为描述**（评估 §04：「课页列表使用"过课件/先问后看/先教后考"
+#: 的行为描述」—— 只报文件名等于让人猜自己会经历什么）。
+MODE_DESC = {
+    "survey": "翻页看原件 · 拖框标记 · 框上追问",
+    "ask-first": "先自己回忆，再展开答案",
+    "teach-first": "先讲一遍，再做自测检验",
+    "topic": "读依据 → 交设计 → 接受评审",
+}
+
+#: 账本里**可信的动手事件** → 人话。口径只写这一处。
+EVENT_LABEL = {
+    "ask": "问了 AI",
+    "mark": "做了标记",
+    "shot": "交了手写解答",
+    "grade": "做了自评",
+    "answer": "写了作答",
+    "design": "交了设计",
+}
+
+
+def _do_phrase(kind: str, page: int = 0, unit: str = "页") -> str:
+    """「上次动手」的人话。**带得动位置就带上** —— 自评/作答/交设计没有页码，
+    那时只说做了什么，不硬编一个页号（评估：误导比不精确更糟）。
+
+    ★ 专题的「页」是**第几周**（topic.py 里 page = week_no）：说成「第 3 页」
+    会让专题页看起来像个课件页，所以单位由调用方给。
+    """
+    what = EVENT_LABEL.get(kind or "", "动过手")
+    return ("在第 %d %s%s" % (page, unit, what)) if page else what
+
+#: 复习出口里 Anki 那段 —— **不假装**有网页内的间隔重复
+#: （workbench-and-arch-design-req.md §六：用户已否决自建 SRS）。
+ANKI_NOTE = "间隔重复交给 Anki（它干了十几年了，我们不重造）"
 
 
 def _load(path: str) -> dict:
     """读账本 JSON。**坏数据一律当"没有"** —— 工作台不能因为一门的账本烂掉就打不开。
 
     实测踩到：文件里是合法 JSON 但**不是对象**（比如一个字符串/数组）时，
-    后面 `.get(...)` 直接 AttributeError，整个首页 500。所以这里连类型一起校验。
+    后面 .get(...) 直接 AttributeError，整个首页 500。所以这里连类型一起校验。
     """
     try:
         with open(path, encoding="utf-8") as f:
@@ -49,11 +95,13 @@ def _load(path: str) -> dict:
 def _lessons_of(course_dir: str) -> list[dict]:
     """这节课生成了哪些 HTML 课（按课型排序：过课件排最前）。
 
-    ★ 必须**整份读**再找 `data-mode`：实测踩到 —— 只读前 4000 字符的话，
-    那段还在 `<style>`/`<script>` 里打转，`<body data-mode=...>` 根本还没出现，
+    ★ 必须**整份读**再找 data-mode：实测踩到 —— 只读前 4000 字符的话，
+    那段还在 style/script 里打转，body data-mode=... 根本还没出现，
     于是每一节都被认成"未知课型"（老的索引页因此给每一节都标了「?」）。
+
+    一并把 data-lesson（账本里的节 id）读出来：有它才能把
+    「上次自评/作答」这类**不带页码**的事件定位回具体那一节课页。
     """
-    import re
     ld = os.path.join(course_dir, "lessons")
     if not os.path.isdir(ld):
         return []
@@ -68,8 +116,52 @@ def _lessons_of(course_dir: str) -> list[dict]:
         except OSError:
             pass
         m = re.search(r'data-mode="([^"]+)"', text)
-        out.append({"file": f, "title": f[:-5], "mode": m.group(1) if m else ""})
+        lid = re.search(r'data-lesson="([^"]*)"', text)
+        out.append({"file": f, "title": f[:-5], "mode": m.group(1) if m else "",
+                    "lesson": lid.group(1) if lid else ""})
     out.sort(key=lambda x: (x["mode"] != "survey", x["title"]))
+    return out
+
+
+def _events_of(cdir: str) -> list[dict]:
+    """一门课/专题账本里的**全部动手事件**，按时间升序。**只读**。
+
+    为什么要它（评估 §03 P0-2）：老实现只遍历 ladder（提问），于是
+    「只框选、只自评、只读资料、只提交设计」的学习不会刷新首页「上次」，
+    而卡片上却写着「上次动手」—— 口径和注释不一致。
+
+    这些时间戳**都在账本里**（见 src/study.py::import_export 与
+    save_answer / save_form），不是从文件修改时间推断的（评估明说不许推断）。
+    """
+    study = _load(os.path.join(cdir, ".ledger", "study.json"))
+    out: list[dict] = []
+    #: (账本键, 事件类型)；这些列表里的每一条都自带时间，多数还带页码
+    lists = (("ladder", "ask"), ("asks", "ask"), ("marks", "mark"),
+             ("shots", "shot"), ("grade_log", "grade"))
+    #: (账本键, 事件类型)；这两个是节级摘要时间戳，**没有页码**
+    stamps = (("last_answer_at", "answer"), ("last_form_at", "design"))
+    for lesson, rec in (study.get("lessons") or {}).items():
+        if not isinstance(rec, dict):
+            continue
+        for key, kind in lists:
+            for x in rec.get(key) or []:
+                if not isinstance(x, dict):
+                    continue
+                at = str(x.get("at") or x.get("t") or "")
+                if not at:
+                    continue
+                try:
+                    pg = int(x.get("p") or 0)
+                except (TypeError, ValueError):
+                    pg = 0
+                out.append({"kind": kind, "at": at, "page": pg,
+                            "lesson": str(lesson)})
+        for key, kind in stamps:
+            at = str(rec.get(key) or "")
+            if at:
+                out.append({"kind": kind, "at": at, "page": 0,
+                            "lesson": str(lesson)})
+    out.sort(key=lambda x: (x["at"], x["page"], x["kind"]))
     return out
 
 
@@ -79,24 +171,26 @@ def course_stats(library_root: str, course: str) -> dict:
     led = os.path.join(cdir, ".ledger")
     src = _load(os.path.join(led, "source.json"))
     kcs = _load(os.path.join(led, "kcs.json"))
-    study = _load(os.path.join(led, "study.json"))
     cards = _load(os.path.join(led, "cards.json"))
+    study = _load(os.path.join(led, "study.json"))
 
     n_pages = sum(int(v.get("page_count") or 0)
                   for v in (src.get("sources") or {}).values())
     n_kcs = sum(len(c.get("kcs") or []) for c in (kcs.get("chapters") or []))
-    threads, turns, last_at, last_page = 0, 0, "", 0
+    # 「对话 N 段 / M 轮」仍然只数 ladder —— 它就是"和 AI 的来回"。
+    threads = turns = 0
     for v in (study.get("lessons") or {}).values():
-        rows = v.get("ladder") or []
+        if not isinstance(v, dict):
+            continue
+        rows = [x for x in (v.get("ladder") or []) if isinstance(x, dict)]
         turns += len(rows)
-        tids = {}
+        tids: dict = {}
         for x in rows:
             tids.setdefault((x.get("tid") or "").strip()
-                            or f"@p{x.get('p') or 0}", []).append(x)
+                            or "@p%d" % int(x.get("p") or 0), []).append(x)
         threads += len(tids)
-        for x in rows:
-            if (x.get("at") or "") > last_at:
-                last_at, last_page = x.get("at") or "", int(x.get("p") or 0)
+    ev = _events_of(cdir)
+    last = ev[-1] if ev else {}
     kind = "topic" if (n_kcs and not n_pages) else "course"
     # 专题要多两样东西：有几个单元、交了设计的有几个。
     # 「单元」的口径**只写在 topic.py 一处**（workspace 的教训：两处各写一份必然漂移）。
@@ -118,8 +212,11 @@ def course_stats(library_root: str, course: str) -> dict:
         # 「❌ N 条（M 待补 / K 到期）」。派生状态（掌握/到期）**只在 mistakes 里算**，
         # 这里不重写一遍 —— 两处各写一份必然漂。
         "mistakes": mistakes.counts(cdir),
-        "last_at": last_at,
-        "last_page": last_page,
+        # ★ 上次动手：五类事件里最新的那一条（口径见 _events_of）
+        "last_at": str(last.get("at") or ""),
+        "last_page": int(last.get("page") or 0),
+        "last_kind": str(last.get("kind") or ""),
+        "last_lesson": str(last.get("lesson") or ""),
     }
 
 
@@ -143,229 +240,456 @@ def scan(library_root: str) -> dict:
             "cards": sum(c["cards"] for c in courses + topics)}
 
 
-_CSS = """
-*{box-sizing:border-box}
-body{margin:0;background:#16181c;color:#e8e6e3;min-height:100vh;
-  font:15px/1.7 -apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
-.wb{max-width:900px;margin:0 auto;padding:28px 20px 60px}
-h1{font-size:20px;margin:0 0 4px;display:flex;align-items:center;gap:10px}
-.sub{color:#9aa0a6;font-size:13px;margin:0 0 22px}
-h2{font-size:14px;color:#9aa0a6;font-weight:600;margin:26px 0 10px;
-  letter-spacing:.06em}
-a{color:#7fc9a0;text-decoration:none}
-a:hover{text-decoration:underline}
-.card{display:block;background:#1c1f24;border:1px solid #2c3036;border-radius:12px;
-  padding:14px 16px;margin:8px 0;color:inherit}
-.card:hover{border-color:#3a4048;text-decoration:none;background:#20242a}
-.card .t{font-size:16px;font-weight:600;display:block}
-.card .m{color:#9aa0a6;font-size:12.5px;margin-top:5px;
-  font-variant-numeric:tabular-nums}
-.row{display:flex;gap:12px;flex-wrap:wrap}
-.row .card{flex:1 1 260px;margin:0}
-.today{background:#1b2a22;border:1px solid #2f6f4e;border-radius:12px;padding:16px}
-.today .t{font-size:17px;font-weight:600}
-.today .m{color:#a9c9b6;font-size:13px;margin:6px 0 12px}
-.btn{display:inline-block;background:#2f6f4e;color:#fff;border-radius:8px;
-  padding:7px 16px;font-size:14px;border:0;cursor:pointer}
-.btn:hover{background:#3a8560;text-decoration:none}
-.btn.ghost{background:transparent;border:1px solid #3a4048;color:#cfd4da}
-.pill{display:inline-block;background:#232830;border:1px solid #2c3036;
-  border-radius:99px;padding:1px 9px;font-size:11.5px;color:#9aa0a6;margin-left:6px}
-.empty{color:#7c8288;font-size:13.5px;border:1px dashed #2c3036;border-radius:12px;
-  padding:16px}
-.dim{color:#7c8288}
-ul.units{margin:8px 0 0;padding-left:20px}
-ul.units li{margin:5px 0}
-"""
+# ---------------------------------------------------------------- 渲染
+
+def _q(s: object) -> str:
+    return urllib.parse.quote(str(s if s is not None else ""))
 
 
-def _esc(s) -> str:
-    return (str(s or "").replace("&", "&amp;").replace("<", "&lt;")
-            .replace(">", "&gt;").replace('"', "&quot;"))
+def _card_url(c: dict) -> str:
+    """这门口的**可点落点**；没有落点返回空串（那时卡片不是链接）。
+
+    为什么要有它（评估 §03 P0-3）：以前"有账本但没课页"的课程卡是个
+    点了没反应的 div，用户看不出下一步。
+    """
+    if c.get("kind") == "topic" and c.get("units"):
+        return "/_t/" + _q(c["name"])
+    if c["lessons"]:
+        return "/_c/" + _q(c["name"])
+    return ""
 
 
-def _card(c: dict) -> str:
+def _course_do(c: dict) -> tuple[str, bool]:
+    """课程卡第一层：「我现在能做什么」+ 是不是待处理（暖色）。
+
+    评估 §03 P1-1：「课程卡主要铺页数/知识点/…，但缺"我现在可做什么、
+    有什么阻塞、将从哪继续"；统计应退到次级信息，卡片优先显示清晰的任务入口。」
+    """
+    if c.get("kind") == "topic":
+        n_u = len(c.get("units") or [])
+        if not n_u:
+            return "还没有单元骨架", True
+        if c.get("last_at"):
+            return ("可以继续 · 上次%s"
+                    % _do_phrase(c["last_kind"], c["last_page"], "周")), False
+        return ("%d 个单元 · 已交设计 %d/%d"
+                % (n_u, int(c.get("units_done") or 0), n_u)), False
+    if not c["lessons"]:
+        return "还没生成课页 —— 见下面的准备说明", True
+    if c.get("last_at"):
+        return ("可以继续 · 上次%s"
+                % _do_phrase(c["last_kind"], c["last_page"])), False
+    return "%d 节课页可选 · 还没开始" % len(c["lessons"]), False
+
+
+def _course_stat(c: dict) -> str:
+    """课程卡第二层：统计（次级信息）。"""
     bits = []
     if c.get("kind") == "topic":
-        # 专题没有页数，报它的口径：几个单元、交了几个设计
         n_u = len(c.get("units") or [])
+        bits.append("%d 单元" % n_u)
         if n_u:
-            bits.append(f"{n_u} 单元")
-            bits.append(f"已交设计 {c.get('units_done', 0)}/{n_u}")
-        bits.append(f"对话 {c['threads']} 段" if c["threads"] else "还没开始")
+            # 专题没有"页数"，它的口径就是"交了几个设计"
+            bits.append("已交设计 %d/%d" % (int(c.get("units_done") or 0), n_u))
     else:
         if c["pages"]:
-            bits.append(f"{c['pages']} 页")
+            bits.append("%d 页" % c["pages"])
         if c["kcs"]:
-            bits.append(f"{c['kcs']} 个知识点")
+            bits.append("%d 知识点" % c["kcs"])
         if c["lessons"]:
-            bits.append(f"{len(c['lessons'])} 节课页")
-        bits.append(f"对话 {c['threads']} 段" if c["threads"] else "还没开始")
+            bits.append("%d 节课页" % len(c["lessons"]))
+    bits.append("对话 %d 段" % c["threads"] if c["threads"] else "还没开始")
     if c["cards"]:
-        bits.append(f"卡 {c['cards']} 张")
-    last = f" · 上次 {_esc(c['last_at'])}" if c["last_at"] else ""
-    # 错题本那一行（Q7：`❌ N 条（M 待补 / K 到期）`）。**一条都没有就不显示** ——
-    # 每张卡上都挂一句「0 条」只是噪音。
+        bits.append("卡 %d 张" % c["cards"])
+    if c.get("last_at"):
+        bits.append("上次 " + c["last_at"])
+    return " · ".join(bits)
+
+
+def _mistake_line(c: dict) -> str:
+    """错题那一行（判据 mistakes-req.md Q7）。**一条都没有就不显示**。"""
     mk = c.get("mistakes") or {}
-    mk_line = ""
-    if mk.get("n"):
-        extra = []
-        if mk.get("pending"):
-            extra.append(f"{mk['pending']} 待补")
-        if mk.get("due"):
-            extra.append(f"{mk['due']} 到期")
-        mk_line = (f'<span class="m">❌ 错题 {mk["n"]} 条'
-                   + (f'（{" / ".join(extra)}）' if extra else "")
-                   + "</span>")
-    # 专题 → 8 周路线页；有课页的课程 → 课程页；
-    # 都没有（还没生成课页）→ 不是链接，免得点进去是 404
-    href = ""
-    if c.get("kind") == "topic" and c.get("units"):
-        href = f"/_t/{urllib.parse.quote(c['name'])}"
-    elif c["lessons"]:
-        href = f"/_c/{urllib.parse.quote(c['name'])}"
-    inner = (f'<span class="t">{_esc(c["name"])}</span>'
-             f'<span class="m">{" · ".join(bits)}{last}</span>{mk_line}')
-    if href:
-        return f'<a class="card" href="{href}">{inner}</a>'
-    return f'<div class="card">{inner}</div>'
+    if not mk.get("n"):
+        return ""
+    extra = []
+    if mk.get("pending"):
+        extra.append("%d 待补" % mk["pending"])
+    if mk.get("due"):
+        extra.append("%d 到期" % mk["due"])
+    return ('<div class="do wait">❌ 错题 %d 条%s —— 待处理</div>'
+            % (mk["n"], "（%s）" % " / ".join(extra) if extra else ""))
 
 
-def render_home(d: dict) -> str:
-    """第一屏：继续上次 → 我的课程 → 专题学习 → 复习。"""
-    out = ['<!DOCTYPE html><html lang=zh-CN><head><meta charset=utf-8>',
-           '<meta name=viewport content="width=device-width,initial-scale=1">',
-           '<title>学习工作台</title>', f'<style>{_CSS}</style></head><body>',
-           '<div class="wb">',
-           '<h1>学习工作台<span class="pill">本机 · 离线</span></h1>',
-           '<p class="sub">今天学什么，从这里点进去就行。</p>']
+def card_html(c: dict) -> str:
+    """一张课程/专题卡：**第一层是"我现在能做什么"**，统计退到最下面。"""
+    do, wait = _course_do(c)
+    inner = ('<div class="ctop"><span class="icon">%s</span>'
+             '<span class="pill">%s</span></div>'
+             % (ui.esc(c["name"][:1]), "专题" if c.get("kind") == "topic" else "课程")
+             + '<div class="cname">%s</div>' % ui.esc(c["name"])
+             + '<div class="do%s">%s</div>' % (" wait" if wait else "", ui.esc(do))
+             + _mistake_line(c)
+             + '<div class="stat">%s</div>' % ui.esc(_course_stat(c)))
+    url = _card_url(c)
+    if url:
+        return '<a class="ccard" href="%s">%s</a>' % (url, inner)
+    return '<div class="ccard">%s</div>' % inner
 
-    r = d.get("resume")
-    if r:
-        out.append('<div class="today">')
-        if r.get("kind") == "topic":
-            # 专题没有"页"，落点是**单元**
-            head = (f'{_esc(r.get("unit") or "")} '
-                    f'{_esc(r.get("unit_label") or "")}').strip() or "8 周路线"
-            out.append(f'<span class="t">▶ 继续上次：{_esc(r["course"])} · {head}</span>')
-            out.append(f'<div class="m">上次动手：{_esc(r["at"])}'
-                       f'（这个专题一共聊过 {r["turns"]} 轮）</div>')
+
+def _needs_prepare(rows: list[dict]) -> bool:
+    """这批课程里有没有「有账本但还没生成课页」的 —— 有就在列表下面挂准备说明。"""
+    return any(not c["lessons"] and c.get("kind") != "topic" for c in rows)
+
+
+def prepare_html(course: str = "") -> str:
+    """「怎么把课弄进来」——**真的下一步**，不是「拖进来就会出现」（评估 §03 P0-3）。"""
+    name = course or "课程名"
+    return (
+        '<div class="empty"><b>还没有课页。</b>这个程序的入口不是把文件拖到网页上，'
+        '而是在终端里跑三步：<br>'
+        '① 把讲义（PDF / PPTX）放进 <code>%s&#92;source&#92;</code>；<br>'
+        '② <code>python run.py --course %s all</code> —— 摄取 + 抽图 + 生成课页；<br>'
+        '③ 回到这个页面刷新。<br>'
+        '<span class="hint">只重新生成课页：'
+        '<code>python run.py --course %s lesson</code>；'
+        '先体检看缺什么：<code>... check</code>。</span>'
+        '</div>' % (ui.esc(name), ui.esc(name), ui.esc(name)))
+
+
+def _resume_of(c: dict) -> dict:
+    """把「上次动手的那门课」变成一张可点的卡（落点认不出就退回首页）。"""
+    page = int(c.get("last_page") or 0)
+    kind = c.get("kind")
+    r = {"course": c["name"], "page": page, "at": c["last_at"],
+         "turns": c["turns"], "kind": kind,
+         "what": _do_phrase(c.get("last_kind") or "", page,
+                            "周" if kind == "topic" else "页"),
+         "event": c.get("last_kind") or "",
+         "unit": "", "unit_label": "", "lesson_title": "", "url": "",
+         "anchor": False, "home": ""}
+    if kind == "topic":
+        r["home"] = "/_t/" + _q(c["name"])
+        uid = "W%d" % page if page else ""
+        lbl = next((u["label"] for u in c["units"] if u["id"] == uid), "")
+        # ★ 认不出第几周（老数据 / 手改过账本）也不能给一个空标题的「继续上次」：
+        #   退回专题首页，至少点得进去（评估：无法可靠恢复时回退）。
+        if uid and lbl:
+            r.update(unit=uid, unit_label=lbl, anchor=True,
+                     url="/_t/%s/%s" % (_q(c["name"]), _q(uid)))
         else:
-            out.append(f'<span class="t">▶ 继续上次：{_esc(r["course"])} · '
-                       f'第 {r["page"]} 页</span>')
-            out.append(f'<div class="m">上次动手：{_esc(r["at"])}'
-                       f'（这门课一共聊过 {r["turns"]} 轮）</div>')
-        if r.get("url"):
-            out.append(f'<a class="btn" href="{_esc(r["url"])}">继续</a>')
-        out.append('</div>')
+            r["url"] = r["home"]
+        return r
+    r["home"] = "/_c/" + _q(c["name"])
+    lessons = c["lessons"]
+    # 先按账本里的节 id 找那一节（自评/作答/设计事件只带节 id、不带页码），
+    # 找不到再看课型（过课件覆盖全部页，锚点才存在）。
+    one = next((x for x in lessons
+                if x["lesson"] and x["lesson"] == c.get("last_lesson")), None)
+    if one is None:
+        one = next((x for x in lessons if x["mode"] == "survey"), None)
+    if one is None and lessons:
+        one = lessons[0]
+    if not one:
+        r["url"] = r["home"]          # 没课页 → 课程页（那里有准备说明）
+        return r
+    r["lesson_title"] = one["title"]
+    if page:
+        r.update(anchor=True, url="/c/%s/lessons/%s#p%d"
+                 % (_q(c["name"]), _q(one["file"]), page))
     else:
-        out.append('<div class="empty">还没有学习记录。下面挑一门课开始。</div>')
-
-    out.append('<h2>📚 我的课程</h2>')
-    if d["courses"]:
-        out.append('<div class="row">')
-        out += [_card(c) for c in d["courses"]]
-        out.append('</div>')
-    else:
-        out.append('<div class="empty">库里还没有课程。把讲义（PDF/PPTX）'
-                   '拖进来就会出现在这里。</div>')
-
-    out.append('<h2>🧠 专题学习<span class="pill">没有课件，AI 按骨架带你学</span></h2>')
-    if d["topics"]:
-        out.append('<div class="row">')
-        out += [_card(c) for c in d["topics"]]
-        out.append('</div>')
-    else:
-        out.append('<div class="empty">还没有专题。<br>'
-                   '下一个就是「<b>架构设计</b>」—— 8 周骨架已经定好'
-                   '（24 章切 8 个单元），正在接进来。</div>')
-
-    out.append('<h2>🔁 复习</h2>')
-    if d["cards"]:
-        out.append(f'<div class="card"><span class="t">卡片 {d["cards"]} 张</span>'
-                   f'<span class="m">间隔重复交给 Anki（它干了十几年了，'
-                   f'我们不重造）· 打开 Anki 复习</span></div>')
-    else:
-        out.append('<div class="empty">还没有卡片。学过一轮、'
-                   'AI 给过完整讲解之后就会自动出卡。</div>')
-
-    out.append('</div></body></html>')
-    return "\n".join(out)
-
-
-def render_course(d: dict, c: dict) -> str:
-    """一门课的页面：统计 + 各节课页入口（就是以前那个索引，现在归到课程卡里）。"""
-    out = ['<!DOCTYPE html><html lang=zh-CN><head><meta charset=utf-8>',
-           '<meta name=viewport content="width=device-width,initial-scale=1">',
-           f'<title>{_esc(c["name"])}</title>', f'<style>{_CSS}</style></head><body>',
-           '<div class="wb">',
-           f'<h1>{_esc(c["name"])}</h1>',
-           '<p class="sub"><a href="/">← 回工作台</a></p>',
-           '<div class="card"><span class="t">这门课的家底</span>'
-           f'<span class="m">{c["pages"]} 页 · {c["kcs"]} 个知识点 · '
-           f'对话 {c["threads"]} 段（{c["turns"]} 轮） · 卡 {c["cards"]} 张'
-           f'{" · 上次 " + _esc(c["last_at"]) if c["last_at"] else ""}</span></div>']
-    # ❌ 错题本入口（Q7）：首页卡片直达课页，课页再进错题本 —— 一条路走通。
-    mk = c.get("mistakes") or {}
-    if mk.get("n"):
-        out.append(f'<a class="card" href="/_m/{urllib.parse.quote(c["name"])}">'
-                   f'<span class="t">❌ 我的错题 {mk["n"]} 条</span>'
-                   f'<span class="m">待确认 {mk["wait_confirm"]} · 待补 {mk["pending"]}'
-                   f' · 到期 {mk["due"]} · 已复做做对 {mk["mastered"]}</span></a>')
-    out.append('<h2>📖 开始学</h2>')
-    if c["lessons"]:
-        out.append('<div class="row">')
-        for one in c["lessons"]:
-            tag = MODE_TAG.get(one["mode"], one["mode"] or "课页")
-            href = (f"/c/{urllib.parse.quote(c['name'])}/lessons/"
-                    f"{urllib.parse.quote(one['file'])}")
-            out.append(f'<a class="card" href="{href}"><span class="t">'
-                       f'{_esc(one["title"])}</span>'
-                       f'<span class="m">{tag}</span></a>')
-        out.append('</div>')
-    else:
-        out.append('<div class="empty">这门课还没有课页。</div>')
-    out.append('</div></body></html>')
-    return "\n".join(out)
+        # 事件没有页码（自评/作答/交设计）→ 直接给那一节课页，**不硬编锚点**
+        # （评估：「多份原件/课页时应先校验落点对应哪一讲」）。
+        r["url"] = "/c/%s/lessons/%s" % (_q(c["name"]), _q(one["file"]))
+    return r
 
 
 def home_data(library_root: str) -> dict:
     """工作台第一屏要的全部数据（**从账本现算**，不缓存）。"""
     data = scan(library_root)
-    # 「继续上次」：账本里最近一次对话/标记落在哪门课的哪一页。
-    # 为什么用它而不是"最后打开的文件"：文件时间戳会被重跑覆盖，
+    # 跨课程的错题聚合：口径**只在 mistakes.py 一处**（服务端算法，不在前端发明）。
+    data["mistakes"] = mistakes.counts(library_root)
+    # 「继续上次」：账本里最近一次**真正动手**落在哪门课的哪一页。
+    # 为什么不用"最后打开的文件"：文件时间戳会被重跑覆盖，
     # 而账本里的时间是**你真正动手**的时间。
     best = None
     for c in data["courses"] + data["topics"]:
         if c["last_at"] and (best is None or c["last_at"] > best["last_at"]):
             best = c
-    data["resume"] = None
-    if best:
-        resume = {"course": best["name"], "page": best["last_page"],
-                  "at": best["last_at"], "turns": best["turns"],
-                  "kind": best["kind"], "unit": "", "unit_label": "", "url": ""}
-        if best["kind"] == "topic":
-            # 专题的"页码"就是第几周 —— 落点是 `/_t/<专题>/W<周>`
-            uid = f"W{int(best['last_page'])}" if best["last_page"] else ""
-            lbl = next((u["label"] for u in best["units"] if u["id"] == uid), "")
-            resume["unit"], resume["unit_label"] = uid, lbl
-            # ★ 认不出第几周（老数据/手改过账本）也不能给一个空标题的"继续上次"：
-            #   退回专题首页，至少点得进去。
-            resume["url"] = (f"/_t/{urllib.parse.quote(best['name'])}/"
-                             f"{urllib.parse.quote(uid)}" if (uid and lbl)
-                             else f"/_t/{urllib.parse.quote(best['name'])}")
-        else:
-            lesson = None
-            # 过课件那一节覆盖全部页；没有就退回第一节
-            for one in best["lessons"]:
-                if one["mode"] == "survey":
-                    lesson = one
-                    break
-            if lesson is None and best["lessons"]:
-                lesson = best["lessons"][0]
-            if lesson:
-                resume["url"] = (f"/c/{urllib.parse.quote(best['name'])}/lessons/"
-                                 f"{urllib.parse.quote(lesson['file'])}"
-                                 f"#p{best['last_page']}")
-        data["resume"] = resume
+    data["resume"] = _resume_of(best) if best else None
     return data
+
+
+def _lesson_row(course: str, one: dict) -> str:
+    """一节课页的入口行：**行为描述在前**，文件名退到第二层。
+
+    评估 §04：「课页列表使用"过课件/先问后看/先教后考"的行为描述」——
+    只报文件名等于让人猜自己会经历什么。
+    """
+    mode = one["mode"] or ""
+    tag = MODE_TAG.get(mode, mode or "课页")
+    desc = MODE_DESC.get(mode, "打开这一节")
+    title = one["title"]
+    small = desc if title in tag else "%s · %s" % (ui.esc(title), desc)
+    return ('<a class="rowlink" href="/c/%s/lessons/%s">'
+            '<span class="icon">%s</span>'
+            '<span class="body"><b>%s</b><small>%s</small></span>'
+            '<span class="end">打开 →</span></a>'
+            % (_q(course), _q(one["file"]), ui.esc(tag.split(" ")[0]),
+               ui.esc(tag), small))
+
+
+def _head(title: str, lead: str) -> str:
+    return ('<h1>%s</h1><p class="lead">%s</p>'
+            % (ui.esc(title), ui.esc(lead)))
+
+
+def _hero_resume(d: dict) -> str:
+    r = d.get("resume")
+    if not r:
+        return ('<section class="hero"><span class="kicker">继续上次</span>'
+                '<h2>还没有学习记录</h2>'
+                '<p class="lead">下面挑一门课开始；学过一次之后，'
+                '这里会记住你停在哪。</p>'
+                '<div class="actions"><a class="btn" href="/_c">挑一门课 →</a>'
+                '<a class="link" href="/_t">没有课件？走专题</a></div></section>')
+    if r["kind"] == "topic":
+        where = ("%s %s" % (r["unit"], r["unit_label"])).strip() or "专题首页"
+        title = "%s · %s" % (ui.esc(r["course"]), ui.esc(where))
+    else:
+        title = "%s · %s" % (ui.esc(r["course"]),
+                             "第 %d 页" % r["page"] if r["page"] else "课页")
+    note = "上次%s：%s" % (r["what"], ui.esc(r["at"]))
+    if r.get("lesson_title"):
+        note += " · %s" % ui.esc(r["lesson_title"])
+    if not r.get("anchor") and r["kind"] != "topic":
+        note += " · 这条记录没有页码，只能回到课页"
+    return ('<section class="hero"><span class="kicker">继续上次</span>'
+            '<h2>%s</h2><p class="lead">%s</p>'
+            '<div class="actions"><a class="btn" href="%s">继续学习 →</a>'
+            '<a class="link" href="/_c">看看其他课程</a></div></section>'
+            % (title, note, ui.esc(r["url"])))
+
+
+def _hero_todo(d: dict) -> str:
+    """首屏第二格：「需要你处理的事」。没有就说没有 —— 不编一个 0 条的任务。"""
+    mk = d.get("mistakes") or {}
+    if mk.get("n"):
+        bits = []
+        if mk.get("wait_confirm"):
+            bits.append("%d 待确认" % mk["wait_confirm"])
+        if mk.get("pending"):
+            bits.append("%d 待补" % mk["pending"])
+        if mk.get("due"):
+            bits.append("%d 到期" % mk["due"])
+        return ('<section class="hero todo"><span class="kicker">需要你处理</span>'
+                '<h2>错题 %d 条</h2><p class="lead">%s</p>'
+                '<div class="actions"><a class="btn" href="/_m">去处理 →</a>'
+                '<a class="link" href="/_m?f=due">只看到期的</a></div></section>'
+                % (mk["n"], ui.esc(" · ".join(bits)) if bits else "在错题本里过一遍"))
+    return ('<section class="hero"><span class="kicker">需要你处理</span>'
+            '<h2>没有待处理的错题</h2>'
+            '<p class="lead">自测时点「❌ 不会」或「🤔 不确定」的题'
+            '会自动进错题本。</p>'
+            '<div class="actions"><a class="btn ghost" href="/_m">打开错题本 →</a>'
+            '</div></section>')
+
+
+def _review_panel(d: dict, *, anki: bool | None) -> str:
+    """复习出口：**错题在这里处理，间隔重复在 Anki** —— 两个系统各说各的职责。
+
+    评估 §04：「Anki 卡片作为明确的同步/导出说明与外部去向，若未接入就说明原因，
+    **绝不做无效的『立即复习』按钮**。」
+    """
+    mk = d.get("mistakes") or {}
+    left = ('<div class="card"><span class="kicker">错题</span><h3>%s</h3>'
+            '<p class="lead">待确认 / 待补 / 到期 / 已做对 —— 四个筛选用的是'
+            '同一套服务端口径，页面上写的就是账本里算的。</p>'
+            '<div class="actions" style="margin-top:12px">'
+            '<a class="btn ghost" href="/_m">打开错题本 →</a></div></div>'
+            % ("%d 条在错题本里" % mk["n"] if mk.get("n") else "错题本是空的"))
+    cards = int(d.get("cards") or 0)
+    if cards:
+        if anki is True:
+            st = ('<p class="lead">Anki 已打开（AnkiConnect 在 127.0.0.1:8765）。'
+                  '推进去：<code>python run.py --course &lt;课&gt; cards --sync</code>'
+                  '</p>')
+        elif anki is False:
+            st = ('<p class="lead">Anki 现在没开 —— 卡片仍然导出了，'
+                  '也可以手工导入 TSV。</p>')
+        else:
+            st = ""
+        body = ('<h3>%d 张卡片</h3><p class="lead">%s。</p>%s'
+                '<p class="hint">工作台不内置间隔重复（已定：不做 SRS）。</p>'
+                % (cards, ANKI_NOTE, st))
+    else:
+        body = ('<h3>还没有卡片</h3><p class="lead">学过一轮、AI 给过完整讲解'
+                '之后会自动出卡。</p>')
+    return ('<h2>🔁 复习出口</h2><div class="grid2">%s'
+            '<div class="card"><span class="kicker">Anki 卡片</span>%s</div></div>'
+            % ("".join(left), body))
+
+
+def render_home(d: dict, *, anki: bool | None = None,
+                engine_ok: bool | None = None, engine_why: str = "") -> str:
+    """第一屏：继续上次 / 需要你处理 → 我的课程 → 专题学习 → 复习出口。"""
+    out = [_head("工作台", "先完成眼前这一步，再决定接下来学什么。"),
+           '<div class="grid2" style="margin-top:18px">',
+           _hero_resume(d), _hero_todo(d), "</div>"]
+
+    out.append('<h2>📚 我的课程<span class="more">'
+               '<a href="/_c">查看全部 →</a></span></h2>')
+    if d["courses"]:
+        out.append('<div class="grid3">%s</div>'
+                   % "".join(card_html(c) for c in d["courses"]))
+        # 卡片上说「见下面的准备说明」——那就真的得有那一段（评估 §03 P0-3）
+        if _needs_prepare(d["courses"]):
+            out.append(prepare_html())
+    else:
+        out.append(prepare_html())
+
+    out.append('<h2>🧠 专题学习<span class="pill">没有课件，AI 按骨架带你学</span>'
+               '<span class="more"><a href="/_t">查看全部 →</a></span></h2>')
+    if d["topics"]:
+        out.append('<div class="grid3">%s</div>'
+                   % "".join(card_html(c) for c in d["topics"]))
+    else:
+        out.append('<div class="empty">还没有专题。专题 = 没有课件、按单元路线学：'
+                   '读依据 → 交设计 → 接受评审。<br>'
+                   '<span class="hint">建一个：在终端里跑 '
+                   '<code>python run.py --course 架构设计 topic</code>。</span></div>')
+
+    out.append(_review_panel(d, anki=anki))
+    out.append(ui.footer("<span>没有缓存：每次打开都从账本现算</span>"))
+    mk = d.get("mistakes") or {}
+    return ui.page("工作台", "home", "".join(out), crumb="工作台",
+                   engine_ok=engine_ok, engine_why=engine_why, anki=anki,
+                   review_count=int(mk.get("pending") or 0) + int(mk.get("due") or 0))
+
+
+def render_course(c: dict, *, engine_ok: bool | None = None) -> str:
+    """一门课：**先把"我现在能做什么"放最上面**，家底统计退到最下面。
+
+    评估 §03 P1-1：「统计应退到次级信息，卡片优先显示清晰的任务入口。」
+    """
+    name = c["name"]
+    do, _wait = _course_do(c)
+    out = ['<div class="crumbline"><a href="/">工作台</a> / '
+           '<a href="/_c">我的课程</a> / %s</div>' % ui.esc(name),
+           _head(name, do)]
+    mk = c.get("mistakes") or {}
+    out.append('<div class="grid2" style="margin-top:18px">')
+    if mk.get("n"):
+        out.append('<a class="card" href="/_m/%s" style="display:block;color:inherit">'
+                   '<h3>❌ 我的错题 %d 条</h3>'
+                   '<p class="lead">待确认 %d · 待补 %d · 到期 %d · 已复做做对 %d</p>'
+                   '</a>' % (_q(name), mk["n"], mk["wait_confirm"], mk["pending"],
+                             mk["due"], mk["mastered"]))
+    else:
+        out.append('<div class="card"><h3>❌ 我的错题</h3>'
+                   '<p class="lead">这门课还没有错题 —— 自测时点「❌ 不会」'
+                   '或「🤔 不确定」会自动进来。</p></div>')
+    if c.get("kind") == "topic" and c.get("units"):
+        out.append('<a class="card" href="/_t/%s" style="display:block;color:inherit">'
+                   '<h3>🧠 8 周路线</h3><p class="lead">%d 个单元 · 已交设计 %d/%d'
+                   '</p></a>' % (_q(name), len(c["units"]), c.get("units_done", 0),
+                                 len(c["units"])))
+    out.append("</div>")
+
+    out.append('<h2>📖 开始学</h2>')
+    if c["lessons"]:
+        main = [x for x in c["lessons"] if x["mode"] in ("survey", "topic")]
+        rest = [x for x in c["lessons"] if x not in main]
+        out.append("".join(_lesson_row(name, one) for one in main))
+        # 评估 §03 P1-1：「面对多份课页会难选」。**主要入口摆在明面**，
+        # 其余收进一个 details —— 避免十几行几乎一样的长标题铺满一屏。
+        if rest:
+            if len(rest) <= 5:
+                out.append("".join(_lesson_row(name, one) for one in rest))
+            else:
+                out.append('<details class="morelessons">'
+                           '<summary>其余 %d 节课页（先问后看 / 先教后考）</summary>%s'
+                           '</details>'
+                           % (len(rest),
+                              "".join(_lesson_row(name, one) for one in rest)))
+    else:
+        out.append(prepare_html(name))
+
+    out.append('<h2>📊 这门课的家底</h2>')
+    out.append('<div class="card"><p class="lead">%s</p>'
+               '<p class="hint">这些是账本里的原始计数，不是"掌握度" —— '
+               '掌握度不做百分比（评估 §04：目前没有可信的完成率口径）。</p></div>'
+               % ui.esc(_course_stat(c)))
+    out.append(ui.footer())
+    return ui.page(name, "courses", "".join(out), crumb=name, engine_ok=engine_ok)
+
+
+#: 课程列表的筛选口径（键 → 标题）。**服务端过滤**，关掉 JS 也能用。
+COURSE_FILTERS = [
+    {"k": "", "t": "全部课程"},
+    {"k": "started", "t": "有学习记录"},
+    {"k": "pending", "t": "待处理"},
+]
+
+
+def _course_match(c: dict, f: str) -> bool:
+    if f == "started":
+        return bool(c.get("last_at"))
+    if f == "pending":
+        mk = c.get("mistakes") or {}
+        return bool(mk.get("pending") or mk.get("due")) or not _card_url(c)
+    return True
+
+
+def render_courses(d: dict, filt: str = "", query: str = "", *,
+                   engine_ok: bool | None = None) -> str:
+    """我的课程页：筛选用 URL + 服务端过滤（和错题本同一套写法）。"""
+    rows = d["courses"]
+    if query:
+        rows = [c for c in rows if query.lower() in c["name"].lower()]
+    shown = [c for c in rows if _course_match(c, filt)]
+    chips = []
+    for f in COURSE_FILTERS:
+        n = sum(1 for c in rows if _course_match(c, f["k"]))
+        qs = urllib.parse.urlencode({k: v for k, v in (("f", f["k"]), ("q", query)) if v})
+        href = "/_c" + ("?" + qs if qs else "")
+        cur = ' aria-current="true"' if f["k"] == filt else ""
+        chips.append('<a class="chip" href="%s"%s>%s %d</a>'
+                     % (href, cur, ui.esc(f["t"]), n))
+    out = [_head("我的课程", "先选课程，再选「过课件 / 先问后看 / 先教后考」。"),
+           '<div class="chips">%s</div>' % "".join(chips)]
+    if query:
+        out.append('<p class="hint">搜索「%s」：命中 %d 门 · '
+                   '<a href="/_c">清空</a></p>' % (ui.esc(query), len(shown)))
+    if shown:
+        out.append('<div class="grid3" style="margin-top:14px">%s</div>'
+                   % "".join(card_html(c) for c in shown))
+        if _needs_prepare(shown):
+            out.append(prepare_html())
+    elif rows:
+        out.append('<div class="empty" style="margin-top:14px">'
+                   '这个筛选下没有课程。换一个筛选，或者 <a href="/_c">看全部</a>。'
+                   '</div>')
+    else:
+        out.append('<div style="margin-top:14px">%s</div>' % prepare_html())
+    out.append(ui.footer())
+    return ui.page("我的课程", "courses", "".join(out), crumb="我的课程",
+                   search=True, query=query, engine_ok=engine_ok)
+
+
+def render_topics(d: dict, *, engine_ok: bool | None = None) -> str:
+    """专题学习页：没有课件的学习路线。"""
+    out = [_head("专题学习", "没有课件的学习路线 —— 按单元读依据、交设计、接受评审。"),
+           '<div class="card" style="margin-top:16px">'
+           '<b>和课程有什么不同？</b> 课程以页和知识点为主；'
+           '专题以「单元 → 设计 → 评审」为主。两条路共用同一本账本。</div>']
+    if d["topics"]:
+        out.append('<div class="grid3" style="margin-top:16px">%s</div>'
+                   % "".join(card_html(c) for c in d["topics"]))
+    else:
+        out.append('<div class="empty" style="margin-top:16px">还没有专题。'
+                   '专题 = 没有课件、按单元路线学。<br>'
+                   '<span class="hint">建一个：在终端里跑 '
+                   '<code>python run.py --course 架构设计 topic</code>。</span></div>')
+    out.append(ui.footer())
+    return ui.page("专题学习", "topics", "".join(out), crumb="专题学习",
+                   engine_ok=engine_ok)

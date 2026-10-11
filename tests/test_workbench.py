@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -24,6 +25,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PROJ = os.path.dirname(HERE)
 sys.path.insert(0, os.path.join(PROJ, "src"))
 sys.path.insert(0, HERE)
+import ui  # noqa: E402
 import workbench as W  # noqa: E402
 
 FAILS: list[str] = []
@@ -107,33 +109,141 @@ check("  没有学习记录时不硬编一个「继续」（专题还没开始�
 html = W.render_home(h)
 for needle, what in (("学习工作台", "标题"), ("继续上次", "继续那一块"),
                      ("我的课程", "课程栏"), ("专题学习", "专题栏"),
-                     ("复习", "复习栏"), ("#p56", "继续的链接"),
+                     ("复习出口", "复习栏"), ("#p56", "继续的链接"),
                      ("/_c/%E7%94%9F%E7%89%A9", "课程卡链接")):
     check(f"★ 首页有{what}", needle in html)
-check("  没有专题时给一句人话（不是空白栏）",
-      "还没有专题" in W.render_home({"courses": [], "topics": [], "cards": 0,
-                                     "resume": None}))
+
+# --- P0-1：首屏每个出口都得真的点得动（老版本复习块是个静态 div）---
+check("★ 复习出口是真链接（老版本写着「打开 Anki 复习」却点不动）",
+      '<a class="btn ghost" href="/_m">打开错题本 →</a>' in html)
+check("  四栏导航都在首屏（工作台 / 我的课程 / 专题学习 / 错题与复习）",
+      all(f'href="{_h}"' in html for _k, _t, _h, _i in ui.NAV))
+check("  不再有「打开 Anki 复习」这种点了没反应的按钮",
+      "打开 Anki 复习" not in html)
+check("  工作台写明「我们没有网页内的间隔重复」（已定：不做 SRS）",
+      "不做 SRS" in html)
+
+# --- P0-3：空状态说人话 ---
+_blank = W.render_home({"courses": [], "topics": [], "cards": 0,
+                        "resume": None, "mistakes": {}})
+check("★ 空库不再写「把讲义拖进来就会出现在这里」（真实流程不是拖拽）",
+      "拖进来就会出现" not in _blank)
+check("★ 空库给的是**真的下一步**（放进 source/ + 跑哪条命令）",
+      "source" in _blank and "run.py --course" in _blank, _blank[:120])
+check("  没有专题时给一句人话（不是空白栏）", "还没有专题" in _blank)
+_nolesson = W.render_home(
+    {"courses": [dict(d["courses"][0], lessons=[])], "topics": [],
+     "cards": 0, "resume": None, "mistakes": {}})
+check("★ 有账本但没课页：卡片不是哑链接，且下面真的挂着准备说明",
+      "还没生成课页" in _nolesson and "&#92;source&#92;" in _nolesson)
+
+# --- P1-1：卡片第一层是行动，统计退到第二层 ---
+_card = W.card_html(d["courses"][0])
+check("★ 课程卡第一层写「我现在能做什么」",
+      "可以继续" in _card and "第 56 页" in _card, _card[:200])
+check("  统计退成最后一行（页数不再占据第一层）",
+      _card.index("可以继续") < _card.index("132 页"))
+_card_text = re.sub(r"<[^>]+>", "", _card)          # 只看可见文字（href 里有 %E7）
+check("  课程卡里没有「掌握度百分比」（没有可信口径，不冒充）",
+      "%" not in _card_text, _card_text)
+
 check("  课程名/路径里的尖括号会被转义（不把用户的东西当 HTML 执行）",
       "&lt;x&gt;" in W.render_home(
           {"courses": [dict(d["courses"][0], name="<x>", lessons=[])], "topics": [],
-           "cards": 0, "resume": None}))
+           "cards": 0, "resume": None, "mistakes": {}}))
 
-cp = W.render_course({}, d["courses"][0])
-check("★ 课程页：家底统计 + 各节课页入口 + 能回工作台",
-      "这门课的家底" in cp and "过课件" in cp and "先问后看" in cp
-      and "回工作台" in cp)
+cp = W.render_course(d["courses"][0])
+check("★ 课程页：行动在前 + 家底在后 + 各节课页入口 + 能回工作台",
+      "开始学" in cp and "这门课的家底" in cp and "过课件" in cp
+      and "先问后看" in cp and '<a href="/">工作台</a>' in cp)
 check("  课页列表里过课件排最前（那是最常用的入口）",
       cp.index("过课件") < cp.index("先问后看"))
+check("★ 课页入口用**行为描述**，不是只报文件名（评估 §04）",
+      "翻页看原件" in cp and "先自己回忆" in cp)
+check("  家底排在行动后面（统计是次级信息）",
+      cp.index("开始学") < cp.index("这门课的家底"))
+check("  家底那一段不出现百分比（不拿页数占比冒充掌握率）",
+      "%" not in cp.split("这门课的家底")[1])
 
-# ---------------------------------------------------------------- 4 极端情况
+# _c / _t 两个列表页（四栏导航的落点）
+_ci = W.render_courses(d, "", "", engine_ok=False)
+check("★ 我的课程页有服务端筛选（链接 + ?f=，关掉 JS 也能用）",
+      'href="/_c?f=pending"' in _ci and 'class="chip"' in _ci)
+check("  引擎不可用时页面照样打得开（只是状态写「不可用」）",
+      "AI 引擎：不可用" in _ci)
+check("★ 搜索走 URL（?q=），不是前端过滤",
+      'action="/_c"' in _ci and 'name="q"' in _ci)
+check("  搜索真能筛：按课名过滤",
+      "生物" in W.render_courses(d, "", "生物")
+      and "架构设计" not in W.render_courses(d, "", "生物").split("chips")[1][:400])
+_ti = W.render_topics(d)
+check("★ 专题页列出专题（能进 8 周路线）", "架构设计" in _ti and "/_t/" in _ti)
 
-check("  空库不炸", "学习工作台" in W.render_home(W.home_data(LIB + "-不存在")))
+# ---------------------------------------------------------------- 4 五类动手事件（P0-2）
+
+# 评估 §03 P0-2：老实现只遍历 ladder（提问），"只框选 / 只自评 / 只交设计"
+# 的动手不会刷新首页「上次」。这里每门课只留**一种**事件，逐类验。
+LIB2 = os.path.join(tempfile.gettempdir(), "wb-events", str(os.getpid()))
+shutil.rmtree(LIB2, ignore_errors=True)
+_wj(f"{LIB2}/标记课/.ledger/study.json", {"version": 1, "lessons": {
+    "标记课:s:s:survey": {"marks": [{"p": 9, "r": [1, 2, 3, 4],
+                                     "at": "2026-10-01 10:00"}]}}})
+_wj(f"{LIB2}/自评课/.ledger/study.json", {"version": 1, "lessons": {
+    "自评课:s:s:survey": {"grade_log": [{"q": "C1#0", "to": "ok",
+                                         "at": "2026-10-02 10:00"}]}}})
+_wj(f"{LIB2}/设计课/.ledger/study.json", {"version": 1, "lessons": {
+    "设计课:W1:W1:topic": {"last_form_at": "2026-10-03 10:00"}}})
+_wj(f"{LIB2}/作答课/.ledger/study.json", {"version": 1, "lessons": {
+    "作答课:s:s:ask-first": {"last_answer_at": "2026-10-04 10:00"}}})
+_wj(f"{LIB2}/提问课/.ledger/study.json", {"version": 1, "lessons": {
+    "提问课:s:s:survey": {"ladder": [{"p": 3, "q": "?", "a": "。",
+                                      "at": "2026-10-05 10:00"}]}}})
+for _c in os.listdir(LIB2):
+    _w(f"{LIB2}/{_c}/lessons/过课件.html", '<body data-mode="survey" data-lesson="x">')
+check("★ 五类动手事件都读得出来（标记 / 自评 / 交设计 / 作答 / 提问）",
+      sorted({e["kind"] for e in W._events_of(f"{LIB2}/标记课")}) == ["mark"]
+      and sorted({e["kind"] for e in W._events_of(f"{LIB2}/自评课")}) == ["grade"]
+      and sorted({e["kind"] for e in W._events_of(f"{LIB2}/设计课")}) == ["design"]
+      and sorted({e["kind"] for e in W._events_of(f"{LIB2}/作答课")}) == ["answer"]
+      and sorted({e["kind"] for e in W._events_of(f"{LIB2}/提问课")}) == ["ask"])
+check("★ 只框选也刷新「上次」（老实现这里读不到）",
+      W.course_stats(LIB2, "标记课")["last_kind"] == "mark"
+      and W.course_stats(LIB2, "标记课")["last_page"] == 9)
+check("  只交设计也刷新（专题的「交设计」不再隐形）",
+      W.course_stats(LIB2, "设计课")["last_kind"] == "design")
+_h2 = W.home_data(LIB2)
+check("★ 「继续上次」取五类事件里最新的那条（这里是最新的提问课）",
+      _h2["resume"] and _h2["resume"]["course"] == "提问课"
+      and _h2["resume"]["page"] == 3, json.dumps(_h2["resume"], ensure_ascii=False))
+check("  首页写明**是哪种**动手（不再笼统说「上次动手」）",
+      "第 3 页问了 AI" in W.render_home(_h2))
+check("  自评没有页码 → 不硬编 #p 锚点",
+      "#p" not in W._resume_of(W.course_stats(LIB2, "自评课"))["url"])
+_bad = dict(W.course_stats(LIB2, "提问课"))
+_bad.update(last_page=99, lessons=[])
+check("★ 落点认不出（页对不上任何课页）→ 退回课程页，不给点进去 404 的链接",
+      W._resume_of(_bad)["url"] == "/_c/%E6%8F%90%E9%97%AE%E8%AF%BE",
+      W._resume_of(_bad)["url"])
+_tp = {"name": "某专题", "kind": "topic", "units": [], "last_page": 7,
+       "last_at": "2026-10-05 10:00", "last_kind": "ask", "turns": 1,
+       "lessons": []}
+check("★ 专题认不出第几周 → 退回专题首页（不给空标题的「继续上次」）",
+      W._resume_of(_tp)["url"] == "/_t/%E6%9F%90%E4%B8%93%E9%A2%98",
+      W._resume_of(_tp)["url"])
+shutil.rmtree(LIB2, ignore_errors=True)
+
+# ---------------------------------------------------------------- 5 极端情况
+
+check("  空库不炸", "工作台" in W.render_home(W.home_data(LIB + "-不存在")))
 _w(f"{LIB}/坏账本/.ledger/kcs.json", "{ 这不是 json")          # 语法坏的
 _wj(f"{LIB}/坏账本2/.ledger/kcs.json", ["不是对象"])            # 合法 JSON 但不是对象
 check("★ 坏账本不炸（工作台不能因为一门课的数据烂掉就打不开）",
       isinstance(W.scan(LIB), dict))
 check("  合法但**不是对象**的账本也当「没有」处理",
       W._load(f"{LIB}/坏账本2/.ledger/kcs.json") == {})
+_w(f"{LIB}/坏账本2/.ledger/study.json", "{ 也不是 json")
+check("  烂 study.json 不影响五类事件的读取（软读，当没有）",
+      W._events_of(f"{LIB}/坏账本2") == [])
 
 shutil.rmtree(LIB, ignore_errors=True)
 
@@ -146,3 +256,4 @@ for f_ in FAILS:
 print("=" * 60)
 print(f"通过 {len(PASSES)} / 失败 {len(FAILS)}")
 raise SystemExit(1 if FAILS else 0)
+

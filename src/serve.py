@@ -14,11 +14,16 @@
 
 ## 路由
 
-    GET  /                      首页：列出所有课程与它们的学习页
+    GET  /                      **学习工作台**：继续上次 / 需要你处理 / 课程 / 专题 / 复习出口
+    GET  /_c                    我的课程（全部；?f= 筛选、?q= 搜索，服务端过滤）
+    GET  /_c/<课程>             一门课：课页入口 + 错题入口
+    GET  /_t                    专题学习（全部）
+    GET  /_t/<专题>             8 周路线；/_t/<专题>/<W3> = 单元页（现渲染）
+    GET  /_m                    ❌ 错题与复习（**跨课程**那一本）
+    GET  /_m/<课程>             ❌ 这门课的错题本（跨讲次的一本书，Q7）
     GET  /lessons/<课>/<文件>    学习页（过课件 / ask-first / teach-first）
     GET  /assets/<课>/<路径>     课件页图
-    GET  /api/ping              页面用它探测"服务在不在"
-    GET  /_m/<课程>              ❌ 错题本总表页（跨讲次的一本书，Q7）
+    GET  /api/ping              页面用它探测"服务在不在"+ AI 引擎状态
     GET  /api/mistakes          错题本的 JSON（course 缺省则扫整个库）
     POST /api/mark              标记 / 提问 → **直接进账本**（不再需要导出）
     POST /api/grade             三档自评 → 直接进账本（❌/🤔 同时落一条错题）
@@ -60,6 +65,7 @@ import reconcile
 import study
 import targets
 import topic as topic_mod
+import ui
 import webimg
 import workbench
 
@@ -618,8 +624,30 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, f.read(), ctype)
 
     def _home(self) -> None:
-        """学习工作台（首页）。数据全从账本现算，见 workbench 模块。"""
-        body = workbench.render_home(workbench.home_data(self.library_root))
+        """学习工作台（首页）。数据全从账本现算，见 workbench 模块。
+
+        **状态显示只报探测到的事实**（评估 §03 P2）：AI 引擎走 engine.available()；
+        Anki 只在真有卡片时才探一次 127.0.0.1:8765 —— 没卡片就没必要探，
+        探不到也不编一句"可用"。
+        """
+        d = workbench.home_data(self.library_root)
+        anki = ui.anki_open() if d.get("cards") else None
+        ok, why = ui.engine_state()
+        body = workbench.render_home(d, anki=anki, engine_ok=ok, engine_why=why)
+        self._send(200, body.encode("utf-8"), "text/html; charset=utf-8")
+
+    def _courses(self, filt: str = "", query: str = "") -> None:
+        """我的课程（全部）。筛选用 URL + 服务端过滤 —— 关掉 JS 也能用。"""
+        ok, _why = ui.engine_state()
+        body = workbench.render_courses(workbench.scan(self.library_root),
+                                        filt, query, engine_ok=ok)
+        self._send(200, body.encode("utf-8"), "text/html; charset=utf-8")
+
+    def _topics(self) -> None:
+        """专题学习（全部）。"""
+        ok, _why = ui.engine_state()
+        body = workbench.render_topics(workbench.scan(self.library_root),
+                                       engine_ok=ok)
         self._send(200, body.encode("utf-8"), "text/html; charset=utf-8")
 
     def _course(self, course: str) -> None:
@@ -631,14 +659,17 @@ class Handler(BaseHTTPRequestHandler):
         st = workbench.course_stats(self.library_root, course)
         if st.get("kind") == "topic":
             return self._topic(course)
-        body = workbench.render_course({}, st)
+        ok, _why = ui.engine_state()
+        body = workbench.render_course(st, engine_ok=ok)
         self._send(200, body.encode("utf-8"), "text/html; charset=utf-8")
 
     def _topic(self, topic: str, unit: str = "") -> None:
         """专题页（8 周路线）与单元页。内容**从账本现渲染**，不落静态 HTML。"""
         try:
-            body = (topic_mod.render_unit(self.library_root, topic, unit) if unit
-                    else topic_mod.render_index(self.library_root, topic))
+            ok0, _why0 = ui.engine_state()
+            body = (topic_mod.render_unit(self.library_root, topic, unit, ok0)
+                    if unit
+                    else topic_mod.render_index(self.library_root, topic, ok0))
         except KeyError as e:
             return self._json({"ok": False, "msg": str(e)}, 404)
         self._send(200, body.encode("utf-8"), "text/html; charset=utf-8")
@@ -659,16 +690,33 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/home":
                 return self._json({"ok": True,
                                    "home": workbench.home_data(self.library_root)})
+            # 四栏导航的三个列表页（评估 §04：导航项都要是**真链接**，
+            # 关掉 JS 也能走 —— 所以它们各有各的路由，不是一个页面里的 JS 切屏）
+            if path == "/_c":
+                q0 = urllib.parse.parse_qs(parsed.query)
+                return self._courses((q0.get("f") or [""])[0],
+                                     (q0.get("q") or [""])[0])
             m0 = re.match(r"^/_c/([^/]+)$", path)
             if m0:
                 return self._course(urllib.parse.unquote(m0.group(1)))
+            if path == "/_t":
+                return self._topics()
+            if path == "/_m":
+                f0 = (urllib.parse.parse_qs(parsed.query).get("f") or [""])[0]
+                ok0, why0 = ui.engine_state()
+                body = mistakes_html.render_page(self.library_root, "", f0,
+                                                 engine_ok=ok0, engine_why=why0)
+                return self._send(200, body.encode("utf-8"),
+                                  "text/html; charset=utf-8")
             # ❌ 错题本总表页（判据 ../../.ai-memory/mistakes-req.md Q7）：
             #   「我的错题」跨讲次的一本书；`?f=` 是筛选（服务端过滤，关掉 JS 也能用）。
             m0m = re.match(r"^/_m/([^/]+)$", path)
             if m0m:
                 f0 = (urllib.parse.parse_qs(parsed.query).get("f") or [""])[0]
+                ok0, why0 = ui.engine_state()
                 body = mistakes_html.render_page(
-                    self.library_root, urllib.parse.unquote(m0m.group(1)), f0)
+                    self.library_root, urllib.parse.unquote(m0m.group(1)), f0,
+                    engine_ok=ok0, engine_why=why0)
                 return self._send(200, body.encode("utf-8"), "text/html; charset=utf-8")
             # 专题：`/_t/<专题>` = 8 周路线；`/_t/<专题>/<W3>` = 单元页（Q6 的五步）
             m0t = re.match(r"^/_t/([^/]+)/([^/]+)$", path)
