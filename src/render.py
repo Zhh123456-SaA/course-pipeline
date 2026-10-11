@@ -300,7 +300,7 @@ GUIDE = """# 怎么用这个库
 ## 常用操作
 
 ```powershell
-cd "D:\\deepseek harness\\course-pipeline"
+cd "D:\\学习库\\_程序\\course-pipeline"
 
 # 素材没变时：重渲染笔记（纯本地、秒级、不花钱）
 python run.py --course 物理 all
@@ -549,7 +549,7 @@ def render_lecture_body(course: str, lecture: dict, include_images: bool = True,
                 out.append(render_kc_block(k))
                 out.append("")
 
-        # 🖼 自动搜来的配图（判据 `../.ai-memory/web-images-req.md`）：
+        # 🖼 自动搜来的配图（判据 `../../.ai-memory/web-images-req.md`）：
         #    挂在知识点后面 —— 概念旁边就是图，来源也一并标上（用户拍的版权口径）。
         if img_by_page.get(no):
             out.append("")
@@ -687,7 +687,7 @@ def render_threads_page(course: str, by_stem: dict[str, list[dict]],
 
 # ---------------------------------------------------------------- ❌ 我的错题
 #
-# 为什么也要进笔记（判据 `../.ai-memory/mistakes-req.md` Q8：用户裁决「两边都要」）：
+# 为什么也要进笔记（判据 `../../.ai-memory/mistakes-req.md` Q8：用户裁决「两边都要」）：
 # **「我上次错在哪」比「正确答案」更值钱**，而 Obsidian 才是他真正反复翻的地方。
 # 与对话同一个套路：**讲次笔记里按页挂**（就在你当时做错的那页下面）+
 # **一页总表**（`_我的错题.md`，按讲次 → 页分组，带双链跳回原页）。

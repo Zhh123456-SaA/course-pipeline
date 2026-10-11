@@ -545,7 +545,7 @@ def record(path: str, kind: str, payload: dict, library_root: str) -> dict:
                "exported_at": payload.get("at") or "",
                "grades": {qid: grade}}
         rep = study.import_export(library_root, data, one)
-        # ★ 错题本的 **A 档入口**（判据 ../.ai-memory/mistakes-req.md Q3）：
+        # ★ 错题本的 **A 档入口**（判据 ../../.ai-memory/mistakes-req.md Q3）：
         #   点 ❌/🤔 的**同时**落一条错题骨架。**不调模型**。
         #   记账失败不该让自评本身失败（自评已经进账本了），所以兜住异常。
         try:
@@ -662,7 +662,7 @@ class Handler(BaseHTTPRequestHandler):
             m0 = re.match(r"^/_c/([^/]+)$", path)
             if m0:
                 return self._course(urllib.parse.unquote(m0.group(1)))
-            # ❌ 错题本总表页（判据 ../.ai-memory/mistakes-req.md Q7）：
+            # ❌ 错题本总表页（判据 ../../.ai-memory/mistakes-req.md Q7）：
             #   「我的错题」跨讲次的一本书；`?f=` 是筛选（服务端过滤，关掉 JS 也能用）。
             m0m = re.match(r"^/_m/([^/]+)$", path)
             if m0m:
@@ -720,7 +720,7 @@ class Handler(BaseHTTPRequestHandler):
             m = re.match(r"^/c/([^/]+)/(.+)$", path)
             if m:
                 return self._static(f"{m.group(1)}/{m.group(2)}", self.library_root)
-            # 错题本（判据 ../.ai-memory/mistakes-req.md）：跨讲次的**一本书**，
+            # 错题本（判据 ../../.ai-memory/mistakes-req.md）：跨讲次的**一本书**，
             # 所以 course 缺省时按库根扫（每门课各一份 .ledger/mistakes.json）。
             if path == "/api/mistakes":
                 q = urllib.parse.parse_qs(parsed.query)
@@ -854,7 +854,7 @@ class Handler(BaseHTTPRequestHandler):
                             del _SESSIONS[k]
                 return self._json({"ok": bool(n), "removed": n,
                                    "msg": "" if n else "没找到那一段（可能已经删过了）"})
-            # ★ 错题本（判据 ../.ai-memory/mistakes-req.md）：
+            # ★ 错题本（判据 ../../.ai-memory/mistakes-req.md）：
             #   带 id = 改一条（含 `review_result` 记一次复做）；不带 id = 手工新建（Q4）。
             #   **不调模型**：这一层全是确定性的。
             if path == "/api/mistake":

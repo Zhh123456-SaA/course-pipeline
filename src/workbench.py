@@ -114,7 +114,7 @@ def course_stats(library_root: str, course: str) -> dict:
         "threads": threads,
         "turns": turns,
         "cards": len((cards.get("by_id") or {})),
-        # 错题本（判据 ../.ai-memory/mistakes-req.md Q7）：卡片上要多一行
+        # 错题本（判据 ../../.ai-memory/mistakes-req.md Q7）：卡片上要多一行
         # 「❌ N 条（M 待补 / K 到期）」。派生状态（掌握/到期）**只在 mistakes 里算**，
         # 这里不重写一遍 —— 两处各写一份必然漂。
         "mistakes": mistakes.counts(cdir),

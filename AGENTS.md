@@ -1,11 +1,11 @@
 # AGENTS.md — 课程流水线（course-pipeline）
 
-> 位置：`D:\deepseek harness\course-pipeline`。AI 每次在这里开工前先读本文件。
+> 位置：`D:\学习库\_程序\course-pipeline`。AI 每次在这里开工前先读本文件。
 
 ## 这是什么
 
 把课程素材（讲义 PDF / 视频 / 字幕）变成**可反复重跑的知识库**，并接上 Obsidian 与 Anki。
-需求确认记录在 `../.ai-memory/course-pipeline-req.md`，**那是唯一判据**。
+需求确认记录在 `../../.ai-memory/course-pipeline-req.md`，**那是唯一判据**。
 
 ## 硬性规则（继承工作区根 AGENTS.md）
 
@@ -53,25 +53,28 @@
 ## 目录约定
 
 ```
-course-pipeline/          程序（代码）
-  vendor/                 自带的第三方库（脚本生成，不入库）
-  scripts/setup_vendor.py 建依赖库（取 wheel 解包）
-  src/                    源码
-  tests/                  测试
-  run.py                  命令行入口
-  library.path            本机配置：学习库在哪（不入库）
+<学习库>\                    库根（Obsidian 库；2026-10-11 起程序也搬进来了）
+  _程序\course-pipeline\     程序（代码；`_` 开头，不会被当成课程）
+    vendor/                 自带的第三方库（脚本生成，不入库）
+    scripts/setup_vendor.py 建依赖库（取 wheel 解包）
+    src/                    源码
+    tests/                  测试
+    run.py                  命令行入口
+    library.path            本机配置：学习库在哪（不入库）
+  _程序\ppt-deepreader\      PPT 逐页精读器（批注源；见它自己的 AGENTS.md）
 
-<学习库>\<课程名>\          数据（Obsidian 库）
-  source/                 用户放的原始素材（只读）
-  .ledger/                账本（唯一真相源；Obsidian 默认忽略点开头目录）
-  assets/                 从素材抽出的图片
-  notes/                  生成的笔记
-  cards/                  Anki 卡片导出
+  <课程名>\                  数据
+    source/                 用户放的原始素材（只读）
+    .ledger/                账本（唯一真相源；Obsidian 默认忽略点开头目录）
+    assets/                 从素材抽出的图片
+    notes/                  生成的笔记
+    cards/                  Anki 卡片导出
 ```
 
 **库的位置不要写死。** 一律走 `src/libroot.py` 解析：
-环境变量 `COURSE_LIB` → 程序目录下的 `library.path` → 兜底 `<程序目录>\..\学习库`。
-本机当前是 `D:\学习库`（独立目录，不放在开发工作区里面）。
+环境变量 `COURSE_LIB` → 程序目录下的 `library.path` → **往上 1~2 层里像库的那层**
+（程序现在在 `<库>\_程序\` 下，库根在上两层）→ 兜底 `<程序目录>\..\学习库`。
+本机当前是 `D:\学习库`。
 测试侧用 `tests/_pick.py` 的 `library_root()`，它直接复用同一个 `libroot`，
 **不要自己拼相对路径** —— 两处各写一份必然漂移，测试就会看错库。
 

@@ -693,7 +693,7 @@ def cmd_lesson(course: str, only: str | None = None,
         report.append(f"[marks] 账本里有 {sum(v['n'] for v in marks_by_page.values())} 处课件标记"
                       f"，涉及 {len(marks_by_page)} 页 —— 会标进对应的知识点")
 
-    # ❌ 错题按节分好（判据 ../.ai-memory/mistakes-req.md Q7）：本节那几条会挂在课页上，
+    # ❌ 错题按节分好（判据 ../../.ai-memory/mistakes-req.md Q7）：本节那几条会挂在课页上，
     # 做错的题就在眼前这一页，不用回工作台翻。一条都没有的节，课页上不显示区块。
     mk_by_lesson = mistakes_mod.by_lesson(root)
     if mk_by_lesson:
@@ -906,7 +906,7 @@ def cmd_refill(course: str, dry_run: bool = False) -> list[str]:
 def cmd_mistakes(course: str) -> list[str]:
     """错题本汇总：欠着几道、哪几道到期、各自到什么状态。
 
-    判据 `../.ai-memory/mistakes-req.md`。**这一层不调模型** ——
+    判据 `../../.ai-memory/mistakes-req.md`。**这一层不调模型** ——
     「哪道题我不会」是他自己点的（三档自评），不是模型猜的。
     """
     root = course_root(course)

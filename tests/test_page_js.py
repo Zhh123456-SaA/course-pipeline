@@ -253,7 +253,7 @@ if got:
           f"{got.get('rectLegacy')} / {got.get('rectJunk')}")
 
 # ---------------------------------------------------------------- 4 实跑：自动配图
-# 判据 `../.ai-memory/web-images-req.md`：模型自报检索词 → 页面去 /api/find-image →
+# 判据 `../../.ai-memory/web-images-req.md`：模型自报检索词 → 页面去 /api/find-image →
 # 在回话下面贴图（带图注与来源）。这里**真跑**那两个函数，看它到底建了什么 DOM。
 
 _netjs = next(b for b in blocks if "function findImages" in b)

@@ -2,7 +2,7 @@
 
 把课程素材（讲义 PDF / 视频 / 字幕）变成**可反复重跑的知识库**，并接上 Obsidian 与 Anki。
 
-> 需求确认记录在 `../.ai-memory/course-pipeline-req.md`，**那是唯一判据**。
+> 需求确认记录在 `../../.ai-memory/course-pipeline-req.md`，**那是唯一判据**。
 
 ## 它解决什么问题
 
@@ -279,7 +279,7 @@ python run.py --course 物理 all                                   # ingest →
 # 1. 建依赖库（只需一次；不出网环境的镜像可用 PIP_MIRROR 覆盖）
 python scripts\setup_vendor.py
 
-# 2.（可选）告诉程序你的学习库在哪。默认是 ..\学习库；
+# 2.（可选）告诉程序你的学习库在哪。默认会往上找像库的那层（本机是 D:\学习库）；
 #     一行命令改写，之后一直生效，不用每次设环境变量。
 python -c "import sys;sys.path.insert(0,'src');import libroot;print(libroot.write_config('.', r'D:\学习库'))"
 
@@ -297,7 +297,9 @@ python run.py --course 生物 check
 
 1. 环境变量 `COURSE_LIB`（测试用它把产物导进临时沙箱）
 2. 程序目录下的 **`library.path`**（本机配置，不入库）—— 推荐用这个
-3. 兜底 `<程序目录>\..\学习库`
+3. **往上 1~2 层里像学习库的那层**（有 `.obsidian`，或底下的课有账本）——
+   2026-10-11 程序搬进 `<库>\_程序\` 之后，库根在**上两层**
+4. 兜底 `<程序目录>\..\学习库`
 
 > 为什么要有这个：库的位置是**用户的决定**。写死相对路径的结果是
 > 讲义和 Obsidian 笔记被放在**插件开发工作区内部** —— 位置本身就摆错了。
@@ -319,7 +321,7 @@ python run.py --course <课程名> all --force      # 忽略缓存强制重算
 
 ```powershell
 python tests\test_study.py         # 学习记录入账：重复导入去重 + 自评变化留痕 + 坏数据不炸
-python tests\test_libroot.py       # 学习库在哪：env / 配置文件 / 兜底 三档优先级
+python tests\test_libroot.py       # 学习库在哪：env / 配置文件 / 往上找 / 兜底 四档优先级
 python tests\s1_idempotent.py      # 幂等 + 手写内容保护 + 账本可重建
 python tests\test_boilerplate.py   # 页眉页脚剥离 + 图片链接合法性
 python tests\test_annotation.py    # 每页批注位 + 重渲染后批注不丢
@@ -396,7 +398,8 @@ course-pipeline/          程序
 └── cards/                Anki 卡片导出（anki_import.tsv）
 ```
 
-库根目录默认是 `..\学习库`，用 `library.path` 或环境变量 **`COURSE_LIB`** 覆盖
+库根目录默认「往上 1~2 层找到像库的那层」（本机 = `D:\学习库`），
+用 `library.path` 或环境变量 **`COURSE_LIB`** 覆盖
 （测试就是靠后者把产物导进临时沙箱，绝不碰你的真实数据）。
 
 ## 三条铁律

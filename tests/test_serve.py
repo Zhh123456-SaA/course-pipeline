@@ -129,7 +129,7 @@ d = S.load_study(LIB)
 check("★ 自评也能直接进账本",
       d["lessons"][LES]["grades"] == {"C03.16#0": "mid"},
       str(d["lessons"][LES]["grades"]))
-# ★ 错题本的 A 档入口（判据 ../.ai-memory/mistakes-req.md Q3）：🤔/❌ 的**同时**
+# ★ 错题本的 A 档入口（判据 ../../.ai-memory/mistakes-req.md Q3）：🤔/❌ 的**同时**
 #   落一条错题骨架 —— 这一层不调模型，题面从账本里的自测题现取（没有就留空）。
 import mistakes as MS  # noqa: E402
 _mis = MS.list_of(LIB)
@@ -486,7 +486,7 @@ if os.path.isfile(BAT):
           not raw.startswith(b"\xef\xbb\xbf"), str(list(raw[:3])))
 
 # ---------------------------------------------------------------- 7 按题型分流
-# 真实事故（用户截图报的，判据 `../.ai-memory/tutor-answer-first-req.md`）：
+# 真实事故（用户截图报的，判据 `../../.ai-memory/tutor-answer-first-req.md`）：
 # 他把一段**事实题**丢给阶梯，AI 揪着「你说的『作用』指哪种」追问了 **9 轮** ——
 # 账本里 `gave_answer` 全 false、卡壳最高只到 2（而出口要 3），
 # **一次讲解都没给出来**，连带 **0 张卡**（出卡闸门要求 gave_answer）。
@@ -585,7 +585,7 @@ finally:
     V.engine.chat, V.engine.available, V.engine.strip_think = _chat2, _avail2, _strip2
 
 # ---------------------------------------------------------------- 8 自动配图（对话出口）
-# 判据 `../.ai-memory/web-images-req.md`：模型在回答末尾**自报** `【图】<检索词>`，
+# 判据 `../../.ai-memory/web-images-req.md`：模型在回答末尾**自报** `【图】<检索词>`，
 # 服务端把那一行**剥掉**再记账/上屏，检索词回给页面去 /api/find-image。
 # 为什么要钉：不剥干净的话，「【图】cell membrane diagram」这行会出现在
 # 你的聊天正文和 Obsidian 笔记里（模型给程序看的东西漏给人看）。

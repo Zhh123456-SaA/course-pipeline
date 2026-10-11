@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """错题本的**页面**（commit 2：总表页 + 课页区块 + 首页计数）的测试。
 
-判据：`../.ai-memory/mistakes-req.md` Q7。要守的东西：
+判据：`../../.ai-memory/mistakes-req.md` Q7。要守的东西：
 
 1. **他手写的东西永不当 HTML**：题面里写 `<script>alert(1)</script>` 只能是文字
    （本项目为此返工过）；

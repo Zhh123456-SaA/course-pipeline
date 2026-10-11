@@ -6,7 +6,7 @@
     有 `source.json`（有原件）→ 课程；有 `kcs.json` 但没有 `source.json` → 专题
 
 第一个专题是**架构设计**（8 单元，学习设计见
-`../../.ai-memory/workbench-and-arch-design-req.md` 第一、三节）。
+`../../../.ai-memory/workbench-and-arch-design-req.md` 第一、三节）。
 
 ## 为什么骨架写在代码里，而不是让 AI 每次现生成
 
@@ -1422,7 +1422,7 @@ def render_unit(library_root: str, topic: str, unit_id: str) -> str:
             f'<div class="goal"><b>本周目标：</b>{bold(esc(u.get("goal") or ""))}</div>',
             f'<div class="hint">靶子：{esc(u.get("target") or "")} · '
             f'节奏：5 次 × 30~40 分钟 + 周末 1 次 60 分钟评审</div>',
-            # ❌ 本单元那几条错题（判据 ../.ai-memory/mistakes-req.md Q7）。
+            # ❌ 本单元那几条错题（判据 ../../.ai-memory/mistakes-req.md Q7）。
             # 单元页是**现渲染**的，所以直接读账本；没有就不显示。
             mistakes_html.section_html(topic, mistakes.list_of(cdir, lesson)),
 

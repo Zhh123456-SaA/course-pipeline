@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """错题本的界面 —— 总表页 `/_m/<课程>` + 课页/单元页里的那个区块。
 
-判据：`../.ai-memory/mistakes-req.md` Q7（本轮界面）。账本层在 `src/mistakes.py`，
+判据：`../../.ai-memory/mistakes-req.md` Q7（本轮界面）。账本层在 `src/mistakes.py`，
 **这一层只读账本、不写账本**（写走 `/api/mistake`，与页面同一套接口）。
 
 三条硬约束：

@@ -392,7 +392,7 @@ _JS = """
       var nowGrade = st[qid];
       if (!nowGrade) delete st[qid];
       save(); refresh();
-      // ★ 错题本的 **A 档入口**（判据 ../.ai-memory/mistakes-req.md Q3）：
+      // ★ 错题本的 **A 档入口**（判据 ../../.ai-memory/mistakes-req.md Q3）：
       //   点 ❌/🤔 的**同时**告诉服务端，它会往错题本里落一条骨架（题面从账本现取，
       //   不调模型）；点 ✅ 与「取消标记」都不发 —— **不擅自删**他自己本子里的东西。
       //   注意：这一段脚本是**独立的 IIFE**（跟过课件页的 `srvPost` 互相看不见 ——
@@ -1967,7 +1967,7 @@ def build_lesson(course_label: str, chapter: dict, part: str,
 
     `mistakes_by_lesson`：账本里的错题按节分好（键 = lesson id，值 = 那几条）。
     本节有错题时，页头挂一个「❌ 我的错题」区块（判据
-    `../.ai-memory/mistakes-req.md` Q7）—— 做错过的题就在眼前这一页上，
+    `../../.ai-memory/mistakes-req.md` Q7）—— 做错过的题就在眼前这一页上，
     不用再回工作台翻。没有就不挂（每页都来一行「0 条」只是噪音）。
     """
     if mode not in MODES:

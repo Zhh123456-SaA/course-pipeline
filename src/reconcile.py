@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """③ 对账层：把「我写的设计稿」和「靶子工程的现扫事实」**确定性地**比一遍。
 
-判据：`../.ai-memory/workbench-reconcile-req.md`（用户裁决 **A+B 档**）。
+判据：`../../.ai-memory/workbench-reconcile-req.md`（用户裁决 **A+B 档**）。
 
 ## 为什么必须是"确定性"的
 

@@ -76,6 +76,32 @@ check("没有配置也没有环境变量 → 退回 <程序目录>/../学习库"
       libroot.resolve(P1) == os.path.abspath(os.path.join(P1, "..", "学习库")),
       libroot.resolve(P1))
 
+# ★ 2026-10-11 新布局：程序搬进 `<库>\_程序\` 之后，**上一层就是库根**。
+#   没有这一档的话上面那条兜底会算成 `<库>\_程序\学习库`（不存在）——
+#   配置在的时候看不出来，换台电脑/重新克隆就踩到。
+ROOT2 = os.path.join(ROOT, "库根")
+os.makedirs(os.path.join(ROOT2, ".obsidian"), exist_ok=True)          # 它本来就是 Obsidian 库
+P3 = os.path.join(ROOT2, "_程序", "course-pipeline")                  # 程序在库里的 `_程序\` 下
+os.makedirs(P3, exist_ok=True)
+check("★ 上一层像学习库（有 .obsidian）→ 就用上一层",
+      libroot.resolve(P3) == os.path.abspath(ROOT2), libroot.resolve(P3))
+
+ROOT3 = os.path.join(ROOT, "库根2")
+os.makedirs(os.path.join(ROOT3, "某课", ".ledger"), exist_ok=True)
+with open(os.path.join(ROOT3, "某课", ".ledger", "study.json"), "w",
+          encoding="utf-8") as f:
+    f.write("{}")
+P4 = os.path.join(ROOT3, "_程序", "course-pipeline")
+os.makedirs(P4, exist_ok=True)
+check("  另一种像法：底下的课有账本 → 也认（没装 Obsidian 的库照样能用）",
+      libroot.resolve(P4) == os.path.abspath(ROOT3), libroot.resolve(P4))
+
+P5 = os.path.join(ROOT, "空地方", "程序")
+os.makedirs(P5, exist_ok=True)
+check("  上一层什么都不像 → 老老实实退回 <程序目录>/../学习库",
+      libroot.resolve(P5) == os.path.abspath(os.path.join(P5, "..", "学习库")),
+      libroot.resolve(P5))
+
 # ---------------------------------------------------------------- 2 配置文件
 
 libroot.write_config(P1, r"D:\学习库")

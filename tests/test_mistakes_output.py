@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 """错题本的**输出**（commit 3：Obsidian 笔记 + Anki 卡片）的测试。
 
-判据：`../.ai-memory/mistakes-req.md` Q8。要守的东西：
+判据：`../../.ai-memory/mistakes-req.md` Q8。要守的东西：
 
 1. **讲次笔记里按页挂**：错题必须挂在**你做错的那一页**下面（复习到那一页就看得见）；
 2. **`gen:begin/end` 之外一个字都不许改**：他手写的东西程序永远不动；

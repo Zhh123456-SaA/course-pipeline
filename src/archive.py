@@ -33,10 +33,15 @@ from typing import Any, Iterable
 
 from ledger import atomic_write_json, load_json
 
-#: 批注数据源（用户实际在用的那份）。可被 --ann-root 覆盖。
+#: 批注数据源（**按顺序取，先命中的先用**）。可被 --ann-root 覆盖。
+#: ① 程序搬家后的真源（2026-10-11 起：ppt-deepreader 跟流水线一起搬进 `<库>\_程序\`）；
+#: ② 相对兜底 —— 程序在 `_程序\` 下时，`src\..\..\ppt-deepreader\.pdw_work` 正好指向 ①；
+#: ③ 老位置 `D:\1\ppt-deepreader`（运行/交付副本，用户要求**原地保留不删**）：
+#:    将来若又用它批注，那些批注照样收得到；目录不在就自动跳过，不会报错。
 DEFAULT_ANN_ROOTS = [
-    r"D:\1\ppt-deepreader\.pdw_work",
+    r"D:\学习库\_程序\ppt-deepreader\.pdw_work",
     os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "ppt-deepreader", ".pdw_work")),
+    r"D:\1\ppt-deepreader\.pdw_work",
 ]
 
 CROP_SUFFIX = "_crop.jpg"

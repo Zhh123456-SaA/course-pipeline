@@ -237,7 +237,7 @@ def build_cards_from_threads(course: str, lesson_label: str, source_file: str,
                     continue
             # 框里读出来的原文当语境（有就用，没有就纯问题 —— 不硬凑）
             ctx = (t.get("sel") or "").strip()
-            # ★ 自动搜来的配图（判据 ../.ai-memory/web-images-req.md）：
+            # ★ 自动搜来的配图（判据 ../../.ai-memory/web-images-req.md）：
             #   一段对话里的图**只挂在第一张做出来的卡**上（否则同一张图出三张卡），
             #   并把出处写进卡背 —— 用户拍的版权口径是"必须标出处"。
             back_txt, card_pic = back, None
@@ -280,7 +280,7 @@ def _esc(s: str) -> str:
 
 # ---------------------------------------------------------------- ❌ 错题 → 卡片
 #
-# 判据 `../.ai-memory/mistakes-req.md` Q8：一条错题一张卡，
+# 判据 `../../.ai-memory/mistakes-req.md` Q8：一条错题一张卡，
 # **正面 = 题面（+ 出处）**，**背面 = 错步 + 错因 + 订正** ——
 # 「我上次错在哪」比「正确答案」更值钱（这也是用户选 A+B 档的初衷）。
 #

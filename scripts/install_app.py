@@ -71,7 +71,8 @@ def make_shortcut(desktop: str, target: str, args: str, icon: str,
 
     **注意引号**：.lnk 的参数里带空格的路径必须自己加引号，否则 Windows 会
     把它拆成两个参数 —— 而 `pythonw` 会拿第一个当脚本名，直接报"找不到文件"。
-    （本文件路径里就有空格：`D:\\deepseek harness\\...`。）
+    （本机程序路径是 `D:\\学习库\\_程序\\course-pipeline\\...`，没有空格；
+    但换台电脑放到 `D:\\Program Files\\...` 之类的地方就会踩这条。）
     """
     lnk = os.path.join(desktop, f"{NAME}.lnk")
     ps = (

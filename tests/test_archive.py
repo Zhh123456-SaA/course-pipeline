@@ -35,7 +35,7 @@ import _pick  # noqa: E402
 COURSE = "物理"
 LIB = os.path.join(_pick.library_root(PROJ), COURSE)
 NOTE = os.path.join(LIB, "notes", "05第五讲-动力学1_2026.md")
-ANN_ROOTS = [r"D:\1\ppt-deepreader\.pdw_work"]
+ANN_ROOTS = [r"D:\学习库\_程序\ppt-deepreader\.pdw_work"]
 
 sys.path.insert(0, os.path.join(PROJ, "vendor"))
 sys.path.insert(0, os.path.join(PROJ, "src"))
