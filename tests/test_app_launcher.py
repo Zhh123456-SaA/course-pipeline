@@ -350,6 +350,32 @@ check("★ 日志里写明「已经有人在听 → 不再起第二个」",
       any("已经有人在听" in m for m in _calls.get("log", [])),
       str(_calls.get("log")))
 
+# 端口后面**是别的程序**（不是我们的服务）→ 不该开一个永远连不上的窗口，要明说端口冲突
+_calls.clear()
+_old_owned0 = A._port_owned_by_us
+A.probe = lambda **kw: {"link": True, "http": False, "tcp_ms": 20.0, "http_ms": 3000.0}
+A.wait_up_hard = _fake_wait
+A._listener_pid = lambda port=None: 55555          # 别的程序（不是 run.py serve）
+A._port_owned_by_us = lambda pid: False
+A.start_server = lambda: (_calls.setdefault("spawned", True), _FakeProc())[1]
+A._run_window = lambda started: (_calls.setdefault("window", started), 0)[1]
+_opened: list = []
+_old_open = A._open
+A._open = lambda p: _opened.append(p)
+_old_failpage = A.FAIL_PAGE
+A.FAIL_PAGE = os.path.join(tempfile.gettempdir(), "fail-page-port-clash.html")
+try:
+    _rc5 = A.main()
+finally:
+    (A.probe, A.wait_up_hard, A.start_server, A._run_window, A.log,
+     A._listener_pid) = _saved
+    A._port_owned_by_us = _old_owned0
+    A._open = _old_open
+    A.FAIL_PAGE = _old_failpage
+check("★ 端口被**别的程序**占着时：不开窗（开了也连不上），改打开失败页说清端口冲突",
+      _rc5 == 1 and len(_opened) == 1 and not _calls.get("spawned"),
+      f"rc={_rc5} opened={_opened} spawned={_calls.get('spawned')}")
+
 # 第二轮等到了（服务只是慢）→ 照常开窗，且**仍然没起第二个**
 _calls.clear()
 A.probe = lambda **kw: {"link": True, "http": False, "tcp_ms": 40.0, "http_ms": 3000.0}

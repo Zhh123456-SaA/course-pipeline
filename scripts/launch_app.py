@@ -449,9 +449,19 @@ def main() -> int:
             _waited = time.time() - _t0
             if ok0:
                 log(f"服务已就绪（它本来就在跑，等了 {_waited:.1f} 秒）")
-            else:
-                log(f"它没答话（等了 {_waited:.1f} 秒；HTTP 探测被拦？服务其实在跑）"
-                    f"→ 立刻开窗，让浏览器自己重试；服务恢复后刷新即可")
+                return _run_window(None)
+
+            # 等了还是没答话：**先弄清端口后面到底是谁** ——
+            #   · 是我们的服务（或查不出来）→ 开窗，让浏览器自己重试（黑障会过去）
+            #   · 是**别的程序**占着 → 开窗只会看到一个永远连不上的页面，
+            #     不如明说端口冲突，让用户知道该关掉谁（否则他会以为又坏了）
+            holder = _listener_pid()
+            if holder and not _port_owned_by_us(holder):
+                log(f"端口后面是别的程序（pid {holder}）→ 端口冲突，不开窗")
+                _open(fail_page("端口被别的程序占着", ev, holder))
+                return 1
+            log(f"它没答话（等了 {_waited:.1f} 秒；HTTP 探测被拦？服务其实在跑）"
+                f"→ 立刻开窗，让浏览器自己重试；服务恢复后刷新即可")
             return _run_window(None)
 
         started = start_server()
