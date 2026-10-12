@@ -58,7 +58,7 @@ check("★ 本机能找到 Edge（否则退回默认浏览器，只是会带地�
 check("  ping 不会因为服务没起就炸",
       A.ping(timeout=0.3) in (True, False))
 check("  等不到服务时 wait_up 会**超时返回 False**，不会死等",
-      A.wait_up(seconds=0.5) in (True, False))
+      A.wait_up(seconds=0.5)[0] in (True, False))
 
 # ------------------------------------------------ 2.1 「服务答得慢」也算起来了
 #
@@ -93,21 +93,21 @@ _old_url = A.URL
 A.URL = f"http://127.0.0.1:{_sport}/"
 try:
     _Slow.delay = 0.0
-    check("  快服务直接等到", A.wait_up(seconds=3) is True)
+    check("  快服务直接等到", A.wait_up(seconds=3)[0] is True)
     _Slow.delay = 2.5
     check("★ 服务答得慢（每次 2.5 秒）也能等到 —— 原来 1 秒超时会永远探不到",
-          A.wait_up(seconds=8, timeout=3.0) is True)
+          A.wait_up(seconds=8, timeout=3.0)[0] is True)
     # 比单次探测超时（3 秒）还慢 → 第一轮必然等不到，只能靠最后那次长探测
     _Slow.delay = 4.5
     _slow = A.wait_up_hard(seconds=0.5)
     check("★ wait_up_hard：第一轮没等到、补一次长探测才通 → 标出「很慢」",
-          _slow == (True, True), str(_slow))
+          _slow[:2] == (True, True), str(_slow[:2]))
     _srv.shutdown()
     _srv.server_close()
     _time.sleep(0.3)
     _dead = A.wait_up_hard(seconds=0.5)
     check("★ wait_up_hard：真没服务时才判失败（也不长死等）",
-          _dead == (False, False), str(_dead))
+          _dead[:2] == (False, False), str(_dead[:2]))
 finally:
     A.URL = _old_url
     try:
@@ -124,6 +124,140 @@ with open(A.SERVER_LOG, encoding="utf-8") as _f:
     _left = _f.read()
 check("★ 每次启动把服务日志**截断**（否则失败页显示的是几个月前的旧报错）",
       _left == "", repr(_left[:40]))
+
+# ------------------------------------------------ 2.3 故障分层：TCP 与 HTTP 分开探
+#
+# ★★ 2026-10-12 实测事故（这组测试的来由）：桌面图标报「服务 90 秒内没有响应」，
+#   而那个服务进程**一直在跑、一直在监听 8021**（pid 46284 活到现在），
+#   `.app-server.log` 是 0 字节（它连一句都没写出来）。旧版启动器只有一路
+#   HTTP 探测，于是不管哪一层坏了都说同一句「服务 90 秒内没有响应」，
+#   失败页给的三个猜测（端口被占 / 机器卡 / Python 坏了）里没一个对得上。
+#   本机装着深信服 aTrust 的内核网络过滤驱动（SdpNetFilter1.sys），
+#   环回流量也会被它拦 —— 那种时候「端口在听但连不上」是**预期形状**。
+#
+# 这里用**真 socket** 造出那个形状（参数化，不绑死时间），断言两件事：
+#   ① 启动器能分辨「链路」与「服务」；
+#   ② 失败页给的处置**说的是那一种**，不再端出三个猜测。
+import socket as _socket  # noqa: E402
+
+_srv2 = _socket.socket(_socket.AF_INET, _socket.SOCK_STREAM)
+_srv2.bind(("127.0.0.1", 0))
+_srv2.listen(1)
+_port2 = _srv2.getsockname()[1]
+_old_url2 = A.URL
+_old_port2 = A.PORT
+A.URL = f"http://127.0.0.1:{_port2}/"
+A.PORT = _port2
+#: 攒着「接受但永不响应」的连接，别让它们被提前回收
+_keep: list = []
+
+
+def _drain_but_never_answer(timeout: float = 0.4) -> None:
+    """收下连接、**一个字都不回** —— 「端口在听、服务不答」就是这个形状。
+
+    有界：只在这个窗口内 accept，绝不死等（测试不能有挂住的可能）。
+    """
+    _srv2.settimeout(timeout)
+    t_end = _time.time() + timeout
+    while _time.time() < t_end:
+        try:
+            c, _ = _srv2.accept()
+            _keep.append(c)                     # 拿着不放，也不 close
+        except (TimeoutError, OSError):
+            return
+
+
+try:
+    _drain_but_never_answer(0.4)
+    _ev = A.probe(tcp_timeout=0.5, http_timeout=0.5)
+    check("★ 端口在听、服务不答时：TCP 探得到（链路层结论 = 通）",
+          _ev["link"] is True, str(_ev))
+    check("★ 同一时刻 HTTP 探不到（服务层结论 = 卡住）",
+          _ev["http"] is False, str(_ev))
+    _d = A.diagnose(_ev, None)
+    check("★ 结论落在「服务在跑、只是还没答上话」这一档（不再笼统说『没响应』）",
+          "正在跑" in _d["verdict"] or "还没答上" in _d["verdict"], str(_d))
+    _vals = A.wait_up_hard(seconds=0.5, tcp_timeout=0.5)
+    check("★ wait_up_hard 返回三件：起来了没 / 是不是慢 / **现场证据**",
+          len(_vals) == 3 and _vals[0] is False and _vals[2]["link"] is True,
+          str(_vals))
+finally:
+    for _c in _keep:
+        try:
+            _c.close()
+        except OSError:
+            pass
+    _keep.clear()
+    _srv2.close()
+    A.URL = _old_url2
+    A.PORT = _old_port2
+    _time.sleep(0.2)
+
+# 「端口后面真没东西」这一档，**不能在真网络上测**：实测这台机器上，一个刚释放的
+# 临时端口再连上去会**被接住然后不答**（连试 3 次都一样，'link': True）。
+# 多半是本机那个内核网络过滤驱动（aTrust 的 SdpNetFilter1.sys）接管了连向
+# 未监听端口的连接 —— 那正好是这台机器的真实脾气，不是我们代码能决定的。
+# 所以：**真网络那两条保留在上面的「端口在听、服务不答」里**（那才是事故形状），
+# 这一档改成**确定性注入**（连接直接失败），验的是 probe 把失败如实报出来。
+_old_tcp = A.tcp_open
+_old_ping = A.ping
+A.tcp_open = lambda **kw: False                      # 连接一律失败
+A.ping = lambda **kw: False                          # HTTP 也一律答不上
+try:
+    _ev_dead = A.probe(tcp_timeout=0.5, http_timeout=0.5)
+finally:
+    A.tcp_open = _old_tcp
+    A.ping = _old_ping
+check("★ 端口后面真没东西时：link/HTTP 都报 False（两层都能分辨）",
+      _ev_dead["link"] is False and _ev_dead["http"] is False, str(_ev_dead))
+
+_dd = A.diagnose({"link": False, "http": False, "tcp_ms": 100.0,
+                  "http_ms": 3000.0}, None)
+check("  这一档的结论是「服务没能起来」，并指向 .app-server.log / 机器被占满",
+      "没能起来" in _dd["verdict"] and "CPU" in _dd["advice"], str(_dd))
+
+# 慢到逼近超时 = 被拦住（不是"没人听"）—— 这是 aTrust 那种拦法的指纹
+_dt = A.diagnose({"link": True, "http": False, "tcp_ms": 2900.0, "http_ms": 3000.0}, None)
+check("★ TCP 慢到逼近超时 → 判成「环回被拦住」，并点名 aTrust",
+      "拦住" in _dt["verdict"] and "aTrust" in _dt["advice"], str(_dt))
+
+# 失败页：说清「探测到了什么」+ 给那一种的处置（旧版是三个猜测）
+_old_fail = A.FAIL_PAGE
+A.FAIL_PAGE = os.path.join(tempfile.gettempdir(), "fail-page-test.html")
+try:
+    _p = A.fail_page("服务 90 秒内没有响应",
+                     {"link": True, "http": False, "tcp_ms": 120.0, "http_ms": 3000.0},
+                     started_pid=46284)
+    _html = open(_p, encoding="utf-8").read()
+finally:
+    A.FAIL_PAGE = _old_fail
+check("★ 失败页写明 TCP 探测结果（用户一眼知道是哪一层坏了）",
+      "TCP 连接" in _html, _html[:200])
+check("★ 失败页给「你现在只要做」的一句话（不是三个猜测）",
+      "你现在只要做" in _html, "")
+check("★ 失败页带上 pid（对着任务管理器能认人）", "46284" in _html, "")
+check("★ 失败页提供「再试一次」链接（服务其实活着时直接就能进）",
+      f'href="{A.URL}"' in _html, "")
+check("★★ 失败页不再端出「Python 环境坏了」这种无从下手的猜测",
+      "Python 环境坏了" not in _html, "")
+
+# 起服务时强制不缓冲 —— 否则 pythonw 的块缓冲能把日志吞掉（实测 0 字节）
+_real_popen = A.subprocess.Popen
+_seen_env: dict = {}
+
+
+class _FakePopen:
+    def __init__(self, cmd, **kw):
+        _seen_env.update(kw.get("env") or {})
+
+
+A.subprocess.Popen = _FakePopen
+try:
+    A.start_server()
+finally:
+    A.subprocess.Popen = _real_popen
+check("★★ 起服务时带上 PYTHONUNBUFFERED=1（日志不再被块缓冲吞成 0 字节）",
+      _seen_env.get("PYTHONUNBUFFERED") == "1", str(_seen_env.get("PYTHONUNBUFFERED")))
 
 # ---------------------------------------------------------------- 3 安装产物
 

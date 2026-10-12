@@ -18,6 +18,7 @@
 from __future__ import annotations
 
 import os
+import socket
 import subprocess
 import sys
 import time
@@ -61,34 +62,91 @@ def ping(timeout: float = 1.0) -> bool:
         return False
 
 
-def wait_up(seconds: float = 25.0, timeout: float = 3.0) -> bool:
-    """等服务工作（每次探测给 3 秒）。等不到就超时返回 False，**绝不死等**。
+def tcp_open(host: str = "127.0.0.1", port: int = PORT,
+             timeout: float = 3.0) -> bool:
+    """**只连 TCP、不问 HTTP**：端口后面有没有东西在听？
+
+    ★★ 为什么非要有这一步（2026-10-12 实测事故）：那天「学习库没起来」，
+    服务进程其实**一直在跑、一直在监听**（pid 46284 活到现在），可启动器的
+    HTTP 探测连 90 秒都探不到 —— 因为启动器只会问「/api/ping 答不答」，
+    答不上来就只有一句话：「服务 90 秒内没有响应」，而那页给的三个猜测
+    （端口被占 / 机器卡 / Python 坏了）里没有一个是真的。
+
+    加这一路探测，就能把故障**分成两层**，各自给对的处置：
+      · TCP 都连不上  → **链路**被拦（本机装着深信服 aTrust 的内核网络过滤驱动
+        `SdpNetFilter1.sys`，环回流量也会被它拦）；服务可能完全无辜。
+      · TCP 通、HTTP 不答 → **服务自己**卡住了（那才该去看 .app-server.log）。
+    探测本身也要能扛住卡顿：连不上时用 1 秒快探（别把 90 秒全耗在一次连接上），
+    上面再加一层兜底，保证**绝不抛异常、绝不死等**。
+    """
+    t0 = time.time()
+    budget = max(0.2, float(timeout))
+    while True:
+        left = t0 + budget - time.time()
+        if left <= 0:
+            return False
+        try:
+            with socket.create_connection((host, port), timeout=min(1.0, left)):
+                return True
+        except OSError:
+            if time.time() - t0 >= budget:
+                return False
+
+
+def probe(tcp_timeout: float = 3.0, http_timeout: float = 3.0) -> dict:
+    """探一次，返回**这一课的证据**（给失败页用，也给判断用）。
+
+    返回 dict：
+      · ``link``：TCP 通不通（False 且 ``tcp_ms`` 逼近超时 = 链路被拦的典型形状）
+      · ``http``：/api/ping 答不答
+      · ``tcp_ms`` / ``http_ms``：各花了多久
+    """
+    t0 = time.time()
+    link = tcp_open(timeout=tcp_timeout)
+    tcp_ms = (time.time() - t0) * 1000
+    t1 = time.time()
+    http = ping(timeout=http_timeout)
+    return {"link": link, "http": http, "tcp_ms": tcp_ms,
+            "http_ms": (time.time() - t1) * 1000}
+
+
+def wait_up(seconds: float = 25.0, timeout: float = 3.0,
+            tcp_timeout: float = 3.0) -> tuple[bool, dict]:
+    """等服务工作（每次探测给 3 秒）。等不到就超时返回，**绝不死等**。
 
     ★ 2026-10-11 实测事故：启动器连等 90 秒都没等到，于是弹出「学习库没起来」，
     可那时服务**其实已经在监听、/api/ping 17 毫秒就回**。同一台机器上冷启动
     连测 3 次都是 0.5 秒 —— 说明那次是**偶发卡顿**（机器忙、杀软扫描之类），
     而原来 1 秒的探测超时太紧：一卡就永远探不到，白等 90 秒还吓用户一跳。
     所以探测放宽到 3 秒；90 秒仍等不到，再补一次长探测（见 wait_up_hard）。
+
+    返回 ``(起来没, 最后一次探测的证据)`` —— 证据是给失败页用的：
+    「TCP 通不通」决定了这次到底该怪服务还是怪链路。
     """
+    last = {"link": False, "http": False, "tcp_ms": 0.0, "http_ms": 0.0}
     end = time.time() + seconds
     while time.time() < end:
-        if ping(timeout=timeout):
-            return True
+        last = probe(tcp_timeout=tcp_timeout, http_timeout=timeout)
+        if last["http"]:
+            return True, last
         time.sleep(0.4)
-    return False
+    return False, last
 
 
-def wait_up_hard(seconds: float = 90.0) -> tuple[bool, bool]:
-    """等服务工作。返回 (起来了没, 是不是慢得离谱)。
+def wait_up_hard(seconds: float = 90.0,
+                 tcp_timeout: float = 3.0) -> tuple[bool, bool, dict]:
+    """等服务工作。返回 ``(起来了没, 是不是慢得离谱, 最后一次探测的证据)``。
 
     最后**再补一次 10 秒的长探测**：只要它还能答，就别把「没起来」那页甩给用户
     —— 用户看到的“失败”，十次里有九次是启动器自己没耐心。
     """
-    if wait_up(seconds=seconds):
-        return True, False
-    if ping(timeout=10.0):
-        return True, True
-    return False, False
+    ok, last = wait_up(seconds=seconds, tcp_timeout=tcp_timeout)
+    if ok:
+        return True, False, last
+    last = probe(tcp_timeout=tcp_timeout, http_timeout=10.0)
+    if last["http"]:
+        return True, True, last
+    return False, False, last
 
 
 def find_edge() -> str:
@@ -126,44 +184,120 @@ def server_log_handle():
 
 
 def start_server() -> subprocess.Popen | None:
-    """起服务，**把它的输出留下来**（App 模式下没有控制台，出事只能靠这个文件）。"""
+    """起服务，**把它的输出留下来**（App 模式下没有控制台，出事只能靠这个文件）。
+
+    ★ `PYTHONUNBUFFERED=1`（2026-10-12 加）：pythonw 的 stdout 是个**文件**，
+    Python 默认块缓冲（攒够一块才落盘）。实测事故：启动失败了，
+    `.app-server.log` 却是 **0 字节** —— 失败页上「服务自己的输出」那一栏
+    什么都没得显示，等于把唯一一份现场证据丢了。强制不缓冲之后，
+    服务走到哪一步、哪一步炸的，日志里立刻就能看见。
+    """
     out = server_log_handle()
+    env = dict(os.environ)
+    env["PYTHONUNBUFFERED"] = "1"
     try:
         log(f"起服务：{pythonw()} run.py serve --port {PORT}")
         return subprocess.Popen(
             [pythonw(), os.path.join(ROOT, "run.py"), "serve", "--port", str(PORT)],
-            cwd=ROOT, stdout=out, stderr=subprocess.STDOUT,
+            cwd=ROOT, stdout=out, stderr=subprocess.STDOUT, env=env,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     except OSError as e:
         log(f"起服务失败：{type(e).__name__}: {e}")
         return None
 
 
-def fail_page(reason: str) -> str:
+def diagnose(ev: dict | None, started_pid: int | None = None) -> dict:
+    """按**探测到的事实**给结论与下一步。**纯函数**（测试直接喂各种失败形状）。
+
+    用户看到「学习库没起来」时，他要的不是三个猜测，而是「这次是哪种、我该做啥」。
+    所以要分辨的层次是：**链路**（TCP 通不通）→ **服务**（HTTP 答不答）
+    → **进程**（还活着吗）。三层各自结论不同、处置也不同。
+
+    ★ 反例（2026-10-12 那次）：服务一直在监听、TCP 一探就通，而旧版只写
+    「服务 90 秒内没有响应」+ 三个猜测，全是错的 —— 用户照它排查只会更糊涂。
+    """
+    ev = ev or {}
+    link = bool(ev.get("link"))
+    http = bool(ev.get("http"))
+    tcp_to = float(ev.get("tcp_ms") or 0) >= 2500   # 逼近 3 秒 = 不是"没人听"，是"被拦住"
+    pid = f"pid {started_pid}" if started_pid else "服务进程"
+
+    if http:
+        return {"verdict": "服务其实是好的（只是启动器刚才没探到）",
+                "advice": "直接点下面的按钮就能用；这次不影响你的数据。",
+                "facts": [f"HTTP /api/ping：通（{float(ev.get('http_ms') or 0):.0f} 毫秒）"]}
+
+    if link and tcp_to:
+        return {"verdict": "端口在听，但连上去要很久 —— 典型的「环回被拦住」",
+                "advice": "这台机器上跑着深信服 aTrust（内核网络过滤驱动）。"
+                          "先退出/重连 aTrust（或等 1~2 分钟），再双击一次桌面图标；"
+                          "服务本身没问题，不用重装。",
+                "facts": [f"TCP 连接：拿下了但很慢（{float(ev.get('tcp_ms') or 0):.0f} 毫秒）"]}
+
+    if link:
+        return {"verdict": f"服务**正在跑**（{pid}），只是还没答上话"
+                           "（像是刚起来、或那一刻机器很卡）",
+                "advice": "等半分钟，直接点下面的按钮 —— 服务还在，不用重开。",
+                "facts": [f"TCP 连接：通（{float(ev.get('tcp_ms') or 0):.0f} 毫秒）",
+                          "HTTP /api/ping：没答上"]}
+
+    why = ("TCP 连接：超时 —— 不像「没人听」，更像**环回流量被拦住**"
+           if tcp_to else
+           "TCP 连接：被拒绝（这个端口后面大概没有东西在听）")
+    advice = ("先退出/重连 aTrust（深信服）或重启电脑，再双击图标；"
+              "还不行就看下面的 .app-server.log 有没有报错。"
+              if tcp_to else
+              "若「服务自己的输出」是**空的**，说明它连一句都没来得及写就被打断了："
+              "多半是那一刻机器被占满（杀软扫描 / 别的程序吃满 CPU）——"
+              "再双击一次图标通常就好。")
+    return {"verdict": "服务没能起来（或者起来前就被打断了）",
+            "advice": advice,
+            "facts": [why, "HTTP /api/ping：没答上"]}
+
+
+def fail_page(reason: str, ev: dict | None = None,
+              started_pid: int | None = None) -> str:
     """起不来时给一个**本地**说明页（绝不打开一个还没起来的网址 —— 那只会
-    显示「拒绝连接」，用户完全不知道发生了什么）。"""
+    显示「拒绝连接」，用户完全不知道发生了什么）。
+
+    ★ 2026-10-12 改：先说清「探测到了什么」（TCP / HTTP / pid），再给**那一种**
+    的处置 —— 取代原来那句「服务 90 秒内没有响应」加三个猜测。
+    """
     tail = ""
     try:
         with open(SERVER_LOG, encoding="utf-8", errors="replace") as f:
             tail = f.read()[-4000:]
     except OSError:
         tail = "（没有服务输出）"
+    d = diagnose(ev, started_pid)
+    facts = "".join(f"<li>{f}</li>" for f in d["facts"])
+    facts = f"<ul class=facts>{facts}</ul>" if facts else ""
     html = f"""<!DOCTYPE html><html lang=zh-CN><head><meta charset=utf-8>
 <title>学习库没起来</title><style>
 body{{font:15px/1.7 -apple-system,"Segoe UI","Microsoft YaHei",sans-serif;
 background:#16181c;color:#e8e6e3;max-width:820px;margin:40px auto;padding:0 20px}}
 pre{{background:#1c1f24;border:1px solid #2c3036;border-radius:10px;padding:12px;
 overflow:auto;font-size:12.5px;color:#c7cdd4;max-height:50vh}}
-b{{color:#e0c675}} code{{color:#7fc9a0}}</style></head><body>
+b{{color:#e0c675}} code{{color:#7fc9a0}}
+.diag{{background:#1c1f24;border:1px solid #2c3036;border-radius:10px;
+padding:14px 18px;margin:18px 0}}
+.diag h3{{margin:0 0 8px;color:#e8e6e3;font-size:16px}}
+.facts{{margin:8px 0 0;padding-left:20px;color:#9aa3ad;font-size:13.5px}}
+.try{{display:inline-block;margin-top:10px;padding:10px 18px;border-radius:8px;
+background:#2f6f4f;color:#eaf6ef;text-decoration:none;font-weight:600}}
+</style></head><body>
 <h1>学习库没起来</h1>
-<p><b>原因</b>：{reason}</p>
+<div class=diag>
+  <h3>结论：{d['verdict']}</h3>
+  <p style="margin:6px 0"><b>你现在只要做</b>：{d['advice']}</p>
+  {facts}
+  <a class=try href="{URL}">再试一次（打开工作台）</a>
+</div>
+<p style="color:#9aa3ad">给排查用的一行记录：{reason}</p>
 <p>两个日志文件（记事本直接打开就能看）：<br>
 <code>{LOG}</code><br><code>{SERVER_LOG}</code></p>
 <h3>服务自己的输出（最后 4000 字）</h3><pre>{tail}</pre>
-<p>常见原因：① 端口 {PORT} 被另一个服务占着（把别的黑窗口关掉再试）；
-② 当时机器很卡（杀软扫描、别的程序占满 CPU）—— <b>再双击一次图标通常就好了</b>；
-③ Python 环境坏了。</p>
-<p><b>注意</b>：下面的输出是<b>这一次</b>启动的（每次启动都会重写它），
+<p><b>注意</b>：上面的输出是<b>这一次</b>启动的（每次启动都会重写它），
 不会再拿上一次的旧报错误导你。</p>
 </body></html>"""
     try:
@@ -215,25 +349,72 @@ def stop_server(proc: subprocess.Popen | None) -> None:
             pass
 
 
+def _port_owned_by_us(pid: int) -> bool:
+    """端口背后那个进程，是不是我们自己（同一个 run.py）？
+
+    「TCP 通、HTTP 不答」还分两种：自己的服务卡住了（该等），或者**别的程序
+    占着 8021**（该关掉它）。分不清就会给错建议，所以这里问一句命令行。
+    拿不到就返回 False（宁可说"不是我们"，也不要瞎认领）。
+    """
+    try:
+        r = subprocess.run(
+            ["powershell", "-NoProfile", "-Command",
+             f"(Get-CimInstance Win32_Process -Filter \"ProcessId={int(pid)}\").CommandLine"],
+            capture_output=True, text=True, timeout=10, encoding="utf-8",
+            errors="replace")
+        return "run.py" in (r.stdout or "") and "serve" in (r.stdout or "")
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return False
+
+
 def main() -> int:
     log("=" * 50)
-    log(f"启动：ping={ping()} edge={find_edge() or '（没找到）'}")
+    ev0 = probe()
+    log(f"启动：ping={ev0['http']} tcp={ev0['link']} edge={find_edge() or '（没找到）'}")
     started = None
-    if not ping():
+    if not ev0["http"]:
         started = start_server()
         # ★ 等久一点：冷启动要加载引擎和真源（实测 0.5 秒，但机器忙时会飘）。
         #   宁可多等，也不要在「快好了」的时候放弃 —— 这正是 wait_up_hard 的理由。
-        ok2, slow = ((False, False) if started is None
-                     else wait_up_hard(seconds=90))
+        ok2, slow, ev = ((False, False, {"link": False, "http": False, "tcp_ms": 0.0,
+                                         "http_ms": 0.0})
+                         if started is None
+                         else wait_up_hard(seconds=90, tcp_timeout=5.0))
         if not ok2:
             why = ("启动器没能把服务拉起来" if started is None
                    else "服务 90 秒内没有响应")
-            log(f"失败：{why}")
-            page = fail_page(why)
-            _open(page)
+            d = diagnose(ev, started.pid if started else None)
+            log(f"失败：{why}｜{d['verdict']}｜TCP={ev.get('link')} "
+                f"tcp_ms={float(ev.get('tcp_ms') or 0):.0f} pid="
+                f"{started.pid if started else '-'}")
+            # ★ 服务其实在跑（TCP 通）就别甩失败页 —— 那页只会吓人一跳。
+            #   分两种：端口后面是我们自己人（刚起来、还在加载 → 耐心等），
+            #   还是**别人占着端口**（那是端口冲突，得明说）。
+            if ev.get("link"):
+                if started and not _port_owned_by_us(started.pid):
+                    log("端口后面不是我们的服务 → 端口被别的程序占着")
+                    _open(fail_page("端口被别的程序占着", ev, started.pid))
+                    return 1
+                if started:
+                    log("服务在跑但还没答上话 → 再给它 90 秒（不打开失败页）")
+                    ok3, _slow3, ev3 = wait_up_hard(seconds=90, tcp_timeout=5.0)
+                    if ok3:
+                        log("服务已就绪（第二轮才等到）")
+                        return _run_window(started)
+                    ev = ev3
+                    d = diagnose(ev, started.pid)
+                    log(f"第二轮也没等到｜{d['verdict']}")
+                    _open(fail_page("服务 180 秒内没有响应", ev, started.pid))
+                    return 1
+            _open(fail_page(why, ev, started.pid if started else None))
             return 1
         log("服务已就绪" + ("（很慢：第一轮 90 秒没等到，补探测才通）" if slow else ""))
 
+    return _run_window(started)
+
+
+def _run_window(started: subprocess.Popen | None) -> int:
+    """开应用窗口、等它关掉、再停掉我们起的服务。"""
     edge = find_edge()
     if not edge:
         log("没找到 Edge → 退回默认浏览器（会有地址栏）")
