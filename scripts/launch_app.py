@@ -376,12 +376,54 @@ def _port_owned_by_us(pid: int) -> bool:
         return False
 
 
+def _listener_pid(port: int | None = None) -> int | None:
+    """这个端口背后是谁在听？（拿不到就 None，绝不猜）"""
+    try:
+        r = subprocess.run(
+            ["powershell", "-NoProfile", "-Command",
+             f"(Get-NetTCPConnection -State Listen -LocalPort {int(port or PORT)} "
+             f"-ErrorAction SilentlyContinue | Select-Object -First 1 "
+             f"-ExpandProperty OwningProcess)"],
+            capture_output=True, text=True, timeout=15, encoding="utf-8",
+            errors="replace")
+        txt = (r.stdout or "").strip()
+        return int(txt) if txt.isdigit() else None
+    except (OSError, ValueError, subprocess.TimeoutExpired):
+        return None
+
+
 def main() -> int:
+    """双击桌面图标走的就这一条。
+
+    ★★ 2026-10-12 12:13 实测事故（这条判据的来由）：用户双击时**环回正被卡住**，
+    探到的是 `ping=False tcp=True` —— 而旧逻辑只看 HTTP，探不到就**又去起一个服务**。
+    可 8021 上原来那个（pid 46284）还在听，新起的那个撞端口**当场死掉**：
+
+        端口 8021 已经有一个服务在跑了（[WinError 10048] …）
+
+    于是启动器对着一个刚死掉的进程**空等 90 秒**，窗口一直不开，用户看到的就是
+    「双击了，无事发生」。**正确处置**：TCP 已经有人在听 → 说明服务是活的，
+    别再去起第二个（起了也必然撞端口）；等它答话，等不到就直接开窗
+    （最坏是 Edge 先显示"拒绝连接"，刷新一次即可）。
+    """
     log("=" * 50)
     ev0 = probe()
     log(f"启动：ping={ev0['http']} tcp={ev0['link']} edge={find_edge() or '（没找到）'}")
     started = None
     if not ev0["http"]:
+        if ev0["link"]:
+            # 端口后面已经有东西在听了 —— 那多半就是我们的服务（只是还没答上话/
+            # 或被过滤驱动拦住）。**不去起第二个**：起了也会撞端口死掉，白白空等。
+            log("8021 已经有人在听 → 不再起第二个服务，等它答话")
+            ok0, _slow0, ev = wait_up_hard(seconds=90, tcp_timeout=5.0)
+            if ok0:
+                log("服务已就绪（它本来就在跑）")
+            else:
+                # 等不到也照样开窗：服务在跑、窗口在开，最坏是先显示"拒绝连接"，
+                # 刷一下就好 —— 比甩一页「学习库没起来」友好得多。
+                log("等了 90 秒它也没答上话（链路被拦？）→ 仍然开窗，让浏览器自己重试")
+            return _run_window(None)
+
         started = start_server()
         # ★ 等久一点：冷启动要加载引擎和真源（实测 0.5 秒，但机器忙时会飘）。
         #   宁可多等，也不要在「快好了」的时候放弃 —— 这正是 wait_up_hard 的理由。
@@ -396,25 +438,26 @@ def main() -> int:
             log(f"失败：{why}｜{d['verdict']}｜TCP={ev.get('link')} "
                 f"tcp_ms={float(ev.get('tcp_ms') or 0):.0f} pid="
                 f"{started.pid if started else '-'}")
-            # ★ 服务其实在跑（TCP 通）就别甩失败页 —— 那页只会吓人一跳。
-            #   分两种：端口后面是我们自己人（刚起来、还在加载 → 耐心等），
-            #   还是**别人占着端口**（那是端口冲突，得明说）。
+            # 首探时链路是**不通**的，可等到这里 TCP 又通了：说明端口后面确实有人在听
+            # （我们的服务起来了、或者被别的程序占着），这时**不能再起第二个**。
             if ev.get("link"):
-                if started and not _port_owned_by_us(started.pid):
-                    log("端口后面不是我们的服务 → 端口被别的程序占着")
-                    _open(fail_page("端口被别的程序占着", ev, started.pid))
+                pid_holder = started.pid if started else None
+                if pid_holder is None:
+                    pid_holder = _listener_pid()
+                if pid_holder and not _port_owned_by_us(pid_holder):
+                    log(f"端口后面是别的程序（pid {pid_holder}）→ 端口冲突，不重起")
+                    _open(fail_page("端口被别的程序占着", ev, pid_holder))
                     return 1
-                if started:
-                    log("服务在跑但还没答上话 → 再给它 90 秒（不打开失败页）")
-                    ok3, _slow3, ev3 = wait_up_hard(seconds=90, tcp_timeout=5.0)
-                    if ok3:
-                        log("服务已就绪（第二轮才等到）")
-                        return _run_window(started)
-                    ev = ev3
-                    d = diagnose(ev, started.pid)
-                    log(f"第二轮也没等到｜{d['verdict']}")
-                    _open(fail_page("服务 180 秒内没有响应", ev, started.pid))
-                    return 1
+                log("端口后面是我们的服务，但它还没答话 → 再给 90 秒（不打开失败页）")
+                ok3, _slow3, ev3 = wait_up_hard(seconds=90, tcp_timeout=5.0)
+                if ok3:
+                    log("服务已就绪（第二轮才等到）")
+                    return _run_window(started)
+                ev = ev3
+                d = diagnose(ev, pid_holder)
+                log(f"第二轮也没等到｜{d['verdict']}")
+                _open(fail_page("服务 180 秒内没有响应", ev, pid_holder))
+                return 1
             _open(fail_page(why, ev, started.pid if started else None))
             return 1
         log("服务已就绪" + ("（很慢：第一轮 90 秒没等到，补探测才通）" if slow else ""))

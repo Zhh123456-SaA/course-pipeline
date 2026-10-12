@@ -274,6 +274,76 @@ check("★ 体检场景的结论**跟场景对得上**：服务好着就说「�
       "一切正常" in _probe_text and "启动器刚才没探到" not in _probe_text,
       _probe_text.replace("\n", "｜"))
 
+# ------------------------------------------------ 2.4 「端口在听就别再起一个」
+#
+# ★★ 2026-10-12 12:13 实测事故（用户双击后「无事发生」的真凶，就在启动器自己身上）：
+#   那一刻环回正被卡住，探到的是 `ping=False tcp=True`；旧逻辑只看 HTTP，探不到就
+#   **又去起一个服务** —— 可 8021 上原来那个还在听，新起的撞端口当场死掉：
+#       「端口 8021 已经有一个服务在跑了（[WinError 10048] …）」
+#   于是启动器对着一个刚死掉的进程空等 90 秒，窗口一直不开。
+#   下面的断言盯住两件事：**不起第二个**、**也不空等**。
+_calls: dict = {}
+
+class _FakeProc:
+    """假的子进程：只要有 pid（真 Popen 就有）。"""
+    pid = 9999
+_saved = (A.probe, A.wait_up_hard, A.start_server, A._run_window, A.log, A._listener_pid)
+A.probe = lambda **kw: {"link": True, "http": False, "tcp_ms": 40.0, "http_ms": 3000.0}
+A.wait_up_hard = lambda **kw: (False, False, {"link": True, "http": False,
+                                               "tcp_ms": 40.0, "http_ms": 3000.0})
+A.start_server = lambda: (_calls.setdefault("spawned", True), _FakeProc())[1]
+A._run_window = lambda started: (_calls.setdefault("window", started), 0)[1]
+A.log = lambda msg: _calls.setdefault("log", []).append(msg)
+try:
+    _rc1 = A.main()
+finally:
+    (A.probe, A.wait_up_hard, A.start_server, A._run_window, A.log,
+     A._listener_pid) = _saved
+check("★★ 端口在听（tcp=True）时**绝不起第二个服务** —— 起了必然撞端口空等 90 秒",
+      "spawned" not in _calls, str(_calls.get("spawned")))
+check("★ 但仍然把窗口开出来（服务在跑，先让浏览器连，最坏刷一下）",
+      _calls.get("window", "missing") is None and _rc1 == 0,
+      f"window={_calls.get('window', 'missing')} rc={_rc1}")
+check("★ 日志里写明「已经有人在听 → 不再起第二个」",
+      any("已经有人在听" in m for m in _calls.get("log", [])),
+      str(_calls.get("log")))
+
+# 第二轮等到了（服务只是慢）→ 照常开窗，且**仍然没起第二个**
+_calls.clear()
+A.probe = lambda **kw: {"link": True, "http": False, "tcp_ms": 40.0, "http_ms": 3000.0}
+A.wait_up_hard = lambda **kw: (True, False, {"link": True, "http": True,
+                                              "tcp_ms": 40.0, "http_ms": 20.0})
+A.start_server = lambda: (_calls.setdefault("spawned", True), _FakeProc())[1]
+A._run_window = lambda started: (_calls.setdefault("window", started), 0)[1]
+A.log = lambda msg: _calls.setdefault("log", []).append(msg)
+try:
+    _rc2 = A.main()
+finally:
+    (A.probe, A.wait_up_hard, A.start_server, A._run_window, A.log,
+     A._listener_pid) = _saved
+check("★ 端口在听、等一会儿答上了 → 开窗、不起第二个、返回 0",
+      _rc2 == 0 and "spawned" not in _calls and _calls.get("window", "missing") is None,
+      f"rc={_rc2} {_calls}")
+
+# 端口真没东西（tcp=False）→ 该起服务就起（这条防"改过头"）
+_calls.clear()
+
+
+
+A.probe = lambda **kw: {"link": False, "http": False, "tcp_ms": 3000.0, "http_ms": 3000.0}
+A.start_server = lambda: (_calls.setdefault("spawned", True), _FakeProc())[1]
+A.wait_up_hard = lambda **kw: (True, False, {"link": True, "http": True,
+                                              "tcp_ms": 30.0, "http_ms": 20.0})
+A._run_window = lambda started: (_calls.setdefault("window", started), 0)[1]
+A.log = lambda msg: _calls.setdefault("log", []).append(msg)
+try:
+    _rc3 = A.main()
+finally:
+    (A.probe, A.wait_up_hard, A.start_server, A._run_window, A.log,
+     A._listener_pid) = _saved
+check("★ 端口真没东西时**照旧起服务**（这条防「一刀切不起服务」改过头）",
+      _calls.get("spawned") is True and _rc3 == 0, f"rc={_rc3} {_calls}")
+
 # ---------------------------------------------------------------- 3 安装产物
 
 icon = os.path.join(PROJ, "学习库.ico")
