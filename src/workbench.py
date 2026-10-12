@@ -35,7 +35,9 @@ import os
 import re
 import urllib.parse
 
+import extsources
 import mistakes
+import study
 import topic as topic_mod
 import ui
 
@@ -100,7 +102,9 @@ def _lessons_of(course_dir: str) -> list[dict]:
     于是每一节都被认成"未知课型"（老的索引页因此给每一节都标了「?」）。
 
     一并把 data-lesson（账本里的节 id）读出来：有它才能把
-    「上次自评/作答」这类**不带页码**的事件定位回具体那一节课页。
+    「上次自评/作答」这类**不带页码**的事件定位回具体那一节课页；
+    也才能靠 `study.stem_of()` 认出**它属于哪份课件**（页面分四层要用）——
+    这里刻意复用那一个函数，不在渲染层另写一份拆 id 的代码（两处必然漂移）。
     """
     ld = os.path.join(course_dir, "lessons")
     if not os.path.isdir(ld):
@@ -117,8 +121,9 @@ def _lessons_of(course_dir: str) -> list[dict]:
             pass
         m = re.search(r'data-mode="([^"]+)"', text)
         lid = re.search(r'data-lesson="([^"]*)"', text)
+        lesson = lid.group(1) if lid else ""
         out.append({"file": f, "title": f[:-5], "mode": m.group(1) if m else "",
-                    "lesson": lid.group(1) if lid else ""})
+                    "lesson": lesson, "stem": study.stem_of(lesson)})
     out.sort(key=lambda x: (x["mode"] != "survey", x["title"]))
     return out
 
@@ -196,11 +201,52 @@ def course_stats(library_root: str, course: str) -> dict:
     # 「单元」的口径**只写在 topic.py 一处**（workspace 的教训：两处各写一份必然漂移）。
     units = topic_mod.units_of(library_root, course) if kind == "topic" else []
     prog = topic_mod.progress(library_root, course) if kind == "topic" else {}
+
+    # ---- 四层：课程 → 教材(group) → 课件(stem) → 课页 -------------------------
+    # 判据 ../../.ai-memory/external-sources-req.md（用户要「打开生物 → 打开
+    # 『细胞生物学导论』文件夹里的所有课程」）。归属**只认账本**：
+    # 课页的 stem 来自 data-lesson（study.stem_of），课件来自 source.json，
+    # 教材名来自 source.json 里的 group。页面**不读外部文件夹** ——
+    # 文件夹拔了盘，这四层照样显示（铁律 1）。
+    src_recs = src.get("sources") or {}
+    lessons = _lessons_of(cdir)
+    by_stem: dict[str, list[dict]] = {}
+    loose: list[dict] = []          # 认不出属于哪份课件的课页（第三态：判不了就不猜）
+    for one in lessons:
+        if one["stem"] and one["stem"] in src_recs:
+            by_stem.setdefault(one["stem"], []).append(one)
+        else:
+            loose.append(one)
+    books: list[dict] = []
+    by_book: dict[str, dict] = {}
+    ungrouped: list[dict] = []
+    for stem in sorted(src_recs):
+        rec = src_recs[stem]
+        row = {"stem": stem, "file": str(rec.get("file") or ""),
+               "pages": int(rec.get("page_count") or 0),
+               "group": str(rec.get("group") or ""),
+               # 过课件排最前 —— 与 _lessons_of 的排序同一份口径
+               "lessons": by_stem.get(stem) or []}
+        if not row["group"]:
+            ungrouped.append(row)
+            continue
+        if row["group"] not in by_book:
+            by_book[row["group"]] = {"name": row["group"], "sources": []}
+            books.append(by_book[row["group"]])
+        by_book[row["group"]]["sources"].append(row)
     return {
         "name": course,
         "dir": cdir,
         "kind": kind,
-        "lessons": _lessons_of(cdir),
+        "lessons": lessons,
+        #: 教材分层（只有配了外部素材文件夹的课才有）
+        "books": books,
+        #: 没归到任何教材的课件（手放进 source\ 的那些 —— 照旧平铺）
+        "ungrouped_sources": ungrouped,
+        #: 认不出归属的课页（第三态，单独收着，不混进教材）
+        "loose_lessons": loose,
+        #: 外部素材文件夹在不在（课件不复制进库，路径是本机配置）
+        "ext": extsources.status(library_root, course),
         "units": units,
         "units_done": sum(1 for u in units if (prog.get(u["id"]) or {}).get("done")),
         "pages": n_pages,
@@ -294,6 +340,11 @@ def _course_stat(c: dict) -> str:
     else:
         if c["pages"]:
             bits.append("%d 页" % c["pages"])
+        # 有几份课件（含外部文件夹里那些）—— 用户问的就是「那个文件夹里的课都进来了吗」
+        if c.get("books") or c.get("ungrouped_sources"):
+            bits.append("%d 份课件" % (
+                len(c.get("ungrouped_sources") or [])
+                + sum(len(b["sources"]) for b in (c.get("books") or []))))
         if c["kcs"]:
             bits.append("%d 知识点" % c["kcs"])
         if c["lessons"]:
@@ -566,6 +617,85 @@ def render_home(d: dict, *, anki: bool | None = None,
                    review_count=int(mk.get("pending") or 0) + int(mk.get("due") or 0))
 
 
+def _lesson_rows(course: str, rows: list[dict]) -> str:
+    """一组课页：**主要入口摆在明面**，其余收进一个 details。
+
+    评估 §03 P1-1：「面对多份课页会难选」—— 十几行几乎一样的长标题不该铺满一屏。
+    口径与老版本完全一致，只是现在**按课件分组**后再套一遍。
+    """
+    main = [x for x in rows if x["mode"] in ("survey", "topic")]
+    rest = [x for x in rows if x not in main]
+    out = "".join(_lesson_row(course, one) for one in main)
+    if rest:
+        if len(rest) <= 5:
+            out += "".join(_lesson_row(course, one) for one in rest)
+        else:
+            out += ('<details class="morelessons">'
+                    '<summary>其余 %d 节课页（先问后看 / 先教后考）</summary>%s'
+                    '</details>'
+                    % (len(rest), "".join(_lesson_row(course, one) for one in rest)))
+    return out
+
+
+def _source_html(course: str, s: dict) -> str:
+    """一份课件那一块：章节名 + 页数 + 它名下的课页（多了就先折起来）。
+
+    一章十几节课页平铺会把别的章淹掉，所以**默认折叠**：先让人看见有哪几章，
+    要进哪一章再展开。只有一节课页时不套这层壳（没必要多点一次）。
+    """
+    head = ('📄 %s <span class="pill">%d 页课件</span>'
+            % (ui.esc(s["stem"]), s["pages"]))
+    n = len(s["lessons"])
+    if not n:
+        return ('<div class="empty" style="margin:9px 0">%s —— <b>还没有课页</b>。'
+                '先跑 <code>python run.py --course %s kcs</code> 抽知识点，'
+                '再跑 <code>lesson</code> 出课页。</div>'
+                % (head, ui.esc(course)))
+    body = _lesson_rows(course, s["lessons"])
+    if n == 1:
+        return '<div style="margin:9px 0">%s</div>%s' % (head, body)
+    return ('<details class="morelessons" style="margin:9px 0">'
+            '<summary>%s —— %d 节课页</summary>%s</details>' % (head, n, body))
+
+
+def _loose_lessons_html(course: str, rows: list[dict]) -> str:
+    """认不出属于哪份课件的课页：**收着但要说清**，绝不混进教材里（第三态）。"""
+    if not rows:
+        return ""
+    return ('<details class="morelessons"><summary>❓ 未归类 %d 节课页'
+            '（账本里找不到它们属于哪份课件）</summary>%s</details>'
+            % (len(rows), _lesson_rows(course, rows)))
+
+
+def _books_html(course: str, c: dict) -> str:
+    """「开始学」那一节：教材 → 课件 → 课页（**四层里的后三层**）。
+
+    判据 ../../.ai-memory/external-sources-req.md X1。用户要的是：
+    点开「生物」先看见「细胞生物学导论」，点进去才是第 3/4/5 章，再往下才是小节。
+    
+    库内那份**不属于任何教材**的课件（手放进 source\\ 的）照旧平铺在教材之前 —— 
+    没有教材就硬塞一个分组，反而会让人以为课件来源变了。
+    """
+    ext_by_name = {e["name"]: e for e in (c.get("ext") or [])}
+    out: list[str] = []
+    for s in c.get("ungrouped_sources") or []:
+        out.append(_source_html(course, s))
+    for b in c.get("books") or []:
+        out.append('<h2>📚 %s<span class="pill">教材 · %d 份课件</span></h2>'
+                   % (ui.esc(b["name"]), len(b["sources"])))
+        e = ext_by_name.get(b["name"])
+        # 文件夹不在要说出来：课件已在账本里、课照上，但**摄取不到新东西**了。
+        if e and not e["exists"]:
+            out.append('<div class="empty">⚠️ 这个教材的文件夹现在不在本机：'
+                       '<code>%s</code><br>已经摄进来的课件照常能学；要再摄取新课件，'
+                       '把它放回原处，或改 <code>%s</code>。</div>'
+                       % (ui.esc(e["dir"]), ui.esc(extsources.CONFIG_NAME)))
+        for s in b["sources"]:
+            out.append(_source_html(course, s))
+    out.append(_loose_lessons_html(course, c.get("loose_lessons") or []))
+    return "".join(out)
+
+
 def render_course(c: dict, *, engine_ok: bool | None = None) -> str:
     """一门课：**先把"我现在能做什么"放最上面**，家底统计退到最下面。
 
@@ -597,20 +727,12 @@ def render_course(c: dict, *, engine_ok: bool | None = None) -> str:
 
     out.append('<h2>📖 开始学</h2>')
     if c["lessons"]:
-        main = [x for x in c["lessons"] if x["mode"] in ("survey", "topic")]
-        rest = [x for x in c["lessons"] if x not in main]
-        out.append("".join(_lesson_row(name, one) for one in main))
-        # 评估 §03 P1-1：「面对多份课页会难选」。**主要入口摆在明面**，
-        # 其余收进一个 details —— 避免十几行几乎一样的长标题铺满一屏。
-        if rest:
-            if len(rest) <= 5:
-                out.append("".join(_lesson_row(name, one) for one in rest))
-            else:
-                out.append('<details class="morelessons">'
-                           '<summary>其余 %d 节课页（先问后看 / 先教后考）</summary>%s'
-                           '</details>'
-                           % (len(rest),
-                              "".join(_lesson_row(name, one) for one in rest)))
+        out.append(_books_html(name, c))
+    elif c.get("books") or c.get("ungrouped_sources"):
+        # 课件已经摄进来了，只是还没出课页 —— 也要先把「有哪几章」摆出来，
+        # 不然「所有课程」看上去还是少几章（这正是用户要的那件事）。
+        out.append(_books_html(name, c))
+        out.append(prepare_html(name))
     else:
         out.append(prepare_html(name))
 

@@ -2,7 +2,7 @@
 """课程流水线入口（S1：讲义 PDF → 账本 → 笔记）。
 
 用法：
-    python run.py --course <课程名> ingest     # 扫描 source\\*.pdf → 账本 + 页图
+    python run.py --course <课程名> ingest     # source\\ + 外部素材文件夹 → 账本 + 页图
     python run.py --course <课程名> render     # 账本 → notes\\*.md
     python run.py --course <课程名> all        # 两步都做
     python run.py --course <课程名> check      # 体检：账本/图片/笔记 一致性
@@ -10,6 +10,9 @@
 设计要点：
   - `source\\` 只读；账本 `.ledger\\` 是唯一真相源；`notes\\`、`assets\\` 可删可重建
   - 源 PDF 指纹没变就跳过重算（缓存）；页图缺了就补渲染
+  - **外部素材文件夹**（本机配置 `<库>\\.sources.json`）：课件不复制进库，
+    直接读你自己那份文件夹（只读），文件夹里每份课件记一个「教材名」→
+    页面分四层：课程 → 教材 → 课件 → 小节。见 src/extsources.py
 """
 from __future__ import annotations
 
@@ -34,6 +37,7 @@ import archive  # noqa: E402
 import backfill as backfill_mod  # noqa: E402
 import cards as cards_mod  # noqa: E402
 import engine  # noqa: E402
+import extsources  # noqa: E402
 import kcs as kcs_mod  # noqa: E402
 import lesson_html  # noqa: E402
 import libroot  # noqa: E402
@@ -74,7 +78,12 @@ def ledger_of(course: str) -> Ledger:
 def images_ok(assets_dir: str, page_count: int) -> bool:
     if not os.path.isdir(assets_dir):
         return False
-    have = len([f for f in os.listdir(assets_dir) if f.endswith(".png")])
+    # ★ 后缀不能写死 `.png`：PDF 出 `.png`，Office 出 `.jpg`。
+    #   原来只数 `.png` → 有 PPTX 的课永远满足不了这条 → **每次 ingest 都要
+    #   重新转一遍 Office、重抽一遍文字**（cmd_check 早就按两种后缀数了，
+    #   这里漏了；加外部素材文件夹时才暴露出来：那几份 PPT 每跑一次都要重转）。
+    have = len([f for f in os.listdir(assets_dir)
+                if re.fullmatch(r"p\d+\.(png|jpe?g|webp)", f, re.I)])
     return have >= page_count
 
 
@@ -82,6 +91,20 @@ def images_ok(assets_dir: str, page_count: int) -> bool:
 
 def cmd_ingest(course: str, force: bool = False, images: bool = True,
                scale: float = 1.6) -> list[str]:
+    """把素材摄进账本：`source\\` 一层 + 本机配置里的**外部素材文件夹**。
+
+    ★ 外部文件夹（判据 ../../.ai-memory/external-sources-req.md）
+    ------------------------------------------------------------
+    用户要的是「打开生物课，就能打开『细胞生物学导论』文件夹里的所有课程」，
+    但**课件不复制进库** —— 那些原件在他自己那儿（`D:\\绩点大战\\细胞生物学导论`）。
+    于是：
+
+      * 文件夹清单读本机配置 `<库>\\.sources.json`（见 src/extsources.py）；
+      * 那个文件夹**只读**：读它的字节，页图与转换产物一律落回库里；
+      * 文件夹里每份课件记一个**教材名**（`group`），页面靠它分四层
+        （课程 → 教材 → 课件 → 小节）；
+      * 同一份课件两处都有时 **`source\\` 优先**，并且如实报告，不静默丢一份（D6）。
+    """
     root = course_root(course)
     src_dir = os.path.join(root, "source")
     if not os.path.isdir(src_dir):
@@ -91,50 +114,88 @@ def cmd_ingest(course: str, force: bool = False, images: bool = True,
     sources = led.load_sources()
     report: list[str] = []
 
-    files = sorted(
-        f for f in glob.glob(os.path.join(src_dir, "*"))
-        if os.path.isfile(f) and source_ingest.supported(f)
-    )
-    if not files:
-        raise SystemExit(f"{src_dir} 里没有可摄取的素材"
-                         f"（支持 {'、'.join(source_ingest.ALL_SUFFIXES)}）。")
+    ext, warns = extsources.scan(library_root(), course)
+    report += warns
+    # 一份课件两处都有时怎么算（D6，2026-10-12 实测后修订）：
+    #   * **内容**用 `source\` 那份（手动放进库是更明确的意图）；
+    #   * **教材名照记** —— 实测发现第一版把教材名一起丢掉，于是第 3 章
+    #     掉在教材外面，用户看到的不是「细胞生物学导论 → 第 3/4/5 章」，
+    #     而是「第 3 章 + 一个只装第 4/5 章的教材」。教材归属问的是
+    #     "这份课件属于哪本教材"，跟"字节从哪读"是两件事。
+    ext_group: dict[str, str] = {}
+    for one in ext:
+        ext_group.setdefault(one["stem"], one["group"])
 
-    for pdf in files:
-        stem = os.path.splitext(os.path.basename(pdf))[0]
+    # 计划表 [(文件路径, 教材名)]。`source\` 先来 → 同名时内容以它为准。
+    # 库内课件若在某个外部文件夹里也有同名，教材名照样认领。
+    plan: list[tuple[str, str]] = [
+        (f, ext_group.get(os.path.splitext(os.path.basename(f))[0], ""))
+        for f in sorted(glob.glob(os.path.join(src_dir, "*")))
+        if os.path.isfile(f) and source_ingest.supported(f)
+    ]
+    taken = {os.path.splitext(os.path.basename(f))[0] for f, _g in plan}
+
+    for one in ext:
+        if one["stem"] in taken:
+            g = ext_group.get(one["stem"]) or ""
+            report.append(f"[dup ] {one['stem']}：source\\ 里也有这份课件，"
+                          f"**内容用 source\\ 那份**，跳过 {one['path']}"
+                          + (f"（教材名仍记「{g}」）" if g else ""))
+            continue
+        taken.add(one["stem"])
+        plan.append((one["path"], one["group"]))
+
+    if not plan:
+        raise SystemExit(f"{src_dir} 里没有可摄取的素材"
+                         f"（支持 {'、'.join(source_ingest.ALL_SUFFIXES)}）"
+                         f"，本机配置的外部素材文件夹里也没有。")
+
+    for path, group in plan:
+        stem = os.path.splitext(os.path.basename(path))[0]
         slug = pdf_source.slugify(stem)
-        digest = sha256_file(pdf)
+        digest = sha256_file(path)
         rec = sources["sources"].get(stem)
         assets_dir = os.path.join(root, "assets", slug)
 
+        # ★ 教材名变了也要重记（改了配置、或这份课件从外部挪进了 source\\）——
+        #   否则"源没变"会把旧归属一直留着，页面就分错了层。
+        same_group = ((rec or {}).get("group") or "") == group
         unchanged = (rec is not None and rec.get("sha256") == digest
                      and led.load_pages(stem) is not None)
         need_imgs = images and not images_ok(assets_dir, rec.get("page_count", 0) if rec else 0)
 
-        if unchanged and not force and not need_imgs:
-            report.append(f"[skip] {stem}  源未变化（{rec['page_count']} 页）")
+        if unchanged and same_group and not force and not need_imgs:
+            report.append(f"[skip] {stem}  源未变化（{rec['page_count']} 页）"
+                          + (f"　📚 {group}" if group else ""))
             continue
 
-        data = source_ingest.ingest_any(pdf, images_dir=assets_dir, scale=scale,
+        data = source_ingest.ingest_any(path, images_dir=assets_dir, scale=scale,
                                         render_images=images)
         data["id"] = stem
         data["slug"] = slug
-        data["file"] = os.path.basename(pdf)
+        data["file"] = os.path.basename(path)
         data["sha256"] = digest
         led.save_pages(stem, data)
 
-        sources["sources"][stem] = {
-            "file": os.path.basename(pdf),
+        # 整条**重建**（不是就地改）：教材名没了就该真的没掉，不能留旧值。
+        # 空教材名**不写这个键** —— 物理/线代那些老账本一个字节都不用动。
+        entry = {
+            "file": os.path.basename(path),
             "slug": slug,
             "sha256": digest,
             "page_count": data["page_count"],
             "boilerplate": data["boilerplate"],
             "running_head": data["running_head"],
         }
+        if group:
+            entry["group"] = group
+        sources["sources"][stem] = entry
         kind = data.get("kind", "pdf")
         warn = data.get("warn") or ""
         report.append(f"[ingest] {stem}  {data['page_count']} 页"
                       f"（{kind}），剥掉页眉行 "
                       f"{sum(p['lines_removed'] for p in data['pages'])} 处"
+                      + (f"　📚 {group}" if group else "")
                       + (f"　⚠️ {warn}" if warn else ""))
 
     led.save_sources(sources)
@@ -940,7 +1001,14 @@ def cmd_check(course: str) -> list[str]:
         ok_note = "OK " if os.path.exists(note) else "MISS"
         ok_img = "OK " if n_img >= rec["page_count"] else "MISS"
         out.append(f"  {stem:16s} pages={ok_pages} note={ok_note} "
-                   f"images={ok_img}({n_img}/{rec['page_count']})")
+                   f"images={ok_img}({n_img}/{rec['page_count']})"
+                   + (f"  📚 {rec['group']}" if rec.get("group") else ""))
+    # 外部素材文件夹（课件不复制进库 —— 见 src/extsources.py）。
+    # 文件夹改名/挪位置之后，"课还在但摄取不到新东西"，所以必须能一眼看出来。
+    for f in extsources.status(library_root(), course):
+        out.append(f"  外部素材文件夹：{f['name']} —— "
+                   + (f"在，{f['n_files']} 份课件" if f["exists"] else "**不在**（改过名/挪过位置？）")
+                   + f"\n      {f['dir']}")
     # 学习记录（自评 / 追问 / 手写解答）也纳入体检 —— 它现在是最有价值的数据，
     # 而"存在浏览器里"的东西最容易悄悄没有
     for line in study.summarize(root):
