@@ -17,6 +17,11 @@ library.path
 .app-launch.log
 .app-server.log
 .app-*.html
+# 桌面图标的「体检」输出（`launch_app.py --probe` 写的一次性结果）
+.app-体检.txt
+
+# 排查用的临时件（一次性探针脚本、看门狗输出）——别让它们跟着 git add -A 进仓库
+.debug/
 
 # 临时/一次性文件（测试的 node 沙箱、排查脚本、快照）——崩溃时不会自己清干净，
 # 以前靠"记得手动删"；一旦忘了就会被 git add -A 收进去。

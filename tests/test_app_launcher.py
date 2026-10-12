@@ -259,6 +259,21 @@ finally:
 check("★★ 起服务时带上 PYTHONUNBUFFERED=1（日志不再被块缓冲吞成 0 字节）",
       _seen_env.get("PYTHONUNBUFFERED") == "1", str(_seen_env.get("PYTHONUNBUFFERED")))
 
+# `--probe`：当场体检一次（偶发故障时唯一能自助的一步）
+_probe_txt = os.path.join(PROJ, ".app-体检.txt")
+if os.path.isfile(_probe_txt):
+    os.remove(_probe_txt)
+_rc = A.cli(["--probe"])
+check("★ `--probe` 只体检、不开窗口（返回值 0）", _rc == 0, str(_rc))
+_probe_text = (open(_probe_txt, encoding="utf-8").read()
+               if os.path.isfile(_probe_txt) else "")
+check("★ `--probe` 把三层事实写成一份人话文件（pythonw 下没有控制台可打印）",
+      "① 链路" in _probe_text and "② 服务" in _probe_text, _probe_txt)
+check("★ 体检场景的结论**跟场景对得上**：服务好着就说「一切正常」，"
+      "不套用启动器那句「启动器刚才没探到」",
+      "一切正常" in _probe_text and "启动器刚才没探到" not in _probe_text,
+      _probe_text.replace("\n", "｜"))
+
 # ---------------------------------------------------------------- 3 安装产物
 
 icon = os.path.join(PROJ, "学习库.ico")

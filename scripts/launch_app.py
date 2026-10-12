@@ -206,12 +206,17 @@ def start_server() -> subprocess.Popen | None:
         return None
 
 
-def diagnose(ev: dict | None, started_pid: int | None = None) -> dict:
+def diagnose(ev: dict | None, started_pid: int | None = None,
+             context: str = "launch") -> dict:
     """按**探测到的事实**给结论与下一步。**纯函数**（测试直接喂各种失败形状）。
 
     用户看到「学习库没起来」时，他要的不是三个猜测，而是「这次是哪种、我该做啥」。
     所以要分辨的层次是：**链路**（TCP 通不通）→ **服务**（HTTP 答不答）
     → **进程**（还活着吗）。三层各自结论不同、处置也不同。
+
+    ``context``：`launch` = 启动器探到失败（要给"怎么才能进去"）；
+    `probe` = 手动体检（服务好着的时候**不该**说"启动器没探到" —— 那句话在
+    体检场景里是错的，结论必须跟场景对得上）。
 
     ★ 反例（2026-10-12 那次）：服务一直在监听、TCP 一探就通，而旧版只写
     「服务 90 秒内没有响应」+ 三个猜测，全是错的 —— 用户照它排查只会更糊涂。
@@ -223,6 +228,10 @@ def diagnose(ev: dict | None, started_pid: int | None = None) -> dict:
     pid = f"pid {started_pid}" if started_pid else "服务进程"
 
     if http:
+        if context == "probe":
+            return {"verdict": "一切正常：服务在跑，/api/ping 也答得上",
+                    "advice": "没什么要做的。真打不开页面就刷新一下。",
+                    "facts": [f"HTTP /api/ping：通（{float(ev.get('http_ms') or 0):.0f} 毫秒）"]}
         return {"verdict": "服务其实是好的（只是启动器刚才没探到）",
                 "advice": "直接点下面的按钮就能用；这次不影响你的数据。",
                 "facts": [f"HTTP /api/ping：通（{float(ev.get('http_ms') or 0):.0f} 毫秒）"]}
@@ -459,5 +468,40 @@ def _open(path_or_url: str) -> None:
         webbrowser.open(path_or_url)
 
 
+def cli(argv: list[str]) -> int:
+    """`--probe`：当场体检一次（**不改任何东西**），把三层事实打出来。
+
+    为什么要有它：2026-10-12 那次故障是**偶发**的，手动 curl 一会儿好一会儿坏，
+    光靠「双击一下试试」说不清。有了这一条，用户（或我）在觉得不对劲的那一刻
+    跑一句就知道是哪一层坏了 —— 比事后翻日志强。
+
+    输出走 `log()` 落进 `.app-launch.log`（pythonw 下没有控制台可 print），
+    同时写一份 UTF-8 文本，方便直接读。
+    """
+    if "--probe" not in argv:
+        return main()
+    ev = probe()
+    d = diagnose(ev, None, context="probe")
+    lines = [
+        f"时间：{time.strftime('%Y-%m-%d %H:%M:%S')}",
+        f"目标：{URL}",
+        f"① 链路（TCP 连得上吗）：{'通' if ev['link'] else '不通'}"
+        f"　耗时 {ev['tcp_ms']:.0f} 毫秒",
+        f"② 服务（/api/ping 答得上吗）：{'答得上' if ev['http'] else '答不上'}"
+        f"　耗时 {ev['http_ms']:.0f} 毫秒",
+        f"③ 结论：{d['verdict']}",
+        f"　 该做啥：{d['advice']}",
+    ]
+    text = "\n".join(lines) + "\n"
+    log("体检：" + "｜".join(lines[2:]))
+    try:
+        path = os.path.join(ROOT, ".app-体检.txt")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+        return 0
+    except OSError:
+        return 0
+
+
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(cli(sys.argv[1:]))
