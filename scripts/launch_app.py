@@ -425,25 +425,40 @@ def main() -> int:
             return _run_window(None)
 
         started = start_server()
+        # ★ 闸门（2026-10-12 12:13 事故的直接教训）：如果刚起的服务**当场就死了**，
+        #   十有八九是撞端口 —— 说明服务其实已经在跑，只是刚才那一两秒探不到。
+        #   实测环回会**瞬间**把人掐断、下一拍又通（12:13 的日志里「启动」和「起服务」
+        #   同一秒：HTTP 被重置、紧接着 TCP 就通），所以 TCP 首探完全可能是 False。
+        #   这时**绝不能**继续对着一个死进程等 90 秒：改去等那个真在跑的服务。
+        if started is not None:
+            time.sleep(0.8)
+            if started.poll() is not None:
+                holder = _listener_pid()
+                log(f"刚起的服务当场退了（退出码 {started.returncode}）"
+                    f"｜端口上现在有人在听：{holder if holder else '没有'}")
+                if holder and _port_owned_by_us(holder):
+                    log("→ 服务本来就在跑（我们起的那个只是撞了端口），改为等它答话")
+                    started = None
         # ★ 等久一点：冷启动要加载引擎和真源（实测 0.5 秒，但机器忙时会飘）。
         #   宁可多等，也不要在「快好了」的时候放弃 —— 这正是 wait_up_hard 的理由。
+        #   （我们没起成服务、但端口上确实有人在听时，同样要等它 —— 见上面那道闸门。）
         ok2, slow, ev = ((False, False, {"link": False, "http": False, "tcp_ms": 0.0,
                                          "http_ms": 0.0})
-                         if started is None
+                         if (started is None and not _listener_pid())
                          else wait_up_hard(seconds=90, tcp_timeout=5.0))
         if not ok2:
             why = ("启动器没能把服务拉起来" if started is None
                    else "服务 90 秒内没有响应")
-            d = diagnose(ev, started.pid if started else None)
+            # 「端口后面是谁」再说一次：启动失败页要指**真正在听的那个 pid**，
+            # 而不是我们那个已经死掉的子进程（否则 pid 对不上，用户查不到人）。
+            pid_holder = started.pid if started else _listener_pid()
+            d = diagnose(ev, pid_holder)
             log(f"失败：{why}｜{d['verdict']}｜TCP={ev.get('link')} "
-                f"tcp_ms={float(ev.get('tcp_ms') or 0):.0f} pid="
-                f"{started.pid if started else '-'}")
+                f"tcp_ms={float(ev.get('tcp_ms') or 0):.0f} "
+                f"监听者 pid={pid_holder if pid_holder else '-'}")
             # 首探时链路是**不通**的，可等到这里 TCP 又通了：说明端口后面确实有人在听
             # （我们的服务起来了、或者被别的程序占着），这时**不能再起第二个**。
             if ev.get("link"):
-                pid_holder = started.pid if started else None
-                if pid_holder is None:
-                    pid_holder = _listener_pid()
                 if pid_holder and not _port_owned_by_us(pid_holder):
                     log(f"端口后面是别的程序（pid {pid_holder}）→ 端口冲突，不重起")
                     _open(fail_page("端口被别的程序占着", ev, pid_holder))
@@ -452,13 +467,13 @@ def main() -> int:
                 ok3, _slow3, ev3 = wait_up_hard(seconds=90, tcp_timeout=5.0)
                 if ok3:
                     log("服务已就绪（第二轮才等到）")
-                    return _run_window(started)
+                    return _run_window(started)      # started 可能是 None（服务本来就在跑）
                 ev = ev3
                 d = diagnose(ev, pid_holder)
                 log(f"第二轮也没等到｜{d['verdict']}")
                 _open(fail_page("服务 180 秒内没有响应", ev, pid_holder))
                 return 1
-            _open(fail_page(why, ev, started.pid if started else None))
+            _open(fail_page(why, ev, pid_holder))
             return 1
         log("服务已就绪" + ("（很慢：第一轮 90 秒没等到，补探测才通）" if slow else ""))
 

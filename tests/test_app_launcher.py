@@ -285,8 +285,11 @@ check("★ 体检场景的结论**跟场景对得上**：服务好着就说「�
 _calls: dict = {}
 
 class _FakeProc:
-    """假的子进程：只要有 pid（真 Popen 就有）。"""
+    """假的子进程：只要有 pid（真 Popen 就有）+ poll()（还活着 = None）。"""
     pid = 9999
+
+    def poll(self):
+        return None
 _saved = (A.probe, A.wait_up_hard, A.start_server, A._run_window, A.log, A._listener_pid)
 A.probe = lambda **kw: {"link": True, "http": False, "tcp_ms": 40.0, "http_ms": 3000.0}
 A.wait_up_hard = lambda **kw: (False, False, {"link": True, "http": False,
@@ -343,6 +346,48 @@ finally:
      A._listener_pid) = _saved
 check("★ 端口真没东西时**照旧起服务**（这条防「一刀切不起服务」改过头）",
       _calls.get("spawned") is True and _rc3 == 0, f"rc={_rc3} {_calls}")
+
+# ★★ 2026-10-12 12:13 的**真实形状**：首探 `tcp=False`（环回被瞬间掐断、下一拍又通），
+#    于是启动器起了第二个服务 → 撞端口**当场退掉**（退出码 1）→ 旧逻辑对着死进程等 90 秒。
+#    这道闸门的判据：**刚起的服务当场死了 + 端口上有人在听我们的服务 → 改去等它**，
+#    绝不再对着死进程空等。
+_calls.clear()
+A.probe = lambda **kw: {"link": False, "http": False, "tcp_ms": 3000.0, "http_ms": 5.0}
+
+
+class _DeadProc:
+    """假装「刚起来就撞端口死掉」的子进程：poll() 立刻说它已退、退出码 1。"""
+    pid = 7777
+    returncode = 1
+
+    def poll(self):
+        return 1
+
+
+_start_seq = [_DeadProc(), _DeadProc()]
+A.start_server = lambda: _start_seq.pop(0) if _start_seq else _DeadProc()
+A._listener_pid = lambda port=None: 46284          # 端口上有人（就是我们的服务）
+_old_owned = A._port_owned_by_us
+A._port_owned_by_us = lambda pid: int(pid) == 46284
+A.wait_up_hard = lambda **kw: (True, False, {"link": True, "http": True,
+                                             "tcp_ms": 6.0, "http_ms": 20.0})
+A._run_window = lambda started: (_calls.setdefault("window", started), 0)[1]
+_old_sleep = A.time.sleep
+A.time.sleep = lambda s: None                       # 别真等那 0.8 秒
+A.log = lambda msg: _calls.setdefault("log", []).append(msg)
+try:
+    _rc4 = A.main()
+finally:
+    (A.probe, A.wait_up_hard, A.start_server, A._run_window, A.log,
+     A._listener_pid) = _saved
+    A.time.sleep = _old_sleep
+    A._port_owned_by_us = _old_owned
+check("★★ 刚起的服务撞端口当场退掉 → 认出「服务本来就在跑」，改去等它（不再空等 90 秒）",
+      _rc4 == 0 and _calls.get("window", "missing") is None
+      and any("本来就在跑" in m for m in _calls.get("log", [])),
+      f"rc={_rc4} {_calls}")
+check("★ 这条路径**只起了一次**服务（不是反复重启）",
+      len(_start_seq) == 1, f"剩余假进程 {len(_start_seq)}")
 
 # ---------------------------------------------------------------- 3 安装产物
 
