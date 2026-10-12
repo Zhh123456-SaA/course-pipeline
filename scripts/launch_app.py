@@ -93,21 +93,41 @@ def tcp_open(host: str = "127.0.0.1", port: int = PORT,
                 return False
 
 
-def probe(tcp_timeout: float = 3.0, http_timeout: float = 3.0) -> dict:
+def ping_retry(attempts: int = 3, timeout: float = 1.0,
+               gap: float = 0.35) -> tuple[bool, float]:
+    """重试版的 HTTP 探测：返回 ``(答上了没, 平均耗时毫秒)``。
+
+    ★★ 为什么必须重试（2026-10-12 实测）：这台机器上 HTTP 探测会**偶发失败几秒**
+    （12:13 与 13:26/13:27 四次都是 `ping=False tcp=True`，而我手动请求同一端口是好的；
+    之后 10 分钟 1604 次探测又 0 失败）。启动器原来把「服务在不在」压在一次探测上 ——
+    一次被掐断，就等于告诉用户「没起来」，然后白白干等 90 秒。
+    几秒的重试窗口足以吃掉这种瞬时掐断：**连续 3 次全被掐断**才判它没答话。
+    """
+    t0 = time.time()
+    ok = False
+    for i in range(max(1, attempts)):
+        if ping(timeout=timeout):
+            ok = True
+            break
+        if i < attempts - 1:
+            time.sleep(gap)
+    return ok, (time.time() - t0) * 1000 / max(1, attempts)
+
+
+def probe(tcp_timeout: float = 3.0, http_timeout: float = 3.0,
+          http_attempts: int = 3) -> dict:
     """探一次，返回**这一课的证据**（给失败页用，也给判断用）。
 
     返回 dict：
       · ``link``：TCP 通不通（False 且 ``tcp_ms`` 逼近超时 = 链路被拦的典型形状）
-      · ``http``：/api/ping 答不答
-      · ``tcp_ms`` / ``http_ms``：各花了多久
+      · ``http``：/api/ping 答不答（**带重试** —— 见 `ping_retry` 的说明）
+      · ``tcp_ms`` / ``http_ms``：各花了多久（http_ms 是多次尝试的均值）
     """
     t0 = time.time()
     link = tcp_open(timeout=tcp_timeout)
     tcp_ms = (time.time() - t0) * 1000
-    t1 = time.time()
-    http = ping(timeout=http_timeout)
-    return {"link": link, "http": http, "tcp_ms": tcp_ms,
-            "http_ms": (time.time() - t1) * 1000}
+    http, http_ms = ping_retry(attempts=http_attempts, timeout=http_timeout)
+    return {"link": link, "http": http, "tcp_ms": tcp_ms, "http_ms": http_ms}
 
 
 def wait_up(seconds: float = 25.0, timeout: float = 3.0,
@@ -412,16 +432,26 @@ def main() -> int:
     started = None
     if not ev0["http"]:
         if ev0["link"]:
-            # 端口后面已经有东西在听了 —— 那多半就是我们的服务（只是还没答上话/
+            # 端口后面已经有东西在听了 —— 那多半就是我们的服务（只是还没答上话 /
             # 或被过滤驱动拦住）。**不去起第二个**：起了也会撞端口死掉，白白空等。
-            log("8021 已经有人在听 → 不再起第二个服务，等它答话")
-            ok0, _slow0, ev = wait_up_hard(seconds=90, tcp_timeout=5.0)
+            #
+            # ★★ 2026-10-12 13:26 实测：用户连点三次图标都是「没开」。
+            #    日志三次都是 `ping=False tcp=True`，而我手动请求同一端口是好的
+            #    （服务只用了 12 秒 CPU、22MB，根本不忙）。也就是说——
+            #    **这台机器上 HTTP 探测会跟 TCP 打架，一黑就是几十秒到几分钟**。
+            #    旧行为在这里干等 90 秒**什么也不显示**，用户以为「没事发生」就走了，
+            #    等窗口终于开出来时人早不在跟前 —— 这是体验上的死结。
+            #    所以：**只快速试几秒**；还是探不到就**立刻开窗**，让浏览器自己去重试。
+            #    窗口先出来，服务恢复了刷新一下就能用；这比"等 90 秒后弹出来"强得多。
+            log("8021 已经有人在听 → 不再起第二个服务，先快速等它几秒")
+            _t0 = time.time()
+            ok0, _slow0, ev = wait_up_hard(seconds=6, tcp_timeout=3.0)
+            _waited = time.time() - _t0
             if ok0:
-                log("服务已就绪（它本来就在跑）")
+                log(f"服务已就绪（它本来就在跑，等了 {_waited:.1f} 秒）")
             else:
-                # 等不到也照样开窗：服务在跑、窗口在开，最坏是先显示"拒绝连接"，
-                # 刷一下就好 —— 比甩一页「学习库没起来」友好得多。
-                log("等了 90 秒它也没答上话（链路被拦？）→ 仍然开窗，让浏览器自己重试")
+                log(f"它没答话（等了 {_waited:.1f} 秒；HTTP 探测被拦？服务其实在跑）"
+                    f"→ 立刻开窗，让浏览器自己重试；服务恢复后刷新即可")
             return _run_window(None)
 
         started = start_server()

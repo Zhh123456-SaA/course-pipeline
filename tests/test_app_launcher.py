@@ -60,6 +60,35 @@ check("  ping 不会因为服务没起就炸",
 check("  等不到服务时 wait_up 会**超时返回 False**，不会死等",
       A.wait_up(seconds=0.5)[0] in (True, False))
 
+# ★★ 探测自己会重试：这台机器上 HTTP 会**偶发失败几秒**（12:13、13:26/13:27 四次都是
+#    `ping=False tcp=True`，而手动请求是好的）。一次被掐断就判「没起来」= 白白干等 90 秒。
+_n_ping = {"n": 0}
+_real_ping = A.ping
+
+
+def _flaky_ping(timeout=1.0):
+    """前两次被掐断，第三次答上 —— 复刻那种"黑一两秒"。"""
+    _n_ping["n"] += 1
+    return _n_ping["n"] >= 3
+
+
+A.ping = _flaky_ping
+try:
+    _ok_retry, _ms_retry = A.ping_retry(attempts=3, timeout=0.2, gap=0.05)
+finally:
+    A.ping = _real_ping
+check("★★ 头两次被掐断、第三次答上 → 判定「答上了」（不再一次失败就判死）",
+      _ok_retry is True and _n_ping["n"] == 3, f"ok={_ok_retry} 试了 {_n_ping['n']} 次")
+
+_n_ping["n"] = 0
+A.ping = _flaky_ping
+try:
+    _ev_retry = A.probe(tcp_timeout=0.3, http_timeout=0.2, http_attempts=3)
+finally:
+    A.ping = _real_ping
+check("★★ probe 也走重试（真实场景：服务在跑，只是 HTTP 被黑了一两秒）",
+      _ev_retry["http"] is True, str(_ev_retry))
+
 # ------------------------------------------------ 2.1 「服务答得慢」也算起来了
 #
 # ★ 2026-10-11 实测事故：启动器连等 90 秒没等到，弹出「学习库没起来」，可那时
@@ -292,8 +321,15 @@ class _FakeProc:
         return None
 _saved = (A.probe, A.wait_up_hard, A.start_server, A._run_window, A.log, A._listener_pid)
 A.probe = lambda **kw: {"link": True, "http": False, "tcp_ms": 40.0, "http_ms": 3000.0}
-A.wait_up_hard = lambda **kw: (False, False, {"link": True, "http": False,
-                                               "tcp_ms": 40.0, "http_ms": 3000.0})
+
+
+def _fake_wait(**kw):
+    """顺手把**等待时长**记下来 —— 13:26 那次就是"干等 90 秒什么都不显示"。"""
+    _calls["wait_seconds"] = kw.get("seconds")
+    return (False, False, {"link": True, "http": False, "tcp_ms": 40.0, "http_ms": 3000.0})
+
+
+A.wait_up_hard = _fake_wait
 A.start_server = lambda: (_calls.setdefault("spawned", True), _FakeProc())[1]
 A._run_window = lambda started: (_calls.setdefault("window", started), 0)[1]
 A.log = lambda msg: _calls.setdefault("log", []).append(msg)
@@ -307,6 +343,9 @@ check("★★ 端口在听（tcp=True）时**绝不起第二个服务** —— �
 check("★ 但仍然把窗口开出来（服务在跑，先让浏览器连，最坏刷一下）",
       _calls.get("window", "missing") is None and _rc1 == 0,
       f"window={_calls.get('window', 'missing')} rc={_rc1}")
+check("★★ 「端口在听但 HTTP 不答」时**只快速等几秒就开窗**，"
+      "绝不干等 90 秒（13:26 用户连点三次都看到「没开」就是死在这里）",
+      (_calls.get("wait_seconds") or 999) <= 20, str(_calls.get("wait_seconds")))
 check("★ 日志里写明「已经有人在听 → 不再起第二个」",
       any("已经有人在听" in m for m in _calls.get("log", [])),
       str(_calls.get("log")))
