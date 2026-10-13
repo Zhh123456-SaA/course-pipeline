@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import os
 import re
+import string
 from typing import Any, Iterable
 
 from ledger import atomic_write_json, content_hash, load_json
@@ -340,6 +341,57 @@ def lecture_prefix(lecture_id: str) -> str:
     return (s2[:10] or "L")
 
 
+def prefix_of_chapter(chapter: dict) -> str:
+    """这一讲**现在用的**前缀（从它的知识点 id 里取）；一个知识点都没有就返回空串。"""
+    for k in (chapter or {}).get("kcs") or []:
+        kid = str(k.get("id") or "")
+        if "." in kid:
+            return kid.split(".", 1)[0]
+    return ""
+
+
+def _free_prefix(base: str, used: set[str]) -> str:
+    """挑一个没被占用的前缀：`C03` → `C03b` → `C03c` …（z 用完再用数字兜底）。"""
+    if base not in used:
+        return base
+    for i in range(1, len(string.ascii_lowercase)):      # b..z
+        cand = f"{base}{string.ascii_lowercase[i]}"
+        if cand not in used:
+            return cand
+    n = 2
+    while f"{base}{n}" in used:
+        n += 1
+    return f"{base}{n}"
+
+
+def assign_prefixes(stems: Iterable[str], kept: dict | None = None) -> dict[str, str]:
+    """给一批讲次分配**互不重复**的前缀。
+
+    ★ 真实事故（2026-10-12，加外部素材文件夹时暴露）：`第3章-细胞膜与表面…` 与
+    `第三章细胞膜习题合集…` 用 `lecture_prefix()` 算出来**都是 `C03`** →
+    13 个知识点 id 跨讲次撞车。id 同时是**原子笔记的文件名**与双链锚点，
+    撞了就是后写的把先写的覆盖掉。程序当时**拒绝写盘**（拦住了，没毁数据），
+    但代价是那一章永远进不来骨架。
+
+    两条规矩，顺序不能反：
+
+    ① `kept` 里已有的前缀**原样保留** —— 改它就是断链：原子笔记文件名、
+       `[[双链]]`、自评记录（`C03.1#0`）全都认这个 id；
+    ② 新来的避让：`C03` 被占 → `C03b` → `C03c`…，**顺序稳定**（按传入顺序），
+       所以同一批输入跑两遍结果一样（铁律 3）。
+    """
+    kept = kept or {}
+    used = {p for p in kept.values() if p}
+    out: dict[str, str] = {}
+    for stem in stems:
+        p = kept.get(stem) or ""
+        if not p:
+            p = _free_prefix(lecture_prefix(stem), used)
+        out[stem] = p
+        used.add(p)
+    return out
+
+
 def duplicate_kc_ids(chapters: list[dict]) -> dict[str, list[str]]:
     """找出**跨讲次重复**的知识点 id。
 
@@ -643,7 +695,7 @@ def extract_window(text: str, questions: str, known_labels: list[str],
 def extract_lecture(library_root: str, lecture_id: str, lecture_label: str,
                     pages: list[dict], annotations: list[dict],
                     window: int = DEFAULT_WINDOW, use_cache: bool = True,
-                    progress=None) -> tuple[list[dict], dict, list[str]]:
+                    progress=None, prefix: str = "") -> tuple[list[dict], dict, list[str]]:
     """把一讲的所有页提炼成知识点。返回 (kcs, outline, 报告行)。
 
     三步（用户建议的「先领会课件思路，再建立逻辑联系」）：
@@ -659,7 +711,9 @@ def extract_lecture(library_root: str, lecture_id: str, lecture_label: str,
     if not usable:
         return [], {}, [f"[kc   ] {lecture_id}：没有可用文字，跳过"]
 
-    prefix = lecture_prefix(lecture_id)
+    # 前缀可以外部指定：同一章有两份课件时（讲义 + 习题合集）两者算出来都是 C03，
+    # 必须由调用方统一避让（见 assign_prefixes）。不指定就按老规矩从讲次名取。
+    prefix = prefix or lecture_prefix(lecture_id)
     cache = _load_cache(library_root)
     model = engine.model_name()
 

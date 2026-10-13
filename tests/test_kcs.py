@@ -13,6 +13,7 @@
 """
 from __future__ import annotations
 
+import json
 import os
 import re
 import shutil
@@ -481,6 +482,42 @@ if chapters:
 
 ok, why = engine.available()
 check("引擎可复用（R13）", ok, why)
+
+# ---------------------------------------------------------------- 8 讲次前缀避让
+# ★ 真实事故（2026-10-12）：`第3章-细胞膜与表面（2026药学）-V3` 与
+#   `第三章细胞膜习题合集-药学院 (1)` 算出来**都是 C03** → 13 个知识点 id 跨讲次撞车，
+#   程序拒绝写盘（拦住了，没毁数据），但那一章永远进不来骨架。
+REAL_A = "第3章-细胞膜与表面（2026药学）-V3"
+REAL_B = "第三章细胞膜习题合集-药学院 (1)"
+check("★ 这两份真实课件确实会算成同一个前缀（这是事故的根）",
+      K.lecture_prefix(REAL_A) == K.lecture_prefix(REAL_B) == "C03",
+      f"{K.lecture_prefix(REAL_A)} / {K.lecture_prefix(REAL_B)}")
+
+_p = K.assign_prefixes([REAL_A, REAL_B])
+check("★ 同一批里两份同前缀的课件 → 一个保留、一个避让",
+      _p[REAL_A] == "C03" and _p[REAL_B] == "C03b",
+      json.dumps(_p, ensure_ascii=False))
+check("  避让结果**稳定**（同一批输入跑两遍一模一样，铁律 3）",
+      K.assign_prefixes([REAL_A, REAL_B]) == _p)
+check("★ 账本里已有的前缀**原样保留** —— 改它就是断链（笔记文件名 / 双链 / 自评记录）",
+      K.assign_prefixes([REAL_A, REAL_B], {REAL_B: "C03"})[REAL_B] == "C03",
+      json.dumps(K.assign_prefixes([REAL_A, REAL_B], {REAL_B: "C03"}), ensure_ascii=False))
+check("  已占用的前缀绝不再发第二份出去",
+      len(set(K.assign_prefixes([REAL_A, REAL_B, "第三章细胞膜习题合集-药学院 (2)"],
+                                {REAL_A: "C03"}).values())) == 3)
+check("  三份同前缀也能各拿各的",
+      sorted(K.assign_prefixes(["第3章a", "第三章b", "第3章c"]).values())
+      == ["C03", "C03b", "C03c"])
+check("  正常讲义不受影响（不同章各拿各的）",
+      K.assign_prefixes(["第3章-细胞膜", "第4章_内膜系统", "第5章-核糖体"])
+      == {"第3章-细胞膜": "C03", "第4章_内膜系统": "C04", "第5章-核糖体": "C05"})
+check("  prefix_of_chapter 从已有 id 里读得出现用前缀",
+      K.prefix_of_chapter({"kcs": [{"id": "C03b.7"}]}) == "C03b"
+      and K.prefix_of_chapter({"kcs": []}) == "")
+check("★ 分配之后真的不再撞车（拿重复检测器验一遍）",
+      not K.duplicate_kc_ids([
+          {"id": REAL_A, "kcs": [{"id": "C03.1"}, {"id": "C03.2"}]},
+          {"id": REAL_B, "kcs": [{"id": "C03b.1"}, {"id": "C03b.2"}]}]))
 
 for p in PASSES:
     print("PASS  " + p)

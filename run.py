@@ -656,6 +656,20 @@ def cmd_kcs(course: str, window: int = 8, ai: bool = True) -> list[str]:
     data["title"] = f"{course} · 知识骨架"
     report: list[str] = []
 
+    # ★ 讲次前缀必须**互不重复**（id 同时是原子笔记的文件名，撞了就是互相覆盖）。
+    #   实测事故：`第3章-细胞膜与表面…` 与 `第三章细胞膜习题合集…` 都算成 `C03`，
+    #   13 个 id 撞车 → 程序拒绝写盘，那一章再也进不了骨架。
+    #   账本里已有的前缀一律保留（改了就是断链），新来的避让成 C03b/C03c…
+    kept = {str(c.get("id") or ""): kcs_mod.prefix_of_chapter(c)
+            for c in (data.get("chapters") or [])}
+    kept = {k: v for k, v in kept.items() if k and v}
+    prefixes = kcs_mod.assign_prefixes(sorted(sources["sources"]), kept)
+    for stem, p in prefixes.items():
+        base = kcs_mod.lecture_prefix(stem)
+        if p != base:
+            report.append(f"[ns   ] {stem}：知识点前缀用 {p}"
+                          f"（{base} 已被同一章的另一份课件占用，避让以免 id 撞车）")
+
     for stem in sorted(sources["sources"]):
         pages_data = led.load_pages(stem)
         if not pages_data:
@@ -665,7 +679,8 @@ def cmd_kcs(course: str, window: int = 8, ai: bool = True) -> list[str]:
         label = pages_data.get("running_head") or stem
         found, outline, rep = kcs_mod.extract_lecture(root, stem, label,
                                                       pages_data["pages"], anns,
-                                                      window=window)
+                                                      window=window,
+                                                      prefix=prefixes.get(stem, ""))
         report += rep
         n = kcs_mod.link_questions(found, anns)
         if n:
