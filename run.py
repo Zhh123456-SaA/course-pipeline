@@ -51,6 +51,7 @@ import render  # noqa: E402
 import targets as targets_mod  # noqa: E402
 import topic as topic_mod  # noqa: E402
 import webimg  # noqa: E402
+import selfstudy  # noqa: E402
 
 def library_root() -> str:
     """学习库（讲义 + Obsidian 笔记 + Anki 账本）的根目录。
@@ -107,7 +108,7 @@ def cmd_ingest(course: str, force: bool = False, images: bool = True,
     """
     root = course_root(course)
     src_dir = os.path.join(root, "source")
-    if not os.path.isdir(src_dir):
+    if not os.path.isdir(src_dir) and not os.path.isdir(os.path.join(root, '.imports')):
         raise SystemExit(f"找不到素材目录：{src_dir}\n请把讲义 PDF 放进这个文件夹。")
 
     led = ledger_of(course)
@@ -145,6 +146,12 @@ def cmd_ingest(course: str, force: bool = False, images: bool = True,
         taken.add(one["stem"])
         plan.append((one["path"], one["group"]))
 
+    for path, group in selfstudy.imported_sources(root, sources):
+        stem = os.path.splitext(os.path.basename(path))[0]
+        if stem not in taken:
+            taken.add(stem)
+            plan.append((path, group))
+
     if not plan:
         raise SystemExit(f"{src_dir} 里没有可摄取的素材"
                          f"（支持 {'、'.join(source_ingest.ALL_SUFFIXES)}）"
@@ -152,7 +159,7 @@ def cmd_ingest(course: str, force: bool = False, images: bool = True,
 
     for path, group in plan:
         stem = os.path.splitext(os.path.basename(path))[0]
-        slug = pdf_source.slugify(stem)
+        slug = sources['sources'].get(stem, {}).get('slug') or pdf_source.slugify(stem)
         digest = sha256_file(path)
         rec = sources["sources"].get(stem)
         assets_dir = os.path.join(root, "assets", slug)
@@ -189,6 +196,9 @@ def cmd_ingest(course: str, force: bool = False, images: bool = True,
         }
         if group:
             entry["group"] = group
+        if (rec or {}).get('imported') and os.path.commonpath([
+                os.path.abspath(path), os.path.join(root, '.imports')]) == os.path.join(root, '.imports'):
+            entry['imported'] = True
         sources["sources"][stem] = entry
         kind = data.get("kind", "pdf")
         warn = data.get("warn") or ""
@@ -377,6 +387,7 @@ def cmd_render(course: str, images: bool = True) -> list[str]:
     if not os.path.exists(guide_path):
         atomic_write_text(guide_path, render.render_guide())
         report.append("[note] _怎么用这个库.md  已生成使用指南")
+    selfstudy.export_notes(library_root(), course)
     return report
 
 

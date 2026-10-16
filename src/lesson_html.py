@@ -916,6 +916,15 @@ figure.pg.tome figcaption{background:#2f6f4e}
 .tabs button.on{color:#7fc9a0;box-shadow:inset 0 -2px 0 #7fc9a0}
 .panel{flex:1;overflow:auto;padding:12px 14px;display:none;min-height:0}
 .panel.on{display:block}
+#p-notes label{display:block;margin:12px 0 6px;font-size:13px;color:#cbd2d8}
+#p-notes input,#p-notes textarea{display:block;width:100%;box-sizing:border-box;
+  margin-top:7px;padding:10px 12px;background:#121519;color:#e8e6e3;border:1px solid #353c44;
+  border-radius:8px;font:inherit;font-size:14px;line-height:1.7}
+#p-notes textarea{resize:vertical;min-height:180px}
+#p-notes input:focus,#p-notes textarea:focus{outline:2px solid #7fc9a0;border-color:transparent}
+#p-notes button{margin:4px 3px 4px 0}
+#p-notes pre{padding:12px;border:1px solid #353c44;border-radius:8px;font:inherit;font-size:13px;line-height:1.7}
+.bar a{color:#7fc9a0;font-size:13px}
 #p-ai{display:none;flex-direction:column;padding:0}
 #p-ai.on{display:flex}
 #ladderflow{flex:1;overflow:auto;padding:12px 14px;min-height:0}
@@ -1585,7 +1594,8 @@ _SURVEY_JS = """
   function loadKcs(){
     var box = document.getElementById("kclist");
     if (!SRV.on){ box.innerHTML = '<div class="hint">要连上服务才能看知识点。</div>'; return; }
-    fetch("/api/kcs?course=" + encodeURIComponent(window.__COURSE__ || ""),
+    fetch("/api/kcs?course=" + encodeURIComponent(window.__COURSE__ || "")
+          + "&lesson=" + encodeURIComponent(document.body.dataset.lesson || ""),
           { cache: "no-store" })
       .then(function(r){ return r.json(); })
       .then(function(j){
@@ -1702,6 +1712,8 @@ def build_survey(course_label: str, chapter: dict, pages: list[dict],
     知识点会标注"你在这一页标记过 N 处"，问题清单位居库的主入口。
     """
     import json as _json
+    from urllib.parse import quote
+    import selfstudy_ui
     plist = [{"n": p["no"], "src": p["src"], "t": (p.get("text") or "")[:1200]}
              for p in pages if p.get("src")]
     if not plist:
@@ -1729,6 +1741,7 @@ def build_survey(course_label: str, chapter: dict, pages: list[dict],
     <button id="clrpage">清空本页</button>
     <button id="topbtn">回顶部</button>
     <button id="expbtn">导出</button>
+    <a href="/_c/{quote(course_label, safe='')}">返回课程</a>
     <span id="srvbadge"></span>
   </div>
   <div class="scroller" id="scroller">
@@ -1741,13 +1754,14 @@ def build_survey(course_label: str, chapter: dict, pages: list[dict],
     <button data-tab="ai" class="on">💬 问 AI</button>
     <button data-tab="threads">✍️ 我的对话</button>
     <button data-tab="kcs">📚 知识点</button>
+    <button data-tab="notes">📝 我的笔记</button>
   </div>
 
   <div class="panel on" id="p-ai">
     <div id="qctx" class="qctx"></div>
     <div id="ladderflow">
       <div class="turn ctx">在左边拖一个框 —— <b>拖完直接在这里打字问</b>就行。
-        它会先反问你，连续卡壳才给答案；<b>框里那一小块</b>会被读出来当依据。</div>
+        事实问题会先讲答案；<b>框里那一小块</b>会被读出来当依据，读不出时会明确说明。</div>
     </div>
     <div class="lrow">
       <input id="qbox" placeholder="问点什么…（或输入「别问了直接讲」）">
@@ -1757,15 +1771,17 @@ def build_survey(course_label: str, chapter: dict, pages: list[dict],
 
   <div class="panel" id="p-threads"><div id="thlist"></div></div>
   <div class="panel" id="p-kcs"><div id="kclist"><div class="hint">加载中…</div></div></div>
+  {selfstudy_ui.NOTES_PANEL}
 </aside>
 </div>
 
 <div id="toast"></div>
 
-<script>window.__PAGES__ = {_json.dumps(plist, ensure_ascii=False)};
-window.__COURSE__ = {_json.dumps(course_label, ensure_ascii=False)};</script>
+<script>window.__PAGES__ = {_json.dumps(plist, ensure_ascii=False).replace('<', chr(92) + 'u003c')};
+window.__COURSE__ = {_json.dumps(course_label, ensure_ascii=False).replace('<', chr(92) + 'u003c')};</script>
 <script>{_NET_JS}</script>
 <script>{_SURVEY_JS}</script>
+<script>{selfstudy_ui.NOTES_JS}</script>
 </body>
 </html>
 """

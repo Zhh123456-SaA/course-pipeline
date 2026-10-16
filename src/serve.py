@@ -68,6 +68,8 @@ import topic as topic_mod
 import ui
 import webimg
 import workbench
+import selfstudy
+import selfstudy_ui
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -237,7 +239,7 @@ _SESSIONS: dict[str, dict] = {}
 _LOCK = threading.Lock()
 
 
-def kcs_flat(library_root: str, course: str) -> list[dict]:
+def kcs_flat(library_root: str, course: str, stem: str = "") -> list[dict]:
     """把知识点骨架摊平成列表（带上页码），给侧栏的「知识点」页用。"""
     import json as _json
     p = os.path.join(library_root, course, ".ledger", "kcs.json")
@@ -249,6 +251,8 @@ def kcs_flat(library_root: str, course: str) -> list[dict]:
         return []
     out: list[dict] = []
     for ch in d.get("chapters") or []:
+        if stem and ch.get('id') != stem:
+            continue
         for k in ch.get("kcs") or []:
             out.append({
                 "id": k.get("id"), "label": k.get("label"),
@@ -263,20 +267,24 @@ def kcs_flat(library_root: str, course: str) -> list[dict]:
     return out
 
 
-def page_image(library_root: str, course: str, page: int) -> str:
+def page_image(library_root: str, course: str, page: int, stem: str = "") -> str:
     """找第 N 页的页图绝对路径（从账本的 pages 记录里取，不猜文件名/扩展名）。"""
     led = os.path.join(library_root, course, ".ledger")
     src = os.path.join(led, "source.json")
     if not (os.path.isfile(src) and os.path.isdir(os.path.join(led, "pages"))):
         return ""
     try:
-        s = json.load(open(src, encoding="utf-8")).get("sources") or {}
-        for stem, rec in s.items():
+        with open(src, encoding="utf-8") as f:
+            s = json.load(f).get("sources") or {}
+        for source_stem, rec in s.items():
+            if stem and source_stem != stem:
+                continue
             slug = rec.get("slug") or ""
-            pf = os.path.join(led, "pages", stem + ".json")
+            pf = os.path.join(led, "pages", source_stem + ".json")
             if not (slug and os.path.isfile(pf)):
                 continue
-            d = json.load(open(pf, encoding="utf-8"))
+            with open(pf, encoding="utf-8") as f:
+                d = json.load(f)
             for p in d.get("pages") or []:
                 if int(p.get("no") or 0) == int(page):
                     img = p.get("image") or ""
@@ -325,7 +333,7 @@ def frame_of(library_root: str, lesson: str, page: int,
 
 
 def read_region(library_root: str, course: str, page: int, rect: list,
-                page_text: str, question: str) -> dict:
+                page_text: str, question: str, stem: str = "") -> dict:
     """**把框里那一小块裁出来，交给视觉模型读**。
 
     用户原话：「问的确实很好，**但你的问题和我的划线没关系啊**」。
@@ -339,7 +347,7 @@ def read_region(library_root: str, course: str, page: int, rect: list,
     """
     if not (isinstance(rect, list) and len(rect) == 4) or not page:
         return {"ok": False, "msg": "没有框选区域"}
-    full = page_image(library_root, course, page)
+    full = page_image(library_root, course, page, stem)
     if not full:
         return {"ok": False, "msg": "找不到这一页的页图"}
     try:
@@ -354,7 +362,9 @@ def read_region(library_root: str, course: str, page: int, rect: list,
         crop = im.crop(box)
         tmp_dir = os.path.join(library_root, course, "study", "crops")
         os.makedirs(tmp_dir, exist_ok=True)
-        cp = os.path.join(tmp_dir, f"p{page}_{box[0]}_{box[1]}_{box[2]}_{box[3]}.png")
+        import hashlib
+        source_tag = hashlib.sha256(full.encode('utf-8')).hexdigest()[:16]
+        cp = os.path.join(tmp_dir, f"{source_tag}_p{page}_{box[0]}_{box[1]}_{box[2]}_{box[3]}.png")
         if not os.path.isfile(cp):
             crop.save(cp)
     except Exception as e:  # noqa: BLE001
@@ -470,7 +480,7 @@ def ask_once(library_root: str, payload: dict) -> dict:
                                          payload.get("rect"), course)
     if rect and page and course:
         region = read_region(library_root, course, page, rect,
-                             page_text, question)
+                             page_text, question, stem=study.stem_of(lesson))
         if region.get("ok"):
             parts = [x for x in (region.get("transcript"),
                                  region.get("latex"),
@@ -687,6 +697,20 @@ class Handler(BaseHTTPRequestHandler):
             # 选择学习什么东西而不是全都要回归 DSH」）
             if path in ("/", "/index.html"):
                 return self._home()
+            if path == '/_import':
+                q = urllib.parse.parse_qs(parsed.query)
+                body = selfstudy_ui.render_import(workbench.scan(self.library_root)['courses'],
+                                                  (q.get('course') or [''])[0])
+                return self._send(200, body.encode('utf-8'), 'text/html; charset=utf-8')
+            reader = re.fullmatch(r'/_study/([^/]+)/([^/]+)', path)
+            if reader:
+                body = selfstudy.render_reader(self.library_root, *reader.groups())
+                return self._send(200, body.encode('utf-8'), 'text/html; charset=utf-8')
+            if path == '/api/study-import':
+                q = urllib.parse.parse_qs(parsed.query)
+                job = selfstudy.JOBS.get((q.get('job') or [''])[0])
+                return self._json(job or {'ok': False, 'msg': '导入任务不存在或服务已重启，请重新导入'},
+                                  200 if job else 404)
             if path == "/api/home":
                 return self._json({"ok": True,
                                    "home": workbench.home_data(self.library_root)})
@@ -783,7 +807,9 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/kcs":
                 q = urllib.parse.parse_qs(parsed.query)
                 c3 = (q.get("course") or [self.course or ""])[0]
-                return self._json({"ok": True, "kcs": kcs_flat(self.library_root, c3)})
+                lesson3 = (q.get('lesson') or [''])[0]
+                return self._json({"ok": True, "kcs": kcs_flat(self.library_root, c3,
+                                                              study.stem_of(lesson3))})
             # 兼容旧链接（/lessons/<课>/<文件> 与 /assets/<课>/<路径>）
             m = re.match(r"^/lessons/([^/]+)/(.+)$", path)
             if m:
@@ -800,6 +826,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:  # noqa: N802
         path = urllib.parse.urlparse(self.path).path
+        if path.startswith('/api/study-'):
+            return self._selfstudy_post(path)
         payload = self._body()
         course = str(payload.get("course") or self.course or "")
         try:
@@ -927,6 +955,41 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as exc:  # noqa: BLE001
             traceback.print_exc()
             return self._json({"ok": False, "msg": f"{type(exc).__name__}: {exc}"}, 500)
+
+    def _selfstudy_post(self, path: str) -> None:
+        try:
+            origin = self.headers.get('Origin')
+            if origin and urllib.parse.urlparse(origin).netloc != self.headers.get('Host'):
+                return self._json({'ok': False, 'msg': '请从学习库页面操作'}, 403)
+            n = int(self.headers.get('Content-Length') or 0)
+            limit = selfstudy.MAX_UPLOAD if path == '/api/study-import' else 256 * 1024
+            if n <= 0 or n > limit:
+                return self._json({'ok': False, 'msg': '文件或请求为空或超过大小限制'}, 413)
+            raw = self.rfile.read(n)
+            if len(raw) != n:
+                raise ValueError('上传不完整，请重新选择文件')
+            if path == '/api/study-import':
+                q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
+                value = lambda key: (q.get(key) or [''])[0]
+                jid = selfstudy.start_import(self.library_root, value('course'), value('filename'), raw, value('group'))
+                return self._json({'ok': True, 'job': jid}, 202)
+            payload = json.loads(raw.decode('utf-8'))
+            if not isinstance(payload, dict):
+                raise ValueError('请求必须是对象')
+            actions = {'/api/study-note-read': selfstudy.get_note,
+                       '/api/study-note-save': selfstudy.save_note,
+                       '/api/study-note-draft': selfstudy.draft}
+            if path == '/api/study-note-sync':
+                result = selfstudy.sync_notes(self.library_root, payload.get('course') or '')
+            elif path in actions:
+                result = actions[path](self.library_root, payload)
+            else:
+                return self._json({'ok': False, 'msg': '未知接口'}, 404)
+            return self._json(result, 409 if result.get('conflict') else 200)
+        except (ValueError, TypeError, OSError) as exc:
+            return self._json({'ok': False, 'msg': str(exc)}, 400)
+        except Exception:
+            return self._json({'ok': False, 'msg': '操作未完成，请检查文件、模型配置或稍后重试'}, 500)
 
 
 class _Server(ThreadingHTTPServer):

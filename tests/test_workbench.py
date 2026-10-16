@@ -134,8 +134,8 @@ check("  没有专题时给一句人话（不是空白栏）", "还没有专题"
 _nolesson = W.render_home(
     {"courses": [dict(d["courses"][0], lessons=[])], "topics": [],
      "cards": 0, "resume": None, "mistakes": {}})
-check("★ 有账本但没课页：卡片不是哑链接，且下面真的挂着准备说明",
-      "还没生成课页" in _nolesson and "&#92;source&#92;" in _nolesson)
+check("★ 有账本但没课页：可直接阅读，并有主动导入入口",
+      "可直接过课件" in _nolesson and '/_import' in _nolesson and '/_c/' in _nolesson)
 
 # --- P1-1：卡片第一层是行动，统计退到第二层 ---
 _card = W.card_html(d["courses"][0])

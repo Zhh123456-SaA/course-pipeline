@@ -40,6 +40,7 @@ import mistakes
 import study
 import topic as topic_mod
 import ui
+import selfstudy_ui
 
 #: 课型的短标签（课程页第一层就用它，文件名退到第二层）。
 MODE_TAG = {"survey": "📖 过课件", "ask-first": "❓ 先问后看",
@@ -62,6 +63,7 @@ EVENT_LABEL = {
     "grade": "做了自评",
     "answer": "写了作答",
     "design": "交了设计",
+    "note": "写了笔记",
 }
 
 
@@ -166,6 +168,13 @@ def _events_of(cdir: str) -> list[dict]:
             if at:
                 out.append({"kind": kind, "at": at, "page": 0,
                             "lesson": str(lesson)})
+    notes = _load(os.path.join(cdir, '.ledger', 'learning_notes.json'))
+    for pages in (notes.get('sources') or {}).values():
+        if not isinstance(pages, dict):
+            continue
+        for page, row in pages.items():
+            if isinstance(row, dict) and row.get('at') and row.get('lesson') and str(page).isdigit():
+                out.append({'kind': 'note', 'at': row['at'], 'page': int(page), 'lesson': row['lesson']})
     out.sort(key=lambda x: (x["at"], x["page"], x["kind"]))
     return out
 
@@ -300,7 +309,7 @@ def _card_url(c: dict) -> str:
     """
     if c.get("kind") == "topic" and c.get("units"):
         return "/_t/" + _q(c["name"])
-    if c["lessons"]:
+    if c["lessons"] or c.get("pages"):
         return "/_c/" + _q(c["name"])
     return ""
 
@@ -321,6 +330,8 @@ def _course_do(c: dict) -> tuple[str, bool]:
         return ("%d 个单元 · 已交设计 %d/%d"
                 % (n_u, int(c.get("units_done") or 0), n_u)), False
     if not c["lessons"]:
+        if c.get("pages"):
+            return "可直接过课件 · 框选问 AI · 写笔记", False
         return "还没生成课页 —— 见下面的准备说明", True
     if c.get("last_at"):
         return ("可以继续 · 上次%s"
@@ -396,15 +407,15 @@ def prepare_html(course: str = "") -> str:
     """「怎么把课弄进来」——**真的下一步**，不是「拖进来就会出现」（评估 §03 P0-3）。"""
     name = course or "课程名"
     return (
-        '<div class="empty"><b>还没有课页。</b>这个程序的入口不是把文件拖到网页上，'
-        '而是在终端里跑三步：<br>'
+        '<div class="empty">%s<p>选择文件即可开始翻页、框选与记笔记。</p>'
+        '<details><summary>高级：已有命令行流程</summary>'
         '① 把讲义（PDF / PPTX）放进 <code>%s&#92;source&#92;</code>；<br>'
         '② <code>python run.py --course %s all</code> —— 摄取 + 抽图 + 生成课页；<br>'
         '③ 回到这个页面刷新。<br>'
         '<span class="hint">只重新生成课页：'
         '<code>python run.py --course %s lesson</code>；'
         '先体检看缺什么：<code>... check</code>。</span>'
-        '</div>' % (ui.esc(name), ui.esc(name), ui.esc(name)))
+        '</details></div>' % (selfstudy_ui.import_link(course), ui.esc(name), ui.esc(name), ui.esc(name)))
 
 
 def _resume_of(c: dict) -> dict:
@@ -441,6 +452,12 @@ def _resume_of(c: dict) -> dict:
     if one is None and lessons:
         one = lessons[0]
     if not one:
+        stem = study.stem_of(c.get('last_lesson') or '')
+        sources = [s for b in c.get('books', []) for s in b['sources']] + c.get('ungrouped_sources', [])
+        if stem and any(s['stem'] == stem for s in sources):
+            r.update(anchor=bool(page), lesson_title=stem,
+                     url='/_study/%s/%s' % (_q(c['name']), _q(stem)) + ('#p%d' % page if page else ''))
+            return r
         r["url"] = r["home"]          # 没课页 → 课程页（那里有准备说明）
         return r
     r["lesson_title"] = one["title"]
@@ -585,7 +602,8 @@ def render_home(d: dict, *, anki: bool | None = None,
     """第一屏：继续上次 / 需要你处理 → 我的课程 → 专题学习 → 复习出口。"""
     out = [_head("工作台", "先完成眼前这一步，再决定接下来学什么。"),
            '<div class="grid2" style="margin-top:18px">',
-           _hero_resume(d), _hero_todo(d), "</div>"]
+           _hero_resume(d), _hero_todo(d), "</div>",
+           '<div class="actions" style="margin-top:18px">' + selfstudy_ui.import_link() + '</div>']
 
     out.append('<h2>📚 我的课程<span class="more">'
                '<a href="/_c">查看全部 →</a></span></h2>')
@@ -645,13 +663,14 @@ def _source_html(course: str, s: dict) -> str:
     """
     head = ('📄 %s <span class="pill">%d 页课件</span>'
             % (ui.esc(s["stem"]), s["pages"]))
+    direct = ('<a class="btn" href="/_study/%s/%s">过课件 · 框选问 AI · 写笔记 →</a>'
+              % (_q(course), _q(s["stem"])))
     n = len(s["lessons"])
     if not n:
-        return ('<div class="empty" style="margin:9px 0">%s —— <b>还没有课页</b>。'
-                '先跑 <code>python run.py --course %s kcs</code> 抽知识点，'
-                '再跑 <code>lesson</code> 出课页。</div>'
-                % (head, ui.esc(course)))
-    body = _lesson_rows(course, s["lessons"])
+        return ('<div class="card" style="margin:9px 0">%s<p>%s</p>'
+                '<p class="hint">还没有课页中的知识点小节；可先直接阅读并整理本页。</p></div>'
+                % (head, direct))
+    body = direct + _lesson_rows(course, s["lessons"])
     if n == 1:
         return '<div style="margin:9px 0">%s</div>%s' % (head, body)
     return ('<details class="morelessons" style="margin:9px 0">'
@@ -705,7 +724,7 @@ def render_course(c: dict, *, engine_ok: bool | None = None) -> str:
     do, _wait = _course_do(c)
     out = ['<div class="crumbline"><a href="/">工作台</a> / '
            '<a href="/_c">我的课程</a> / %s</div>' % ui.esc(name),
-           _head(name, do)]
+           _head(name, do), '<div class="actions">' + selfstudy_ui.import_link(name) + '</div>']
     mk = c.get("mistakes") or {}
     out.append('<div class="grid2" style="margin-top:18px">')
     if mk.get("n"):
@@ -778,6 +797,7 @@ def render_courses(d: dict, filt: str = "", query: str = "", *,
         chips.append('<a class="chip" href="%s"%s>%s %d</a>'
                      % (href, cur, ui.esc(f["t"]), n))
     out = [_head("我的课程", "先选课程，再选「过课件 / 先问后看 / 先教后考」。"),
+           '<div class="actions">' + selfstudy_ui.import_link() + '</div>',
            '<div class="chips">%s</div>' % "".join(chips)]
     if query:
         out.append('<p class="hint">搜索「%s」：命中 %d 门 · '

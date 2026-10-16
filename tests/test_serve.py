@@ -725,14 +725,14 @@ try:
     _crops = os.path.join(ROOT, "某课", "study", "crops")
     if os.path.isdir(_crops):
         for _cf in os.listdir(_crops):
-            if _cf.startswith("p27_"):
+            if "_p27_" in _cf:
                 os.remove(os.path.join(_crops, _cf))
-    V.ask_once(ROOT, {"session": "rootbase", "lesson": LES, "course": "某课",
+    V.ask_once(ROOT, {"session": "rootbase", "lesson": "某课:某讲:节:survey", "course": "某课",
                       "page": 27, "question": "框里是什么",
                       "rect": [10.0, 20.0, 60.0, 80.0], "tid": "m27-rootbase"})
     _made = os.listdir(_crops) if os.path.isdir(_crops) else []
     check("★ 传库根时，框里那一块真的被裁出来了（框那条路是通的）",
-          any(x.startswith("p27_") for x in _made), str(_made))
+          any("_p27_" in x for x in _made), str(_made))
 finally:
     V.engine.chat, V.engine.available = _c8, _a8
     V.engine.strip_think, V.engine.settings = _s8, _st8
