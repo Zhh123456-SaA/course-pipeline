@@ -4,7 +4,7 @@ import ui
 
 
 def import_link(course=''):
-    return ('<a class="btn primary" href="/_import?course=%s">＋ 导入课件，开始自主学习</a>'
+    return ('<a class="btn primary" href="/_import?course=%s">＋ 导入课件 · 边看边问</a>'
             % urllib.parse.quote(course, safe=''))
 
 
@@ -53,8 +53,10 @@ IMPORT_JS = r"""
 
 def render_import(courses, course=''):
     options = ''.join('<option value="%s"></option>' % ui.esc(c['name']) for c in courses)
-    body = '''<div class="pagehead"><h1>导入课件，开始自主学习</h1>
-<p class="lead">选择课件 → 翻页框选 → 问 AI → 整理知识点 → 保存自己的理解。</p></div>
+    body = '''<div class="pagehead"><h1>导入课件 · 边看边问</h1>
+<p class="lead">有现成讲义（PDF / PPTX / Word）→ 上传后翻页、框选、问 AI、写笔记。</p>
+<p class="hint">这和「AI 生成新课程」是两件事：导入只在本机提取文字和页图，不调用 AI；
+没有讲义才去 <a href="/_generate">AI 生成新课程 →</a></p></div>
 <form id="import-form" class="card" style="max-width:780px;margin-top:20px">
 <label for="import-course">加入哪门课（可填写新课程名）</label>
 <input id="import-course" list="existing-courses" required maxlength="100" value="%s"

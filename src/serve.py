@@ -14,9 +14,13 @@
 
 ## 路由
 
-    GET  /                      **学习工作台**：继续上次 / 需要你处理 / 课程 / 专题 / 复习出口
+    GET  /                      **学习工作台 / 书架**：继续上次 / 需要你处理 / 书架 / 复习出口
     GET  /_c                    我的课程（全部；?f= 筛选、?q= 搜索，服务端过滤）
-    GET  /_c/<课程>             一门课：课页入口 + 错题入口
+    GET  /_c/<学科>             学科页：课程书（如 物理 → 大学物理 / 普通物理实验）
+    GET  /_c/<学科>/<课程>       课程页：课件卡片 + 这门课的 AI 对话
+    GET  /_c/<学科>/<课程>/<课件> 课件页：这份课件的进度 + 全部 AI 对话段
+    GET  /_import              导入课件（本机提取，不调模型）
+    GET  /_generate            AI 生成新课程（需 .generator.json；未配置不假装能生成）
     GET  /_t                    专题学习（全部）
     GET  /_t/<专题>             8 周路线；/_t/<专题>/<W3> = 单元页（现渲染）
     GET  /_m                    ❌ 错题与复习（**跨课程**那一本）
@@ -30,6 +34,7 @@
     POST /api/mistake           错题：带 id 改一条 / 不带 id 手工新建（Q4）
     POST /api/mistake-del       删一条错题（**先备份再删**）
     POST /api/ask               **交互式追问（阶梯）**
+    POST /api/generate-course   AI 生成课程（写 <库>/<课程名>/.ledger/kcs.json，不覆盖同名课）
 
 ## 回答策略：按题型分流（2026-10-05 修正）
 
@@ -59,6 +64,8 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import engine
+import generate
+import generate_ui
 import lesson_html
 import mistakes
 import mistakes_html
@@ -671,6 +678,15 @@ class Handler(BaseHTTPRequestHandler):
                                         filt, query, engine_ok=ok)
         self._send(200, body.encode("utf-8"), "text/html; charset=utf-8")
 
+    def _generate(self) -> None:
+        """AI 生成新课程页面（与导入课件明确分开）。"""
+        scan = workbench.scan(self.library_root)
+        subjects = sorted({s["subject"] for s in scan.get("shelves") or []
+                           if s["subject"] not in ("专题", "AI 生成课程")}
+                          | {c["name"] for c in scan["courses"]})
+        body = generate_ui.render_page(self.library_root, subjects)
+        self._send(200, body.encode("utf-8"), "text/html; charset=utf-8")
+
     def _topics(self) -> None:
         """专题学习（全部）。"""
         ok, _why = ui.engine_state()
@@ -679,7 +695,7 @@ class Handler(BaseHTTPRequestHandler):
         self._send(200, body.encode("utf-8"), "text/html; charset=utf-8")
 
     def _course(self, course: str) -> None:
-        """一门课的页面：统计 + 各节课页入口。
+        """一门课（学科）的页面：课程书 + 全部课件与课页入口。
 
         专题没有课页（单元页在 `/_t/…` 现渲染）—— 手输 `/_c/<专题>` 时
         直接给专题页，别让人看到一句"这门课还没有课页"就以为坏了。
@@ -688,7 +704,28 @@ class Handler(BaseHTTPRequestHandler):
         if st.get("kind") == "topic":
             return self._topic(course)
         ok, _why = ui.engine_state()
-        body = workbench.render_course(st, engine_ok=ok)
+        body = workbench.render_subject(st, engine_ok=ok)
+        self._send(200, body.encode("utf-8"), "text/html; charset=utf-8")
+
+    def _course_group(self, course: str, group: str) -> None:
+        """学科下的一门课程（如 物理 / 大学物理）：课件卡片 + 这门课的对话。"""
+        st = workbench.course_stats(self.library_root, course)
+        if st.get("kind") == "topic":
+            return self._topic(course)
+        try:
+            body = workbench.render_course_group(st, group)
+        except KeyError as exc:
+            return self._json({"ok": False, "msg": str(exc)}, 404)
+        self._send(200, body.encode("utf-8"), "text/html; charset=utf-8")
+
+    def _courseware(self, course: str, group: str, stem: str,
+                    query: str = "") -> None:
+        """一份课件自己的页面：进度 + 全部 AI 对话段（按课件管理）。"""
+        st = workbench.course_stats(self.library_root, course)
+        try:
+            body = workbench.render_courseware(st, group, stem, query=query)
+        except KeyError as exc:
+            return self._json({"ok": False, "msg": str(exc)}, 404)
         self._send(200, body.encode("utf-8"), "text/html; charset=utf-8")
 
     def _topic(self, topic: str, unit: str = "") -> None:
@@ -722,8 +759,11 @@ class Handler(BaseHTTPRequestHandler):
                 except ValueError:
                     number = 1
                 body = conversations.render_page(self.library_root,
-                    query=(q.get('q') or [''])[0], course=(q.get('course') or [''])[0], page=number)
+                    query=(q.get('q') or [''])[0], course=(q.get('course') or [''])[0],
+                    stem=(q.get('stem') or [''])[0], page=number)
                 return self._send(200, body.encode('utf-8'), 'text/html; charset=utf-8')
+            if path == '/_generate':
+                return self._generate()
             if path == '/_import':
                 q = urllib.parse.parse_qs(parsed.query)
                 body = selfstudy_ui.render_import(workbench.scan(self.library_root)['courses'],
@@ -752,6 +792,18 @@ class Handler(BaseHTTPRequestHandler):
                 q0 = urllib.parse.parse_qs(parsed.query)
                 return self._courses((q0.get("f") or [""])[0],
                                      (q0.get("q") or [""])[0])
+            # 书架三层：/_c/<学科> → /_c/<学科>/<课程> → /_c/<学科>/<课程>/<课件>
+            m3 = re.match(r"^/_c/([^/]+)/([^/]+)/([^/]+)$", path)
+            if m3:
+                q3 = urllib.parse.parse_qs(parsed.query)
+                return self._courseware(urllib.parse.unquote(m3.group(1)),
+                                        urllib.parse.unquote(m3.group(2)),
+                                        urllib.parse.unquote(m3.group(3)),
+                                        (q3.get("q") or [""])[0])
+            m2 = re.match(r"^/_c/([^/]+)/([^/]+)$", path)
+            if m2:
+                return self._course_group(urllib.parse.unquote(m2.group(1)),
+                                          urllib.parse.unquote(m2.group(2)))
             m0 = re.match(r"^/_c/([^/]+)$", path)
             if m0:
                 return self._course(urllib.parse.unquote(m0.group(1)))
@@ -940,6 +992,16 @@ class Handler(BaseHTTPRequestHandler):
                 #   实测事故：这里传过课程目录，导致"框里的图"静默读不出来。
                 payload["course"] = course      # 让 self.course 兜底也能传进去
                 return self._json(ask_once(self.library_root, payload))
+            # ✨ AI 生成新课程（与「导入课件」是两个功能）：
+            #   未配置模型时返回 needs_config，页面据此给配置说明，不假装能生成。
+            if path == "/api/generate-course":
+                try:
+                    return self._json(generate.generate_course(self.library_root, payload))
+                except ValueError as exc:
+                    status = generate.status(self.library_root)
+                    return self._json({"ok": False, "msg": str(exc),
+                                       "needs_config": not status.get("ok"),
+                                       "config_path": status.get("config_path") or ""})
             # 删掉一段对话 / 一轮来回（用户：「框能删、对话反而不能删，很奇怪」）。
             # 服务端**先备份再删**（见 study._backup_study）—— 账本删错了没法重建。
             if path in ("/api/thread-del", "/api/turn-del"):

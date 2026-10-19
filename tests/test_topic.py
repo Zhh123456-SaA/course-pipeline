@@ -344,10 +344,10 @@ check("  路线页报进度（交了 2 个：W2 与 W3）", "已交设计" in id
       re.search(r"已交设计 <b>\d+/\d+</b>", idx).group(0) if "已交设计" in idx else "")
 # 2026-10-11 前端统一（判据 ../../.ai-memory/frontend-ux-req.md §2 P1-2）：
 # 专题页以前是"自己一套壳"，现在和首页/课程/错题共用 src/ui.py 那一份。
-check("★ 专题路线页走统一导航壳（四栏都是真链接，当前页标高亮）",
+check("★ 专题路线页走统一导航壳（五栏都是真链接，当前页标高亮）",
       '<a class="nav" href="/_t" aria-current="page">' in idx
       and '<a class="nav" href="/_m"' in idx
-      and "--acc:#186b52" in idx)
+      and "--acc:#2f6b55" in idx)
 check("  专题页不再自带那套旧配色（用 ui.py 的令牌，只留自己专有的 --ai）",
       "--bg:#fbfaf7" not in idx and "--acc:#2f6f4e" not in idx
       and "--ai:#1d4ed8" in idx)

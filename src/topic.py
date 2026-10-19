@@ -982,48 +982,66 @@ def _page(title: str, body: str, engine_ok: bool | None = None) -> str:
 
 def render_index(library_root: str, topic: str,
                 engine_ok: bool | None = None) -> str:
-    """8 周路线页（工作台 `/_t/<专题>`）。"""
+    """8 周路线页（工作台 `/_t/<专题>`）。
+
+    AI 生成的课程也走这里：`kcs.json` 里有 `generated: true` 时，
+    把「周」换成「单元」，不显示架构专题的专用目标与靶子。
+    """
     units = units_of(library_root, topic)
     if not units:
         raise KeyError(f"专题「{topic}」还没有骨架")
     prog = progress(library_root, topic)
     done = sum(1 for u in units if (prog.get(u["id"]) or {}).get("done"))
+    data = kcs_mod.load_kcs(cdir_of(library_root, topic))
+    generated = bool(data.get("generated"))
+    summary = str(data.get("summary") or "")
+    word = "单元" if generated else "周"
     body = ['<div class="wrap">',
-            '<div class="crumb"><a href="/">← 回工作台</a></div>',
-            f'<h1>{esc(topic)}<span class="pill">专题 · 没有课件</span></h1>',
-            f'<div class="goal">目标：给一个真实需求，能划出组件 / 数据流 / 关键取舍，'
-            f'并回答"为什么不用另一种"。<br>'
-            f'8 周 · 每周 5 次 × 30~40 分钟 + 1 次 60 分钟设计评审 · '
-            f'已交设计 <b>{done}/{len(units)}</b> 个单元</div>',
-            '<div class="hint">靶子：第 1~5 周用你自己的游戏项目'
-            f'（<code>{esc(_GAME_DIR)}</code>）；第 6 周起加一个真实后端系统。'
-            '每周产出一条 ADR，第 8 周用 arc42 的 12 节收成毕业文档。</div>',
-            '<h2 style="margin-top:22px">📅 8 周路线</h2>']
+            '<div class="crumb"><a href="/">← 回书架</a></div>',
+            f'<h1>{esc(topic)}<span class="pill">'
+            f'{"AI 生成课程 · 专题学习" if generated else "专题学习 · 没有课件"}</span></h1>']
+    if generated:
+        body.append(f'<div class="goal">{bold(esc(summary or "按下面的单元路线学。"))}<br>'
+                    f'共 <b>{len(units)}</b> 个单元 · 已交设计 '
+                    f'<b>{done}/{len(units)}</b> 个单元</div>')
+        body.append('<div class="hint">每个单元：读依据 → 写设计 → 接受 AI 评审。'
+                    '内容由你在配置的模型生成，事实仍要自己核对。</div>')
+    else:
+        body.append(f'<div class="goal">目标：给一个真实需求，能划出组件 / 数据流 / 关键取舍，'
+                    f'并回答"为什么不用另一种"。<br>'
+                    f'8 周 · 每周 5 次 × 30~40 分钟 + 1 次 60 分钟设计评审 · '
+                    f'已交设计 <b>{done}/{len(units)}</b> 个单元</div>')
+        body.append('<div class="hint">靶子：第 1~5 周用你自己的游戏项目'
+                    f'（<code>{esc(_GAME_DIR)}</code>）；第 6 周起加一个真实后端系统。'
+                    '每周产出一条 ADR，第 8 周用 arc42 的 12 节收成毕业文档。</div>')
+    body.append(f'<h2 style="margin-top:22px">📅 {len(units)} {word}路线</h2>')
     for i, u in enumerate(units, 1):
         st = prog.get(u["id"]) or {}
-        bits = ["、".join(u["read"])]
+        bits = ["、".join(u["read"])] if u.get("read") else []
         if st.get("done"):
             bits.append(f'<span class="ok">已交设计（{st.get("chars", 0)} 字）</span>')
         elif st.get("turns"):
             bits.append(f'聊过 {st["turns"]} 轮')
         else:
             bits.append("还没开始")
-        bits.append(u["target"])
+        if u.get("target"):
+            bits.append(u["target"])
         body.append(f'<a class="unit" href="/_t/{_q(topic)}/{_q(u["id"])}">'
-                    f'<span class="t">第 {i} 周 · {esc(u["label"])}</span>'
+                    f'<span class="t">第 {i} {word} · {esc(u["label"])}</span>'
                     f'<span class="m">{" · ".join(bits)}</span></a>')
-    body.append('<h2 style="margin-top:24px">🔁 每周怎么做（固定五步）</h2>')
-    body.append('<ol class="pts">')
-    for k, v in WEEK_RHYTHM:
-        body.append(f'<li><b>{esc(k)}</b>：{esc(v)}</li>')
-    body.append('</ol>')
-    body.append('<div class="hint" style="margin-top:10px">三条硬规矩（每次讲取舍都算数）：'
-                '① 说一个做法好，必须同时说"什么条件下相反做法更好"；'
-                '② 每句话要么标了出处（书 第 N 章），要么标了"AI 判断"；'
-                '③ 关键结论要给一个能验证的例子。</div>')
+    if not generated:
+        body.append('<h2 style="margin-top:24px">🔁 每周怎么做（固定五步）</h2>')
+        body.append('<ol class="pts">')
+        for k, v in WEEK_RHYTHM:
+            body.append(f'<li><b>{esc(k)}</b>：{esc(v)}</li>')
+        body.append('</ol>')
+        body.append('<div class="hint" style="margin-top:10px">三条硬规矩（每次讲取舍都算数）：'
+                    '① 说一个做法好，必须同时说"什么条件下相反做法更好"；'
+                    '② 每句话要么标了出处（书 第 N 章），要么标了"AI 判断"；'
+                    '③ 关键结论要给一个能验证的例子。</div>')
     body.append('<footer>由 course-pipeline 生成 · 单元页由账本现渲染'
                 '（改骨架重跑 <code>topic</code> 就变）</footer></div>')
-    return _page(f"{topic} · 8 周路线", "\n".join(body), engine_ok)
+    return _page(f"{topic} · {len(units)} {word}路线", "\n".join(body), engine_ok)
 
 
 _JS = """
@@ -1391,6 +1409,10 @@ def render_unit(library_root: str, topic: str, unit_id: str,
     seq = week_no(unit_id)
     lesson = lesson_id(topic, unit_id)
     cdir = cdir_of(library_root, topic)
+    data = kcs_mod.load_kcs(cdir)
+    generated = bool(data.get("generated"))
+    word = "单元" if generated else "周"
+    total_units = len(data.get("chapters") or []) or len(UNITS)
     rec = (study.load_study(cdir).get("lessons") or {}).get(lesson) or {}
     # ③ 对账层：账本里那份结构化设计稿 → 画回页面（唯一真相源是账本，不是 localStorage）
     form = reconcile.normalize(study.form_of(cdir, lesson))
@@ -1400,9 +1422,9 @@ def render_unit(library_root: str, topic: str, unit_id: str,
     if legacy and not str(form.get(reconcile.NOTES["key"]) or "").strip():
         form[reconcile.NOTES["key"]] = legacy[:reconcile.MAX_CELL * 4]
 
-    # 交给 AI 的背景：本周输入 + 设计题（它得知道你在答什么）
-    ctx = (f"【第 {seq} 周 · {ch.get('label')}】\n"
-           f"本周目标：{u.get('goal')}\n"
+    # 交给 AI 的背景：本单元输入 + 设计题（它得知道你在答什么）
+    ctx = (f"【第 {seq} {word} · {ch.get('label')}】\n"
+           f"本{word}目标：{u.get('goal')}\n"
            f"要读：{'、'.join(u.get('read') or [])}\n\n"
            f"【设计题】{u['task']['title']}\n{u['task']['brief']}\n"
            f"交付：{'；'.join(u['task']['deliver'])}\n")
@@ -1415,17 +1437,23 @@ def render_unit(library_root: str, topic: str, unit_id: str,
     payload["checks"] = checks
 
     body = ['<div class="wrap">',
-            f'<div class="crumb"><a href="/_t/{_q(topic)}">← {esc(topic)} · 8 周路线</a>'
-            f' · 第 {seq} 周 / 共 {len(UNITS)} 周</div>',
+            f'<div class="crumb"><a href="/_t/{_q(topic)}">← {esc(topic)} · '
+            f'{len(units_of(library_root, topic))} {word}路线</a>'
+            f' · 第 {seq} {word} / 共 {total_units} {word}</div>',
             f'<h1>{esc(unit_id)} · {esc(ch.get("label") or "")}</h1>',
-            f'<div class="goal"><b>本周目标：</b>{bold(esc(u.get("goal") or ""))}</div>',
-            f'<div class="hint">靶子：{esc(u.get("target") or "")} · '
-            f'节奏：5 次 × 30~40 分钟 + 周末 1 次 60 分钟评审</div>',
+            f'<div class="goal"><b>本{word}目标：</b>{bold(esc(u.get("goal") or ""))}</div>']
+    if u.get("target") or not generated:
+        body.append(f'<div class="hint">靶子：{esc(u.get("target") or "")} · '
+                    f'节奏：5 次 × 30~40 分钟 + 周末 1 次 60 分钟评审</div>')
+    else:
+        body.append('<div class="hint">读依据 → 写设计 → 接受 AI 评审；'
+                    '生成内容只当草稿，事实自己核对。</div>')
+    body += [
             # ❌ 本单元那几条错题（判据 ../../.ai-memory/mistakes-req.md Q7）。
             # 单元页是**现渲染**的，所以直接读账本；没有就不显示。
             mistakes_html.section_html(topic, mistakes.list_of(cdir, lesson)),
 
-            '<section class="step"><div class="no">①</div><h2>输入：这周读什么</h2>',
+            f'<section class="step"><div class="no">①</div><h2>输入：这{word}读什么</h2>',
             '<ul class="read">']
     for r in u.get("read") or []:
         body.append(f"<li>{esc(r)}</li>")
@@ -1483,14 +1511,14 @@ def render_unit(library_root: str, topic: str, unit_id: str,
         body.append(f"<li>{bold(esc(q))}</li>")
     body += ['</ol></section>',
 
-             '<section class="step"><div class="no">⑤</div><h2>收尾：本周 ADR</h2>',
+             f'<section class="step"><div class="no">⑤</div><h2>收尾：本{word} ADR</h2>',
              f'<p>{bold(esc(u["adr"]))}</p>',
              '<div class="hint">写完贴进你自己的 Obsidian —— '
              '账本（<code>.ledger</code>）是程序的地方，笔记写你自己的。</div>',
              '</section>',
              '<footer>由 course-pipeline 生成 · '
-             f'<a href="/_t/{_q(topic)}">回 8 周路线</a> · '
-             '<a href="/">回工作台</a></footer></div>',
+             f'<a href="/_t/{_q(topic)}">回 {total_units} {word}路线</a> · '
+             '<a href="/">回书架</a></footer></div>',
              '<script id="ctx" type="application/json">'
              + json_script(payload)
              + '</script>',

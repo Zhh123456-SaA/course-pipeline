@@ -44,7 +44,8 @@ PAGE = ui.page("测试页", "courses", "<p>正文</p>", crumb="我的课程",
                search=True, query="生物")
 
 check("★ 页面带设计令牌（亮色默认 + 深色跟随系统）",
-      "--acc:#186b52" in PAGE and "prefers-color-scheme:dark" in PAGE)
+      "--acc:#2f6b55" in PAGE and "--bg:#f3ede2" in PAGE
+      and "prefers-color-scheme:dark" in PAGE)
 check("  令牌与骨架都来自 ui.py（别处再写一份就漂）",
       ui.TOKENS in PAGE and ui.CHROME in PAGE)
 check("  窄屏底部导航的样式在（820px 断点 + .mobnav）",
@@ -66,9 +67,9 @@ check("  课件页本轮不动（它自带令牌，是**已知例外**，不是�
 
 # ---------------------------------------------------------------- 2 导航
 
-check("★ 四栏导航都在（工作台 / 我的课程 / 专题学习 / 错题与复习）",
+check("★ 五栏导航都在（书架 / 我的课程 / 专题学习 / 对话记录 / 错题与复习）",
       all(f">{t}<" in PAGE or t in PAGE for _k, t, _h, _i in ui.NAV)
-      and len(ui.NAV) == 4)
+      and len(ui.NAV) == 5)
 for key, label, href, _icon in ui.NAV:
     check(f"  导航「{label}」是真链接（href={href}）",
           f'<a class="nav" href="{href}"' in PAGE)
@@ -77,8 +78,9 @@ check("★ 当前页那栏被标成 aria-current（读屏与样式共用这一�
 check("  非当前页没有 aria-current",
       PAGE.count('aria-current="page"') == 2,      # 桌面 + 窄屏各一个
       str(PAGE.count('aria-current="page"')))
-check("  窄屏底部导航也有四项（评估：窄屏保留四栏）",
-      PAGE.count('<nav class="mobnav"') == 1 and PAGE.count("mobnav") >= 2)
+check("  窄屏底部导航也有五项（评估：窄屏保留全部入口）",
+      PAGE.count('<nav class="mobnav"') == 1 and PAGE.count("mobnav") >= 2
+      and "repeat(5,1fr)" in PAGE)
 
 _off = ui.page("测试页", "courses", "<p>x</p>", search=False)
 check("★ 关掉 JS 也能搜：搜索框是纯表单 GET /_c，不是 JS 切屏",

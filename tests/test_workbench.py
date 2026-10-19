@@ -116,6 +116,16 @@ for needle, what in (("学习工作台", "标题"), ("继续上次", "继续那�
                      ("复习出口", "复习栏"), ("#p56", "继续的链接"),
                      ("/_c/%E7%94%9F%E7%89%A9", "课程卡链接")):
     check(f"★ 首页有{what}", needle in html)
+check("★ 首页是书架式：学科书架 + 课程书 + 进度条",
+      'class="shelf"' in html and 'class="book"' in html
+      and "学习痕迹 2/132 页" in html and "我的书架" in html)
+check("★ 两个新入口分得开（导入课件 / AI 生成课程）",
+      'href="/_import"' in html and 'href="/_generate"' in html
+      and "导入课件 · 边看边问" in html and "AI 生成新课程" in html)
+check("★ 课程书卡片上带 AI 对话统计（按课件管理的入口）",
+      "💬 2 段对话" in html)
+check("★ 没有把页数占比说成掌握度（进度旁边写明「不是掌握度」）",
+      "不是掌握度" in html or "不等于掌握度" in html)
 
 # --- P0-1：首屏每个出口都得真的点得动（老版本复习块是个静态 div）---
 check("★ 复习出口是真链接（老版本写着「打开 Anki 复习」却点不动）",
@@ -182,6 +192,69 @@ check("  搜索真能筛：按课名过滤",
       and "架构设计" not in W.render_courses(d, "", "生物").split("chips")[1][:400])
 _ti = W.render_topics(d)
 check("★ 专题页列出专题（能进 8 周路线）", "架构设计" in _ti and "/_t/" in _ti)
+
+# ---- 每课件：进度 + 对话（判据 §4：AI 对话按课件管理）----
+_c0 = d["courses"][0]
+_row = _c0["courseware"][0]
+check("★ 每份课件都有独立统计（页数 / 痕迹页 / 对话段 / 轮数）",
+      _row["pages"] == 132 and _row["trace_pages"] == 2
+      and _row["threads"] == 2 and _row["turns"] == 3,
+      json.dumps({k: _row.get(k) for k in ("pages", "trace_pages", "threads", "turns")},
+                 ensure_ascii=False))
+check("★ 进度是「有痕迹的页 / 总页」，不是掌握度",
+      _c0["progress_pct"] == 2
+      and "学习痕迹 2/132 页" in W.render_course_group(_c0, _c0["groups"][0]["name"]))
+_gp = W.render_course_group(_c0, _c0["groups"][0]["name"])
+_cw = W.render_courseware(_c0, _c0["groups"][0]["name"], _row["stem"])
+check("★ 课程页列出课件与这门课的对话", "课件" in _gp and "AI 对话" in _gp
+      and _row["url"] in _gp)
+check("★ 课件页把这份课件的对话收在一起，且能回到原页",
+      "这份课件的 AI 对话" in _cw and "脂筏？" in _cw
+      and "/_study/%E7%94%9F%E7%89%A9/ch" in _cw)
+check("★ 课件页能按关键词筛这段对话（服务端过滤）",
+      "脂筏？" in W.render_courseware(_c0, _c0["groups"][0]["name"], _row["stem"],
+                                     query="脂筏")
+      and "没有匹配" in W.render_courseware(_c0, _c0["groups"][0]["name"], _row["stem"],
+                                           query="绝对不存在的词"))
+
+
+# ---------------------------------------------------------------- 3b 自动分科（物理）
+# 判据 ../../.ai-memory/frontend-bookshelf-req.md §3：物理下要自动分出
+# 「大学物理」和「普通物理实验」，不移动目录、不写账本。
+
+LIBP = os.path.join(tempfile.gettempdir(), "wb-physics", str(os.getpid()))
+shutil.rmtree(LIBP, ignore_errors=True)
+_wj(f"{LIBP}/物理/.ledger/source.json", {"version": 1, "sources": {
+    "05第五讲-动力学1_2026": {"page_count": 54, "file": "05第五讲-动力学1_2026.pdf"},
+    "10第十讲 流体力学1 2026": {"page_count": 48, "file": "10第十讲 流体力学1 2026.pdf"},
+    "基础物理实验数据课2026秋季(1)": {"page_count": 81, "file": "基础物理实验数据课2026秋季(1).pdf"},
+}})
+_wj(f"{LIBP}/物理/.ledger/kcs.json", {"version": 1, "chapters": [
+    {"id": "05第五讲-动力学1_2026", "kcs": [{"id": "L1", "label": "动力学"}]},
+    {"id": "基础物理实验数据课2026秋季(1)", "kcs": [{"id": "E1", "label": "有效数字"}]},
+]})
+_dp = W.scan(LIBP)
+_phys = next((s for s in _dp["shelves"] if s["subject"] == "物理"), None)
+check("★ 物理自动分出两门课程（大学物理 / 普通物理实验）",
+      _phys is not None
+      and [c["name"] for c in _phys["courses"]] == ["大学物理", "普通物理实验"],
+      json.dumps([c["name"] for c in ((_phys or {}).get("courses") or [])],
+                 ensure_ascii=False))
+check("★ 课件按名字归到课程：实验 → 普通物理实验，其余 → 大学物理",
+      [s["stem"] for s in next(c for c in _phys["courses"]
+                               if c["name"] == "普通物理实验")["group"]["sources"]]
+      == ["基础物理实验数据课2026秋季(1)"]
+      and {s["stem"] for s in next(c for c in _phys["courses"]
+                                   if c["name"] == "大学物理")["group"]["sources"]}
+      == {"05第五讲-动力学1_2026", "10第十讲 流体力学1 2026"})
+check("  自动分科不改账本、不移动目录（source.json 还在原处）",
+      os.path.isfile(f"{LIBP}/物理/.ledger/source.json")
+      and W.course_stats(LIBP, "物理")["groups"][0]["name"] == "大学物理")
+check("  物理书架进首页；课程书链到课程页",
+      "/_c/%E7%89%A9%E7%90%86/%E5%A4%A7%E5%AD%A6%E7%89%A9%E7%90%86"
+      in W.render_home(_dp))
+shutil.rmtree(LIBP, ignore_errors=True)
+
 
 # ---------------------------------------------------------------- 4 五类动手事件（P0-2）
 

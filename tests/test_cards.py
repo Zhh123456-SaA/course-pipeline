@@ -358,8 +358,11 @@ header = [l for l in rows if l.startswith("#")]
 data_rows = [l for l in rows if not l.startswith("#")]
 check("TSV 首行是 Anki 认可的分隔符声明",
       rows[0] == "#separator:tab", rows[0] if rows else "(空)")
-check("TSV 数据行数与卡片数一致", len(data_rows) == len(data2["by_id"]),
-      f"{len(data_rows)} vs {len(data2['by_id'])}")
+# ★ TSV 是上面那次 `cards --no-ai` 生成的；之后测试把账本还原成了「原始账本」。
+#   所以行数要跟**生成时那份**（data1）比，不能跟还原后的 data2 比 ——
+#   用户后来手动加过卡时，两者本来就会差一张（这不是导出坏了）。
+check("TSV 数据行数与卡片数一致", len(data_rows) == len(data1["by_id"]),
+      f"{len(data_rows)} vs {len(data1['by_id'])}（还原后 {len(data2['by_id'])}）")
 check("TSV 表头声明了笔记类型", any(l.startswith("#notetype:") for l in header),
       str(header))
 # 表头里的笔记类型必须与 Anki 里真实存在的类型一致（中文版没有 Basic）
