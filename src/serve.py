@@ -20,7 +20,11 @@
     GET  /_c/<学科>/<课程>       课程页：课件卡片 + 这门课的 AI 对话
     GET  /_c/<学科>/<课程>/<课件> 课件页：这份课件的进度 + 全部 AI 对话段
     GET  /_import              导入课件（本机提取，不调模型）
-    GET  /_generate            AI 生成新课程（需 .generator.json；未配置不假装能生成）
+    GET  /_generate            课程设计向导（AI 访谈 → 提示词 md；不联网、不写账本）
+    GET  /_design/download     下载课程包/<课程名>.prompt.md（只允许该目录的 .md）
+    POST /api/design-chat      课程设计向导的一轮对话（复用现有 DeepSeek 引擎）
+    POST /api/design-summary   把访谈整理成严格答案表（缺项返回 missing）
+    POST /api/design-prompt    用固定模板生成 md，写到 <库>/课程包/
     GET  /_t                    专题学习（全部）
     GET  /_t/<专题>             8 周路线；/_t/<专题>/<W3> = 单元页（现渲染）
     GET  /_m                    ❌ 错题与复习（**跨课程**那一本）
@@ -64,8 +68,9 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import engine
+import design
+import design_ui
 import generate
-import generate_ui
 import lesson_html
 import mistakes
 import mistakes_html
@@ -679,13 +684,36 @@ class Handler(BaseHTTPRequestHandler):
         self._send(200, body.encode("utf-8"), "text/html; charset=utf-8")
 
     def _generate(self) -> None:
-        """AI 生成新课程页面（与导入课件明确分开）。"""
+        """课程设计向导页面（AI 访谈 → 答案表 → 提示词 md）。"""
         scan = workbench.scan(self.library_root)
         subjects = sorted({s["subject"] for s in scan.get("shelves") or []
                            if s["subject"] not in ("专题", "AI 生成课程")}
                           | {c["name"] for c in scan["courses"]})
-        body = generate_ui.render_page(self.library_root, subjects)
+        ok, why = ui.engine_state()
+        body = design_ui.render_page(self.library_root, bool(ok), why, subjects)
         self._send(200, body.encode("utf-8"), "text/html; charset=utf-8")
+
+    def _design_download(self, query: str) -> None:
+        """下载已生成的提示词 md；只允许 课程包/ 下的 .md。"""
+        q = urllib.parse.parse_qs(query)
+        name = (q.get("name") or [""])[0]
+        try:
+            filename, text = design.read_prompt(self.library_root, name)
+        except ValueError as exc:
+            return self._json({"ok": False, "msg": str(exc)}, 404)
+        raw = text.encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/markdown; charset=utf-8")
+        self.send_header("Content-Length", str(len(raw)))
+        self.send_header("Content-Disposition",
+                         "attachment; filename*=UTF-8''%s"
+                         % urllib.parse.quote(filename, safe=""))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        try:
+            self.wfile.write(raw)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
 
     def _topics(self) -> None:
         """专题学习（全部）。"""
@@ -762,8 +790,10 @@ class Handler(BaseHTTPRequestHandler):
                     query=(q.get('q') or [''])[0], course=(q.get('course') or [''])[0],
                     stem=(q.get('stem') or [''])[0], page=number)
                 return self._send(200, body.encode('utf-8'), 'text/html; charset=utf-8')
-            if path == '/_generate':
+            if path == '/_generate' or path == '/_design':
                 return self._generate()
+            if path == '/_design/download':
+                return self._design_download(parsed.query)
             if path == '/_import':
                 q = urllib.parse.parse_qs(parsed.query)
                 body = selfstudy_ui.render_import(workbench.scan(self.library_root)['courses'],
@@ -986,6 +1016,24 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json(targets.run_check(
                     self.library_root, str(payload.get("target") or "game"),
                     str(payload.get("id") or "")))
+            if path == "/api/design-chat":
+                try:
+                    return self._json(design.interview_reply(payload.get("messages")))
+                except ValueError as exc:
+                    return self._json({"ok": False, "msg": str(exc)})
+            if path == "/api/design-summary":
+                try:
+                    return self._json(design.summarize(payload.get("messages")))
+                except ValueError as exc:
+                    return self._json({"ok": False, "msg": str(exc)})
+            if path == "/api/design-prompt":
+                try:
+                    return self._json(design.save_prompt(
+                        self.library_root, payload.get("answers") or {},
+                        overwrite=bool(payload.get("overwrite")),
+                        rename=bool(payload.get("rename"))))
+                except ValueError as exc:
+                    return self._json({"ok": False, "msg": str(exc)})
             if path == "/api/ask":
                 # ★ 给 ask_once 的是**库根**（不是 <库>/<课程>）：页图那条路要它。
                 #   账本目录由 ask_once 自己按 course 算（见它的说明）。

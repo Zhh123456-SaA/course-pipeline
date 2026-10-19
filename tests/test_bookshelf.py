@@ -146,11 +146,12 @@ try:
 
     # ---- 4 导入 vs 生成 ----
     code, gen = get("/_generate")
-    check("★ 生成页 200，且写明与导入是两件事", code == 200
-          and "AI 生成新课程" in gen and "导入课件" in gen)
-    check("★ 没配置模型时写清缺什么（不假装能生成）",
-          "还缺配置" in gen and ".generator.json" in gen
-          and "未配置模型时不会发送任何请求" in gen)
+    check("★ 生成页 200，且是「课程设计向导」", code == 200
+          and "课程设计向导" in gen and "AI 生成新课程" in gen and "导入课件" in gen)
+    check("★ 向导说明：只问需求、不联网、不生成课程内容",
+          "不调用联网搜索" in gen and "提示词" in gen and "Codex" in gen)
+    check("★ 有静态表单回退（引擎不可用时也能生成提示词）",
+          'id="summary-form"' in gen and 'data-key="subject"' in gen)
     code, res = post("/api/generate-course",
                      {"subject": "物理", "course": "测试生成课",
                       "goal": "测试目标", "units": 4})

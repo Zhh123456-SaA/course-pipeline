@@ -114,6 +114,7 @@ def note_progress() -> str:
 CHROME = """
 *{box-sizing:border-box}
 html{scroll-behavior:smooth}
+[hidden]{display:none!important}
 body{margin:0;background:var(--bg);color:var(--fg);
   font:15px/1.72 -apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif}
 a{color:var(--acc);text-decoration:none}
