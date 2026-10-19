@@ -120,7 +120,8 @@ def grab(js: str, name: str) -> str:
 _svjs = next(b for b in blocks if "function threadCard" in b)
 parts = [grab(_svjs, n) for n in ("esc", "threadCard", "toggleThread",
                                   "resumeThread", "rectOfTid", "markKey",
-                                  "focusRect")]
+                                  "focusRect", "rememberReader", "draftKey",
+                                  "rememberDraft", "restoreDraft", "clearReaderTarget")]
 harness = """
 // ---- 最小 DOM 桩：只够这几个函数用 ----
 var __els = {};
@@ -147,6 +148,8 @@ function showTab(){ global.__tab = arguments[0]; }
 function toast(m){ global.__toast = m; }
 // 「回去接着聊」会去闪那个框 —— 这里给最小桩（本测试只关心"有没有调回去"）
 var activeMark = -1;
+var curPage = 1, st = {};
+function save(){}
 function marks(){ return []; }
 function figOf(){ return null; }
 function updateCtx(){ global.__ctx = (global.__ctx || 0) + 1; }

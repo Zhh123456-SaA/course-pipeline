@@ -11,7 +11,7 @@ import threading
 import time
 import urllib.request
 import urllib.error
-from urllib.parse import urlencode
+from urllib.parse import urlencode, urlsplit, parse_qs, unquote
 from unittest.mock import patch
 from pathlib import Path
 
@@ -136,7 +136,13 @@ class SelfStudyTests(unittest.TestCase):
         self.assertEqual(before, path.read_bytes())
         resume = W.home_data(self.lib)['resume']
         self.assertEqual(resume['event'], 'note')
-        self.assertEqual(resume['url'], S.reader_url('自主学习', '细胞膜') + '#p1')
+        parsed = urlsplit(resume['url'])
+        self.assertEqual(unquote(parsed.path), '/_study/自主学习/细胞膜')
+        self.assertEqual(parsed.fragment, 'p1')
+        self.assertEqual(parse_qs(parsed.query), {'lesson': [ctx['lesson']]})
+        # 首次只写笔记、还没问过 AI 时，study.json 没这节，继续入口也必须可打开。
+        self.assertIn('study-note-save', S.render_reader(self.lib, '自主学习', '细胞膜',
+                                                       lesson=parse_qs(parsed.query)['lesson'][0]))
         self.assertEqual(S.get_note(self.lib, ctx)['note']['text'], req['text'])
         self.assertTrue(S.save_note(self.lib, dict(req, text='stale'))['conflict'])
         self.assertEqual(before, path.read_bytes())

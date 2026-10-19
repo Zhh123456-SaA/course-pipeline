@@ -160,16 +160,30 @@ def start_import(lib: str, course: str, filename: str, raw: bytes, group: str) -
     return jid
 
 
-def render_reader(lib: str, course: str, stem: str) -> str:
+def render_reader(lib: str, course: str, stem: str, lesson: str = '') -> str:
     import lesson_html
-    _root, rec, data = source(lib, course, stem)
-    pages = [dict(no=p['no'], text=p.get('text') or '', src=(
-        '/assets/' + quote(course, safe='') + '/' + quote(rec['slug'], safe='')
-        + '/' + quote(p['image'], safe='')) if p.get('image') else '')
-        for p in data['pages']]
+    import study
+    root, rec, data = source(lib, course, stem)
+    canonical = f'{course}:{stem}:{stem}:survey'
+    if lesson and (lesson.split(':')[0] != course or study.stem_of(lesson) != stem
+                   or (lesson != canonical and lesson not in study.lessons_of(str(root)))):
+        raise ValueError('这段对话不属于当前课件，或记录已经不存在')
+    pages = []
+    for p in data['pages']:
+        row = dict(no=p['no'], text=p.get('text') or '', src='')
+        if p.get('image'):
+            row['src'] = ('/assets/' + quote(course, safe='') + '/' + quote(rec['slug'], safe='')
+                          + '/' + quote(p['image'], safe=''))
+            try:
+                from PIL import Image
+                with Image.open(contained(root, 'assets', rec['slug'], p['image'])) as image:
+                    row['width'], row['height'] = image.size
+            except (OSError, ValueError):
+                pass
+        pages.append(row)
     # 沿用既有 survey 的身份，静态页与动态页看到同一组框选和对话。
     return lesson_html.build_survey(course, {'id': stem, 'label': stem}, pages,
-                                     html_name=stem)
+                                     html_name=stem, lesson_id=lesson)
 
 
 def page_context(lib: str, payload: dict) -> tuple[Path, str, int, dict]:

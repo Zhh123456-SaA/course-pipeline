@@ -752,13 +752,14 @@ _NET_JS = """
     }, function(j){
       wait.textContent = j && j.ok ? j.text : ("（没能问到："
         + ((j && j.msg) || "未知错误") + "）");
+      if (window.__conversationResult) window.__conversationResult(tid, ctx.page, j, q);
       // ★ ② 写回那个框：鼠标悬停在框上就能看到 AI 说了什么
       if (mk && j && j.ok){
         mk.a = j.text;
         try { localStorage.setItem(KEY, JSON.stringify(st)); } catch(e){}
         if (window.__redraw) window.__redraw();
       }
-      if (j && j.gave_answer){
+      if (j && j.gave_answer && flow.dataset.tid === tid){
         var d = document.createElement("div");
         d.className = "turn note";
         d.textContent = "（这一轮给了完整讲解 —— 记得自己再复述一遍才算真会）";
@@ -770,7 +771,7 @@ _NET_JS = """
       if (j && j.ok && j.img_query) findImages(wait, j.img_query, q, tid, ctx.page);
       flow.scrollTop = flow.scrollHeight;
       // 这一段对话冒出来了 —— 默认展开，方便马上翻回去读
-      if (j && j.ok && j.tid){
+      if (j && j.ok && j.tid && window.__curTid === tid){
         window.__curTid = j.tid;
         (window.__openTids = window.__openTids || {})[j.tid] = true;
       }
@@ -877,7 +878,7 @@ button.primary{background:#2f6f4e;border-color:#2f6f4e;color:#fff}
 .scroller{flex:1;overflow:auto;padding:16px 18px 60vh}
 figure.pg{position:relative;margin:0 0 16px;line-height:0;border-radius:10px;
   overflow:hidden;box-shadow:0 10px 40px -12px rgba(0,0,0,.6)}
-figure.pg img{width:100%;display:block;background:#fff;user-select:none;-webkit-user-drag:none}
+figure.pg img{width:100%;height:auto;display:block;background:#fff;user-select:none;-webkit-user-drag:none}
 /* ★ 平板/触摸屏：手指拖动默认被浏览器当成**滚页面**，框根本拉不出来
    （`touch-action` 默认是 auto）。所以给一个「标框」开关：开着的时候
    才把这一层的触摸手势交给页面（touch-action:none），画完一个框自动退出，
@@ -977,6 +978,10 @@ button.mini.x{float:right;padding:0 6px;margin-left:6px;line-height:1.5}
 .thread .ta{background:#232830;color:#dfe4ea;margin-right:6px}
 .thread .who{display:block;font-size:11px;color:#7c8288;margin-bottom:2px}
 .thread .tbar{display:flex;gap:8px;margin-top:8px}
+.thread-tools{display:grid;gap:8px;padding:0 0 12px;border-bottom:1px solid #2c3036;margin-bottom:12px}
+.thread-tools input[type=search]{width:100%;min-width:0;background:#232830;color:#e8e6e3;
+  border:1px solid #3c4541;border-radius:8px;padding:9px 10px;font:inherit}
+.thread-tools label{font-size:13px;color:#9aa0a6}
 .kci{padding:8px 6px;border-bottom:1px solid #2c3036;cursor:pointer;border-radius:6px}
 .kci:hover{background:#232830}
 .kci .t{font-size:14px;display:block}
@@ -1005,6 +1010,111 @@ _SURVEY_JS = """
   var PAGES = window.__PAGES__ || [];
   var stage = document.getElementById("stage");
   var drag = null, editorFor = -1, curPage = 1;
+  var readerRestored = false;
+  var initialView = Object.assign({}, st.__reader || {});
+  var params = new URLSearchParams(location.search || "");
+  var requestedThread = params.get("thread") || "";
+  var explicitPage = /^#p(\\d+)$/.exec(location.hash || "");
+  window.__openTids = Object.assign({}, initialView.open || {});
+
+  function rememberReader(change){
+    var view = st.__reader || {};
+    Object.keys(change).forEach(function(k){ view[k] = change[k]; });
+    st.__reader = view; save();
+  }
+
+  function filterThreads(threads, query, page){
+    var terms = String(query || "").toLowerCase().trim().split(/\\s+/).filter(Boolean);
+    return threads.filter(function(th){
+      if (page && Number(th.page) !== Number(page)) return false;
+      var words = [th.title || ""];
+      (th.turns || []).forEach(function(t){ words.push(t.q || "", t.a || "", t.sel || ""); });
+      var text = words.join(" ").toLowerCase();
+      return terms.every(function(term){ return text.indexOf(term) >= 0; });
+    });
+  }
+
+  function draftKey(tid, page){
+    return tid ? "thread:" + tid : "page:" + page;
+  }
+
+  function rememberDraft(){
+    var box = document.getElementById("qbox");
+    if (!box) return;
+    var drafts = (st.__reader || {}).drafts || {};
+    var key = draftKey(window.__curTid || "", curPage);
+    if (box.value) drafts[key] = box.value;
+    else delete drafts[key];
+    rememberReader({drafts:drafts});
+  }
+
+  function restoreDraft(){
+    var box = document.getElementById("qbox");
+    if (box) box.value = ((st.__reader || {}).drafts || {})[
+      draftKey(window.__curTid || "", curPage)] || "";
+  }
+
+  function clearReaderTarget(){
+    // 已按明确链接定位后，刷新继续恢复这次操作的状态，避免被旧链接拉回去。
+    if (!window.history || !window.history.replaceState) return;
+    if (!/^https?:$/.test(location.protocol)) return;
+    var url = new URL(location.href);
+    url.searchParams.delete("thread");
+    if (/^#p\\d+$/.test(url.hash)) url.hash = "";
+    window.history.replaceState(null, "", url.pathname + url.search + url.hash);
+  }
+
+  function selectMark(index){
+    rememberDraft();
+    activeMark = index;
+    var mark = marks()[index];
+    if (mark) curPage = mark.p;
+    window.__curTid = ""; window.__resumeTid = ""; window.__curSid = "";
+    rememberReader({activeTid:"", page:curPage});
+    clearReaderTarget(); restoreDraft(); updateCtx();
+  }
+
+  function conversationResult(tid, page, result, question){
+    if (window.__curTid !== tid) return;
+    var box = document.getElementById("qbox");
+    if (result && result.ok){
+      var open = window.__openTids = window.__openTids || {};
+      open[tid] = true;
+      rememberReader({activeTid:tid, page:page, open:open});
+      clearReaderTarget();
+    } else {
+      var known = (window.__threads || []).some(function(t){ return t.tid === tid; });
+      if (!known){ window.__curTid = ""; window.__resumeTid = ""; }
+      if (box && !box.value) box.value = question || "";
+    }
+    rememberDraft();
+  }
+  window.__conversationResult = conversationResult;
+
+  function restoreReader(){
+    if (readerRestored) return;
+    readerRestored = true;
+    var target = requestedThread || (!explicitPage ? initialView.activeTid : "");
+    if (target){
+      var exists = (window.__threads || []).some(function(t){ return t.tid === target; });
+      if (exists){
+        resumeThread(target, true);
+        if (!requestedThread){
+          var savedPage = Number(initialView.page || 0);
+          if (savedPage && PAGES.some(function(p){ return p.n === savedPage; })) jumpTo(savedPage);
+          if (initialView.tab) showTab(initialView.tab);
+        }
+      } else {
+        rememberReader({activeTid:""});
+        showTab("threads"); toast("之前的对话已不在记录中，可搜索其他对话");
+      }
+    } else {
+      if (explicitPage) rememberReader({activeTid:""});
+      if (initialView.tab) showTab(initialView.tab);
+    }
+    restoreDraft();
+    clearReaderTarget();
+  }
 
   function clamp(v,a,b){ return Math.max(a, Math.min(b, v)); }
 
@@ -1045,6 +1155,7 @@ _SURVEY_JS = """
       fig.className = "pg"; fig.dataset.p = String(p.n); fig.id = "p" + p.n;
       var img = document.createElement("img");
       img.src = p.src; img.alt = "第 " + p.n + " 页";
+      if (p.w && p.h){ img.width = p.w; img.height = p.h; }
       if (p.n > 3) { img.loading = "lazy"; }     // 前几页立刻出，其余懒加载
       var cap = document.createElement("figcaption");
       cap.textContent = "第 " + p.n + " 页";
@@ -1057,6 +1168,8 @@ _SURVEY_JS = """
   }
 
   function jumpTo(n){
+    curPage = n; rememberReader({page:n});
+    var input = document.getElementById("pinput"); if (input) input.value = String(n);
     var f = figOf(n);
     if (f) f.scrollIntoView({ behavior:"smooth", block:"start" });
   }
@@ -1120,14 +1233,22 @@ _SURVEY_JS = """
   //   框上的编号、悬停显示的 AI 回话、🗑 删除按钮全都还在课件上。
   function renderThreads(){
     var box = document.getElementById("thlist");
-    var ths = window.__threads || [];
+    var all = window.__threads || [];
+    var search = document.getElementById("thread-search");
+    var only = document.getElementById("thread-current-page");
+    var ths = filterThreads(all, search ? search.value : "", only && only.checked ? curPage : 0);
     box.innerHTML = "";
 
-    if (!ths.length){
+    if (!all.length){
       box.innerHTML = '<div class="hint">还没有对话。在左边课件上<b>拖一个框</b>，'
         + '拖完直接打字问就行 —— 问过的每一段来回都会收成一段对话，'
         + '以后能点开重读、也能接着往下问。</div>';
       return;
+    }
+    if (!ths.length){
+      var empty = document.createElement("div"); empty.className = "hint";
+      empty.textContent = "没有找到匹配的对话，试着清除筛选或查看全部对话记录。";
+      box.appendChild(empty); return;
     }
 
     // ★ 用户原话：「我希望制作成**子对话**的形式……**可以之后再调出来读**」。
@@ -1139,7 +1260,7 @@ _SURVEY_JS = """
     var hb = document.createElement("button");
     hb.id = "thall"; hb.className = "mini";
     hb.textContent = (window.__allOpen ? "全部收起" : "全部展开");
-    th0.textContent = ths.length + " 段对话 · 点标题展开读";
+    th0.textContent = ths.length + " / " + all.length + " 段对话 · 最近交谈在前";
     th0.appendChild(hb);
     box.appendChild(th0);
     var op = window.__openTids || {};
@@ -1225,7 +1346,17 @@ _SURVEY_JS = """
     }, function(j){
       if (j && j.ok){
         toast("已删掉这一段（" + j.removed + " 轮）");
-        if (window.__curTid === tid) window.__curTid = "";
+        var view = st.__reader || {}, drafts = view.drafts || {};
+        delete drafts[draftKey(tid, page)];
+        delete (window.__openTids || {})[tid];
+        if (window.__curTid === tid){
+          window.__curTid = ""; window.__resumeTid = ""; window.__curSid = "";
+          var flow = document.getElementById("ladderflow");
+          if (flow){ flow.innerHTML = ""; flow.dataset.tid = ""; }
+          view.activeTid = ""; updateCtx(); restoreDraft();
+        }
+        rememberReader({activeTid:view.activeTid || "", drafts:drafts,
+                        open:window.__openTids || {}});
         if (window.__reloadLadder) window.__reloadLadder();
       } else { toast((j && j.msg) || "没删掉"); }
     });
@@ -1235,18 +1366,23 @@ _SURVEY_JS = """
   function toggleThread(tid){
     var op = window.__openTids = window.__openTids || {};
     op[tid] = !op[tid];
+    rememberReader({open:op, tab:"threads"});
     if (window.__redraw) window.__redraw();
   }
 
   // 「接着问」：把这段老对话**摆回面板**，光标进输入框，接着往下说
   // 「回去接着聊」：跳回那一页 + 闪一下当时的框 + 把这段对话摆回面板 + 光标进输入框。
   // （以前是「回到这一页」和「接着问」两个按钮，用户指出功能重复 —— 合并。）
-  function resumeThread(tid){
+  function resumeThread(tid, restoring){
     var th = null;
     (window.__threads || []).forEach(function(x){ if (x.tid === tid) th = x; });
     if (!th){ toast("没找到这段对话"); return; }
+    if (!restoring) rememberDraft();
     // ① 先回课件：跳到那一页，并闪一下当时框的那一块（坐标藏在对话编号里）
-    focusRect(th.page || 1, rectOfTid(tid));
+    activeMark = -1;
+    curPage = th.page || 1;
+    var pi = document.getElementById("pinput"); if (pi) pi.value = String(curPage);
+    focusRect(curPage, rectOfTid(tid));
     var flow = document.getElementById("ladderflow");
     if (flow){
       flow.innerHTML = "";
@@ -1272,10 +1408,13 @@ _SURVEY_JS = """
     window.__curSid = (document.body.dataset.lesson || "") + ":p" + (th.page || 1);
     var op = window.__openTids = window.__openTids || {};
     op[tid] = true;
+    rememberReader({activeTid:tid, page:curPage, open:op});
+    clearReaderTarget();
+    updateCtx(); restoreDraft();
     showTab("ai");
     var qb = document.getElementById("qbox");
-    if (qb){ qb.focus(); }
-    toast("回到第 " + (th.page || "?") + " 页接着聊 —— 前面的来回 AI 还记得");
+    if (qb && !restoring){ qb.focus(); }
+    if (!restoring) toast("回到第 " + (th.page || "?") + " 页接着聊 —— 前面的来回 AI 还记得");
   }
 
   // ---- 拖框 ----
@@ -1320,8 +1459,7 @@ _SURVEY_JS = """
                                     mark: { p:m.p, r:m.r, q:m.q, t:m.t } },
                      function(j){ toast(j && j.ok ? "已记下（进账本了）" : "已记下（本地，服务没应）"); });
     // ★ ① 光标直接进侧栏输入框 —— 拖完就能打字，不用再点任何按钮
-    activeMark = marks().length - 1;
-    updateCtx();
+    selectMark(marks().length - 1);
     // 平板：画完一个框自动退出标框模式（滚动立刻恢复，不用手动点回去）
     if (markMode) setMarkMode(false);
     var qb = document.getElementById("qbox");
@@ -1376,6 +1514,7 @@ _SURVEY_JS = """
       var op2 = window.__openTids = {};
       ths2.forEach(function(x){ op2[x.tid] = wantAll; });
       window.__allOpen = wantAll;
+      rememberReader({open:op2});
       render(); return;
     }
     if (t.dataset && t.dataset.askmk !== undefined){
@@ -1392,8 +1531,7 @@ _SURVEY_JS = """
     //   （AI 会回"我看不到它具体画了啥"）。
     var mkb = t.closest && t.closest(".mk");
     if (mkb && mkb.dataset.mkidx !== undefined){
-      activeMark = parseInt(mkb.dataset.mkidx, 10);
-      updateCtx();
+      selectMark(parseInt(mkb.dataset.mkidx, 10));
       var qb4 = document.getElementById("qbox");
       if (qb4){ showTab("ai"); qb4.focus(); }
       return;
@@ -1452,8 +1590,11 @@ _SURVEY_JS = """
       es.forEach(function(en){
         if (en.isIntersecting){
           curPage = parseInt(en.target.dataset.p, 10);
+          rememberReader({page:curPage});
           var pi = document.getElementById("pinput");
           if (pi && document.activeElement !== pi) pi.value = String(curPage);
+          var only = document.getElementById("thread-current-page");
+          if (only && only.checked) renderThreads();
         }
       });
     }, { rootMargin: "-45% 0px -50% 0px" });
@@ -1567,16 +1708,23 @@ _SURVEY_JS = """
     fetch("/api/threads?lesson=" + encodeURIComponent(L), { cache: "no-store" })
       .then(function(r){ return r.json(); })
       .then(function(j){
-        window.__threads = (j && j.threads) || [];
+        if (!j || !j.ok || !Array.isArray(j.threads)) throw new Error("记录暂不可读取");
+        window.__threads = j.threads;
         if (window.__redraw) window.__redraw();
+        restoreReader();
       })
-      .catch(function(){});
+      .catch(function(){
+        var box = document.getElementById("thlist");
+        if (box) box.textContent = "对话记录暂时没有读到，请点击重新读取。";
+      });
   }
   window.__reloadLadder = loadLadder;
   window.__redraw = function(){ try { render(); } catch(e){} };
 
   // ---- 页签 ----
   function showTab(name){
+    if (["ai","threads","kcs","notes"].indexOf(name) < 0) name = "ai";
+    rememberReader({tab:name});
     document.querySelectorAll(".tabs button").forEach(function(b){
       b.classList.toggle("on", b.dataset.tab === name);
     });
@@ -1632,6 +1780,8 @@ _SURVEY_JS = """
     } else {
       el.className = "qctx";
       el.textContent = "还没选框 —— 在左边拖一个框，或在当前页直接提问";
+      var th = (window.__threads || []).find(function(t){ return t.tid === window.__curTid; });
+      if (th) el.textContent = "正在接着第 " + th.page + " 页的对话：" + (th.title || "");
     }
   }
 
@@ -1640,12 +1790,15 @@ _SURVEY_JS = """
     var box = document.getElementById("qbox");
     var q = (box.value || "").trim();
     if (!q) return;
+    if (!SRV.on){ toast("服务未连接，输入已保留；重开学习库后再发送"); return; }
     box.value = "";
+    rememberDraft();
     var pm = marks()[activeMark];
-    if (!pm){
+    var thread = !pm && (window.__threads || []).find(function(t){ return t.tid === window.__curTid; });
+    if (!pm && !thread){
       marks().forEach(function(m){ if (m.p === curPage) pm = m; });
     }
-    var pg = (pm && pm.p) || curPage;
+    var pg = (thread && thread.page) || (pm && pm.p) || curPage;
     // ★ ① 把问题写回这个框（框变绿 + 编号 + 悬停能看）
     if (pm && !pm.q){ pm.q = q; save(); render(); }
     // ★ `selection` 只装**框里读出来的东西**（服务端读出来的），
@@ -1653,13 +1806,15 @@ _SURVEY_JS = """
     //   就是问题本身，于是它回"你框的是图，我看不到它具体画了啥"。
     ladderAsk({ session: (document.body.dataset.lesson || "") + ":p" + pg,
                 page: pg, selection: "",
-                rect: (pm && pm.r) || null,
+                rect: thread ? rectOfTid(thread.tid) : ((pm && pm.r) || null),
+                tid: (thread && thread.tid) || "",
                 pageText: (PAGES[pg - 1] || {}).t || "" },
               document.getElementById("p-ai"), q, pm);
   }
   var _qs = document.getElementById("qsend");
   if (_qs) _qs.addEventListener("click", sendQ);
   var _qb = document.getElementById("qbox");
+  if (_qb) _qb.addEventListener("input", rememberDraft);
   if (_qb) _qb.addEventListener("keydown", function(e){
     if (e.key === "Enter" && !e.shiftKey){ e.preventDefault(); sendQ(); }
   });
@@ -1684,17 +1839,36 @@ _SURVEY_JS = """
 
   function start(){
     buildAll(); render(); watchScroll();
-    // ★ 刷新后 activeMark 会丢（它只在内存里）→ 恢复成最后一个框，
-    //   否则你一问就没有坐标，服务端读不到框里内容。
-    if (marks().length) activeMark = marks().length - 1;
+    // 对话恢复后使用它原来的页/框；普通提问只从当前页取框，避免选中别页旧框。
     updateCtx();
     srvPing(function(){ if (SRV.on){ toast("已连上服务：标记会直接进账本");
     loadMarks(); loadLadder(); } });
-    var m = /^#p(\\d+)$/.exec(location.hash || "");
-    if (m){
-      var f = figOf(parseInt(m[1], 10));
-      if (f) setTimeout(function(){ f.scrollIntoView({ block:"start" }); }, 300);
+    var search = document.getElementById("thread-search");
+    var only = document.getElementById("thread-current-page");
+    if (search){
+      search.value = initialView.query || "";
+      search.addEventListener("input", function(){
+        rememberReader({query:search.value}); renderThreads();
+      });
     }
+    if (only){
+      only.checked = !!initialView.onlyPage;
+      only.addEventListener("change", function(){
+        rememberReader({onlyPage:only.checked}); renderThreads();
+      });
+    }
+    var clear = document.getElementById("thread-clear");
+    if (clear) clear.addEventListener("click", function(){
+      search.value = ""; only.checked = false;
+      rememberReader({query:"", onlyPage:false}); renderThreads(); search.focus();
+    });
+    var retry = document.getElementById("thread-reload");
+    if (retry) retry.addEventListener("click", function(){
+      srvPing(function(){ if (SRV.on) loadLadder(); });
+    });
+    var page = explicitPage ? Number(explicitPage[1]) : Number(initialView.page || 1);
+    if (page >= 1 && PAGES.some(function(p){ return p.n === page; })) jumpTo(page);
+    if (initialView.tab) showTab(initialView.tab);
   }
   if (document.readyState === "loading") window.addEventListener("load", start);
   else start();
@@ -1703,7 +1877,7 @@ _SURVEY_JS = """
 
 
 def build_survey(course_label: str, chapter: dict, pages: list[dict],
-                 html_name: str = "") -> str:
+                 html_name: str = "", lesson_id: str = "") -> str:
     """生成「过课件」页：翻页看原件 + 拖框标记 + 框上提问。
 
     这一页**不出题、不给答案、不提炼** —— 它的唯一目的是让你产生两种信号：
@@ -1714,11 +1888,12 @@ def build_survey(course_label: str, chapter: dict, pages: list[dict],
     import json as _json
     from urllib.parse import quote
     import selfstudy_ui
-    plist = [{"n": p["no"], "src": p["src"], "t": (p.get("text") or "")[:1200]}
+    plist = [{"n": p["no"], "src": p["src"], "t": (p.get("text") or "")[:1200],
+              "w": p.get("width", 0), "h": p.get("height", 0)}
              for p in pages if p.get("src")]
     if not plist:
         plist = [{"n": 0, "src": "", "t": ""}]
-    lesson_id = f"{course_label}:{chapter.get('id')}:{html_name or 'survey'}:survey"
+    lesson_id = lesson_id or f"{course_label}:{chapter.get('id')}:{html_name or 'survey'}:survey"
     outline = chapter.get("outline") or {}
     return f"""<!DOCTYPE html>
 <html lang="zh-CN">
@@ -1742,6 +1917,7 @@ def build_survey(course_label: str, chapter: dict, pages: list[dict],
     <button id="topbtn">回顶部</button>
     <button id="expbtn">导出</button>
     <a href="/_c/{quote(course_label, safe='')}">返回课程</a>
+    <a href="/_threads?course={quote(course_label, safe='')}">全部对话记录</a>
     <span id="srvbadge"></span>
   </div>
   <div class="scroller" id="scroller">
@@ -1769,7 +1945,14 @@ def build_survey(course_label: str, chapter: dict, pages: list[dict],
     </div>
   </div>
 
-  <div class="panel" id="p-threads"><div id="thlist"></div></div>
+  <div class="panel" id="p-threads">
+    <div class="thread-tools">
+      <input id="thread-search" type="search" placeholder="搜索本课件的问题或回答" aria-label="搜索本课件对话">
+      <label><input id="thread-current-page" type="checkbox"> 仅当前页</label>
+      <div><button id="thread-clear" class="mini">清除筛选</button>
+      <button id="thread-reload" class="mini">重新读取</button></div>
+    </div><div id="thlist" aria-live="polite"></div>
+  </div>
   <div class="panel" id="p-kcs"><div id="kclist"><div class="hint">加载中…</div></div></div>
   {selfstudy_ui.NOTES_PANEL}
 </aside>

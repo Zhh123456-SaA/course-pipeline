@@ -41,6 +41,7 @@ import study
 import topic as topic_mod
 import ui
 import selfstudy_ui
+import conversations
 
 #: 课型的短标签（课程页第一层就用它，文件名退到第二层）。
 MODE_TAG = {"survey": "📖 过课件", "ask-first": "❓ 先问后看",
@@ -162,7 +163,7 @@ def _events_of(cdir: str) -> list[dict]:
                 except (TypeError, ValueError):
                     pg = 0
                 out.append({"kind": kind, "at": at, "page": pg,
-                            "lesson": str(lesson)})
+                            "lesson": str(lesson), "tid": str(x.get('tid') or '')})
         for key, kind in stamps:
             at = str(rec.get(key) or "")
             if at:
@@ -175,7 +176,7 @@ def _events_of(cdir: str) -> list[dict]:
         for page, row in pages.items():
             if isinstance(row, dict) and row.get('at') and row.get('lesson') and str(page).isdigit():
                 out.append({'kind': 'note', 'at': row['at'], 'page': int(page), 'lesson': row['lesson']})
-    out.sort(key=lambda x: (x["at"], x["page"], x["kind"]))
+    out.sort(key=lambda x: (conversations.time_key(x["at"]), x["page"], x["kind"]))
     return out
 
 
@@ -272,6 +273,7 @@ def course_stats(library_root: str, course: str) -> dict:
         "last_page": int(last.get("page") or 0),
         "last_kind": str(last.get("kind") or ""),
         "last_lesson": str(last.get("lesson") or ""),
+        "last_tid": str(last.get('tid') or ''),
     }
 
 
@@ -443,21 +445,20 @@ def _resume_of(c: dict) -> dict:
         return r
     r["home"] = "/_c/" + _q(c["name"])
     lessons = c["lessons"]
-    # 先按账本里的节 id 找那一节（自评/作答/设计事件只带节 id、不带页码），
-    # 找不到再看课型（过课件覆盖全部页，锚点才存在）。
+    stem = study.stem_of(c.get('last_lesson') or '')
+    sources = [s for b in c.get('books', []) for s in b['sources']] + c.get('ungrouped_sources', [])
+    if (page and stem and any(s['stem'] == stem for s in sources)
+            and os.path.isfile(os.path.join(c.get('dir', ''), '.ledger', 'pages', stem + '.json'))):
+        r.update(anchor=True, lesson_title=stem,
+                 url=conversations.reader_link(c['name'], stem, c.get('last_lesson') or '',
+                    c.get('last_tid') if c.get('last_kind') == 'ask' else '', page))
+        return r
+    # 无法打开原件时，只回同一节/同一课件；别拿另一份课件凑一个能点的链接。
     one = next((x for x in lessons
                 if x["lesson"] and x["lesson"] == c.get("last_lesson")), None)
     if one is None:
-        one = next((x for x in lessons if x["mode"] == "survey"), None)
-    if one is None and lessons:
-        one = lessons[0]
+        one = next((x for x in lessons if x["mode"] == "survey" and x.get('stem') == stem), None)
     if not one:
-        stem = study.stem_of(c.get('last_lesson') or '')
-        sources = [s for b in c.get('books', []) for s in b['sources']] + c.get('ungrouped_sources', [])
-        if stem and any(s['stem'] == stem for s in sources):
-            r.update(anchor=bool(page), lesson_title=stem,
-                     url='/_study/%s/%s' % (_q(c['name']), _q(stem)) + ('#p%d' % page if page else ''))
-            return r
         r["url"] = r["home"]          # 没课页 → 课程页（那里有准备说明）
         return r
     r["lesson_title"] = one["title"]
@@ -481,7 +482,7 @@ def home_data(library_root: str) -> dict:
     # 而账本里的时间是**你真正动手**的时间。
     best = None
     for c in data["courses"] + data["topics"]:
-        if c["last_at"] and (best is None or c["last_at"] > best["last_at"]):
+        if c["last_at"] and (best is None or conversations.time_key(c["last_at"]) > conversations.time_key(best["last_at"])):
             best = c
     data["resume"] = _resume_of(best) if best else None
     return data
@@ -603,7 +604,8 @@ def render_home(d: dict, *, anki: bool | None = None,
     out = [_head("工作台", "先完成眼前这一步，再决定接下来学什么。"),
            '<div class="grid2" style="margin-top:18px">',
            _hero_resume(d), _hero_todo(d), "</div>",
-           '<div class="actions" style="margin-top:18px">' + selfstudy_ui.import_link() + '</div>']
+           '<div class="actions" style="margin-top:18px">' + selfstudy_ui.import_link()
+           + '<a class="btn ghost" href="/_threads">对话记录 · 找回之前的问题</a></div>']
 
     out.append('<h2>📚 我的课程<span class="more">'
                '<a href="/_c">查看全部 →</a></span></h2>')
@@ -724,7 +726,8 @@ def render_course(c: dict, *, engine_ok: bool | None = None) -> str:
     do, _wait = _course_do(c)
     out = ['<div class="crumbline"><a href="/">工作台</a> / '
            '<a href="/_c">我的课程</a> / %s</div>' % ui.esc(name),
-           _head(name, do), '<div class="actions">' + selfstudy_ui.import_link(name) + '</div>']
+           _head(name, do), '<div class="actions">' + selfstudy_ui.import_link(name)
+           + '<a class="btn ghost" href="%s">对话记录</a></div>' % conversations.history_link(name)]
     mk = c.get("mistakes") or {}
     out.append('<div class="grid2" style="margin-top:18px">')
     if mk.get("n"):

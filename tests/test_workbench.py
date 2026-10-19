@@ -53,6 +53,8 @@ def _wj(path: str, obj) -> None:
 # ---- 一门普通课程：有原件、两节课页（过课件 + 先问后看）、4 轮对话、3 张卡 ----
 _wj(f"{LIB}/生物/.ledger/source.json",
     {"version": 1, "sources": {"ch": {"page_count": 132, "file": "c.pptx"}}})
+_wj(f"{LIB}/生物/.ledger/pages/ch.json",
+    {"pages": [{"no": 27, "text": "脂筏"}, {"no": 56, "text": "离子表"}]})
 _wj(f"{LIB}/生物/.ledger/kcs.json", {"version": 1, "chapters": [
     {"id": "ch", "kcs": [{"id": "K1", "label": "细胞膜"}, {"id": "K2", "label": "脂筏"}]}]})
 _wj(f"{LIB}/生物/.ledger/study.json", {"version": 1, "lessons": {
@@ -63,7 +65,8 @@ _wj(f"{LIB}/生物/.ledger/study.json", {"version": 1, "lessons": {
     ]}}})
 _wj(f"{LIB}/生物/.ledger/cards.json", {"version": 1, "by_id": {
     "a": {}, "b": {}, "c": {}}})
-_w(f"{LIB}/生物/lessons/过课件.html", '<body data-mode="survey" data-lesson="x">')
+_w(f"{LIB}/生物/lessons/过课件.html",
+   '<body data-mode="survey" data-lesson="生物:ch:ch:survey">')
 _w(f"{LIB}/生物/lessons/第一节.html", '<body data-mode="ask-first" data-lesson="y">')
 
 # ---- 一个专题：有知识点骨架、**没有原件**（专题的定义就是这个）----
@@ -98,8 +101,9 @@ check("★ 「继续上次」取**账本里最近动手**的那门课/那一页"
       r and r["course"] == "生物" and r["page"] == 56 and r["at"] == "2026-10-02 23:00",
       json.dumps(r, ensure_ascii=False))
 import urllib.parse as _up  # noqa: E402
-check("★ 链接优先给**过课件**那一节（它覆盖全部页，锚点才存在）",
-      _up.unquote(r["url"]).endswith("过课件.html#p56"), r["url"][-40:])
+check("★ 回到原课件动态阅读器，并保留原页与对话（不挑其他静态课页）",
+      _up.unquote(r["url"]).startswith("/_study/生物/ch?")
+      and r["url"].endswith("#p56") and "thread=m56-1" in r["url"], r["url"])
 check("  没有学习记录时不硬编一个「继续」（专题还没开始学 → 没有 resume）",
       W.home_data(os.path.join(LIB, "架构设计"))["resume"] is None,
       str(W.home_data(os.path.join(LIB, "架构设计"))["resume"]))

@@ -49,6 +49,7 @@ AI 揪着「你说的『作用』指哪种」追问了 **9 轮**，`gave_answer`
 from __future__ import annotations
 
 import json
+import html
 import os
 import posixpath
 import re
@@ -70,6 +71,7 @@ import webimg
 import workbench
 import selfstudy
 import selfstudy_ui
+import conversations
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -631,7 +633,23 @@ class Handler(BaseHTTPRequestHandler):
                  ".js": "application/javascript; charset=utf-8"}.get(ext,
                                                                      "application/octet-stream")
         with open(p, "rb") as f:
-            self._send(200, f.read(), ctype)
+            raw = f.read()
+        if ext == '.html':
+            text = raw.decode('utf-8', errors='replace')
+            identity = re.search(r'data-lesson="([^"]+)"', text)
+            if 'data-mode="survey"' in text and identity:
+                lesson = html.unescape(identity.group(1))
+                course = lesson.split(':')[0]
+                stem = study.stem_of(lesson)
+                canonical = f'{course}:{stem}:{stem}:survey'
+                try:
+                    # 服务中重开旧过课件链接也得到当前界面；不重写旧 HTML/账本。
+                    body = selfstudy.render_reader(root, course, stem,
+                                                   lesson='' if lesson == canonical else lesson)
+                    return self._send(200, body.encode('utf-8'), ctype)
+                except (ValueError, OSError):
+                    pass
+        self._send(200, raw, ctype)
 
     def _home(self) -> None:
         """学习工作台（首页）。数据全从账本现算，见 workbench 模块。
@@ -697,6 +715,15 @@ class Handler(BaseHTTPRequestHandler):
             # 选择学习什么东西而不是全都要回归 DSH」）
             if path in ("/", "/index.html"):
                 return self._home()
+            if path == '/_threads':
+                q = urllib.parse.parse_qs(parsed.query)
+                try:
+                    number = int((q.get('page') or ['1'])[0])
+                except ValueError:
+                    number = 1
+                body = conversations.render_page(self.library_root,
+                    query=(q.get('q') or [''])[0], course=(q.get('course') or [''])[0], page=number)
+                return self._send(200, body.encode('utf-8'), 'text/html; charset=utf-8')
             if path == '/_import':
                 q = urllib.parse.parse_qs(parsed.query)
                 body = selfstudy_ui.render_import(workbench.scan(self.library_root)['courses'],
@@ -704,7 +731,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, body.encode('utf-8'), 'text/html; charset=utf-8')
             reader = re.fullmatch(r'/_study/([^/]+)/([^/]+)', path)
             if reader:
-                body = selfstudy.render_reader(self.library_root, *reader.groups())
+                q = urllib.parse.parse_qs(parsed.query)
+                try:
+                    body = selfstudy.render_reader(self.library_root, *reader.groups(),
+                                                   lesson=(q.get('lesson') or [''])[0])
+                except ValueError as exc:
+                    return self._json({'ok': False, 'msg': str(exc)}, 400)
                 return self._send(200, body.encode('utf-8'), 'text/html; charset=utf-8')
             if path == '/api/study-import':
                 q = urllib.parse.parse_qs(parsed.query)
