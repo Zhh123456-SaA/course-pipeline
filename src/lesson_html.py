@@ -1015,7 +1015,8 @@ _SURVEY_JS = """
   var params = new URLSearchParams(location.search || "");
   var requestedThread = params.get("thread") || "";
   var explicitPage = /^#p(\\d+)$/.exec(location.hash || "");
-  window.__openTids = Object.assign({}, initialView.open || {});
+  // 每次打开默认折叠；手动展开只在本次阅读期间保留。
+  window.__openTids = {};
 
   function rememberReader(change){
     var view = st.__reader || {};
@@ -1066,21 +1067,50 @@ _SURVEY_JS = """
 
   function selectMark(index){
     rememberDraft();
+    readerRestored = true; window.__pendingMark = null;
     activeMark = index;
     var mark = marks()[index];
     if (mark) curPage = mark.p;
     window.__curTid = ""; window.__resumeTid = ""; window.__curSid = "";
+    var flow = document.getElementById("ladderflow");
+    if (flow){ flow.innerHTML = ""; flow.dataset.tid = ""; }
     rememberReader({activeTid:"", page:curPage});
     clearReaderTarget(); restoreDraft(); updateCtx();
+  }
+
+  function threadOfMark(mark){
+    if (!mark || !mark.r || mark.r.length < 4) return null;
+    var samePage = (window.__threads || []).filter(function(th){
+      return Number(th.page) === Number(mark.p);
+    });
+    var exact = samePage.find(function(th){
+      var rect = rectOfTid(th.tid);
+      return rect && rect.every(function(value, i){ return value === Math.round(mark.r[i]); });
+    });
+    if (exact) return exact;
+    // 无坐标的老记录只认同页、原问题完全相同的段，不拿整页对话猜一个框。
+    return mark.q ? samePage.find(function(th){
+      return th.tid === "@p" + mark.p && (th.turns || []).some(function(turn){
+        return turn.q === mark.q;
+      });
+    }) || null : null;
+  }
+
+  function openMark(index){
+    var mark = marks()[index], thread = threadOfMark(mark);
+    if (thread){ resumeThread(thread.tid); return; }
+    selectMark(index);
+    if (!Array.isArray(window.__threads)) window.__pendingMark = mark;
+    showTab("ai");
+    var box = document.getElementById("qbox");
+    if (box) box.focus();
   }
 
   function conversationResult(tid, page, result, question){
     if (window.__curTid !== tid) return;
     var box = document.getElementById("qbox");
     if (result && result.ok){
-      var open = window.__openTids = window.__openTids || {};
-      open[tid] = true;
-      rememberReader({activeTid:tid, page:page, open:open});
+      rememberReader({activeTid:tid, page:page});
       clearReaderTarget();
     } else {
       var known = (window.__threads || []).some(function(t){ return t.tid === tid; });
@@ -1355,8 +1385,7 @@ _SURVEY_JS = """
           if (flow){ flow.innerHTML = ""; flow.dataset.tid = ""; }
           view.activeTid = ""; updateCtx(); restoreDraft();
         }
-        rememberReader({activeTid:view.activeTid || "", drafts:drafts,
-                        open:window.__openTids || {}});
+        rememberReader({activeTid:view.activeTid || "", drafts:drafts});
         if (window.__reloadLadder) window.__reloadLadder();
       } else { toast((j && j.msg) || "没删掉"); }
     });
@@ -1366,7 +1395,7 @@ _SURVEY_JS = """
   function toggleThread(tid){
     var op = window.__openTids = window.__openTids || {};
     op[tid] = !op[tid];
-    rememberReader({open:op, tab:"threads"});
+    rememberReader({tab:"threads"});
     if (window.__redraw) window.__redraw();
   }
 
@@ -1377,6 +1406,8 @@ _SURVEY_JS = """
     var th = null;
     (window.__threads || []).forEach(function(x){ if (x.tid === tid) th = x; });
     if (!th){ toast("没找到这段对话"); return; }
+    window.__pendingMark = null;
+    if (!restoring) readerRestored = true;
     if (!restoring) rememberDraft();
     // ① 先回课件：跳到那一页，并闪一下当时框的那一块（坐标藏在对话编号里）
     activeMark = -1;
@@ -1406,9 +1437,7 @@ _SURVEY_JS = """
     }
     window.__curTid = tid; window.__resumeTid = tid;
     window.__curSid = (document.body.dataset.lesson || "") + ":p" + (th.page || 1);
-    var op = window.__openTids = window.__openTids || {};
-    op[tid] = true;
-    rememberReader({activeTid:tid, page:curPage, open:op});
+    rememberReader({activeTid:tid, page:curPage});
     clearReaderTarget();
     updateCtx(); restoreDraft();
     showTab("ai");
@@ -1514,7 +1543,6 @@ _SURVEY_JS = """
       var op2 = window.__openTids = {};
       ths2.forEach(function(x){ op2[x.tid] = wantAll; });
       window.__allOpen = wantAll;
-      rememberReader({open:op2});
       render(); return;
     }
     if (t.dataset && t.dataset.askmk !== undefined){
@@ -1524,16 +1552,10 @@ _SURVEY_JS = """
     if (t.dataset && t.dataset.delmk !== undefined){
       marks().splice(parseInt(t.dataset.delmk, 10), 1); save(); render(); return;
     }
-    // ★ 点**框本身** = 选中这个框（之后问的就是它）+ 光标进输入框。
-    //   为什么需要：`activeMark` 只在内存里，刷新后会丢；以前是靠右边栏那份
-    //   标记清单点回来的，清单去掉后（用户：「标记功能没意义了，去掉吧」）
-    //   框自己就成了把手 —— 免得"想问这个框却问成了别的框"
-    //   （AI 会回"我看不到它具体画了啥"）。
+    // 点框（含编号、提示）直接找回对应历史；没有对话的框仍可直接提问。
     var mkb = t.closest && t.closest(".mk");
     if (mkb && mkb.dataset.mkidx !== undefined){
-      selectMark(parseInt(mkb.dataset.mkidx, 10));
-      var qb4 = document.getElementById("qbox");
-      if (qb4){ showTab("ai"); qb4.focus(); }
+      openMark(parseInt(mkb.dataset.mkidx, 10));
       return;
     }
     if (t.dataset && t.dataset.gopage !== undefined){
@@ -1711,6 +1733,10 @@ _SURVEY_JS = """
         if (!j || !j.ok || !Array.isArray(j.threads)) throw new Error("记录暂不可读取");
         window.__threads = j.threads;
         if (window.__redraw) window.__redraw();
+        // 框先画出、对话稍后读回时，兑现刚才的点击；后来的选框优先。
+        var pending = window.__pendingMark;
+        window.__pendingMark = null;
+        if (pending && marks()[activeMark] === pending) openMark(activeMark);
         restoreReader();
       })
       .catch(function(){

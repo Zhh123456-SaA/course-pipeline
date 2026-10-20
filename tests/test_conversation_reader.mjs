@@ -16,24 +16,32 @@ function grab(name) {
 }
 const functions = ['rememberReader', 'filterThreads', 'draftKey', 'rememberDraft',
   'restoreDraft', 'restoreReader', 'conversationResult', 'clearReaderTarget',
-  'selectMark', 'sendQ', 'rectOfTid', 'delThread', 'loadLadder'].map(grab).join('\n');
+  'selectMark', 'sendQ', 'rectOfTid', 'delThread', 'loadLadder', 'resumeThread',
+  'toggleThread', 'threadOfMark', 'openMark']
+  .map(grab).join('\n');
+const openState = source.match(/window\.__openTids = [^;]+;/)[0];
+const clickHandler = source.match(/document\.addEventListener\("click", (function\(e\)\{[\s\S]*?)\n  \}\);/)[1]+'\n  }';
 const threads = [
   {tid:'old',page:1,title:'旧标题',turns:[{q:'原问题',a:'答案中有 KDEL 位置',sel:''}]},
   {tid:'new',page:2,title:'新标题',turns:[{q:'新问题',a:'独立回答',sel:''}]}
 ];
-function context(view={}, requested='', explicit=null) {
-  const box={value:''};
+function context(view={}, requested='', explicit=null, navigation=false) {
+  const box={value:'',focus(){}};
+  function element() {
+    return {children:[],dataset:{},appendChild(child){this.children.push(child);},
+      set innerHTML(value){this.html=value;this.children=[];},get innerHTML(){return this.html;}};
+  }
   const ctx = vm.createContext({
     st:{__reader:structuredClone(view)}, initialView:structuredClone(view),
     readerRestored:false, requestedThread:requested, explicitPage:explicit, curPage:explicit?Number(explicit[1]):1,
-    document:{getElementById:id=>id==='ladderflow'?flow:box,
+    document:{getElementById:id=>id==='ladderflow'?flow:box,createElement:element,
       body:{dataset:{lesson:'bio:membrane:membrane:survey'}}},
     saved:[], resumed:[], tabs:[], messages:[], box, activeMark:-1, SRV:{on:true},
     URL, location:{href:'http://127.0.0.1/_study/bio/membrane?lesson=original&thread=old#p1',protocol:'http:'},
     history:{replaceState:(_state,_title,url)=>ctx.address=url},
     PAGES:[{n:1,t:'page one'},{n:2,t:'page two'}], requests:[], confirm:()=>true
   });
-  const flow={innerHTML:'old conversation',dataset:{tid:'old'}};
+  const flow=element();flow.innerHTML='old conversation';flow.dataset.tid='old';
   ctx.window=ctx;
   ctx.__threads=structuredClone(threads);
   ctx.save=()=>ctx.saved.push(JSON.stringify(ctx.st));
@@ -41,10 +49,13 @@ function context(view={}, requested='', explicit=null) {
   ctx.toast=text=>ctx.messages.push(text);
   ctx.marks=()=>ctx.testMarks || [];
   ctx.updateCtx=()=>{};
+  ctx.focusRect=()=>{};
   ctx.jumpTo=page=>{ctx.curPage=page;ctx.rememberReader({page});};
   ctx.ladderAsk=(request,_panel,q)=>ctx.requests.push({request,q});
-  vm.runInContext(functions,ctx);
-  ctx.resumeThread=(tid)=>{
+  vm.runInContext(functions+'\n'+openState,ctx);
+  ctx.click=vm.runInContext('('+clickHandler+')',ctx);
+  ctx.flow=flow;
+  if (!navigation) ctx.resumeThread=(tid)=>{
     ctx.resumed.push(tid);ctx.__curTid=tid;ctx.curPage=ctx.__threads.find(t=>t.tid===tid).page;
     ctx.restoreDraft();
   };
@@ -136,4 +147,84 @@ c.loadLadder();
 await new Promise(setImmediate);
 assert.equal(c.readerRestored,true);
 assert.equal(c.box.value,'keep this draft','retry restores the saved conversation and input');
-console.log('conversation state, search, restore, drafts and stale links: OK');
+
+// Run the real delegated click handler and resume logic, including decimal frames.
+function clickMark(ctx,index,child=false) {
+  const mark={dataset:{mkidx:String(index)},closest:selector=>selector==='.mk'?mark:null};
+  ctx.click({target:child?{dataset:{},closest:mark.closest}:mark});
+}
+c=context({open:{old:true}},'',null,true);
+assert.equal(Object.keys(c.__openTids).length,0,'reopening defaults to collapsed cards even with old saved expansion');
+c.__threads=[
+  {tid:'m1-10_20_30_40',page:1,n:1,title:'框一',turns:[{q:'第一问',a:'第一答'}]},
+  {tid:'m1-50_20_30_40',page:1,n:1,title:'框二',turns:[{q:'第二问',a:'第二答'}]},
+  {tid:'m2-10_20_30_40',page:2,n:1,title:'另一页',turns:[{q:'跨页问',a:'跨页答'}]},
+  {tid:'@p2',page:2,n:1,title:'旧问',turns:[{q:'旧问',a:'旧答'}]}
+];
+c.testMarks=[
+  {p:1,r:[10.2,19.8,30.1,39.8],q:'第一问'},
+  {p:1,r:[50,20,30,40],q:'第二问'},
+  {p:2,r:[10.2,19.8,30.1,39.8],q:'跨页问'},
+  {p:2,r:[70,60,10,10],q:'旧问'},
+  {p:2,r:[80,60,10,10],q:'完全没有对应的提问'},
+  {p:2,r:[90,60,10,10]}
+];
+const historyBefore=JSON.stringify(c.__threads);
+clickMark(c,0,true);
+assert.equal(c.__curTid,'m1-10_20_30_40','clicking a frame number restores its exact conversation');
+assert.equal(c.flow.dataset.tid,c.__curTid);
+assert.equal(c.flow.children.at(-1).textContent,'第一答','old answer is visible without sending a question');
+assert.equal(c.tabs.at(-1),'ai');
+assert.equal(c.st.__reader.activeTid,c.__curTid);
+assert.equal(Object.keys(c.__openTids).length,0,'resuming does not expand the history cards');
+c.box.value='框一的未发草稿';clickMark(c,1);
+assert.equal(c.__curTid,'m1-50_20_30_40','different frame on the same page selects its own conversation');
+assert.equal(c.flow.children.at(-1).textContent,'第二答');
+assert.equal(c.box.value,'','draft from frame one must not leak into frame two');
+clickMark(c,0);
+assert.equal(c.box.value,'框一的未发草稿');
+clickMark(c,2);
+assert.equal(c.__curTid,'m2-10_20_30_40','identical coordinates on another page must not select page one');
+c.curPage=1;c.box.value='继续框三';c.sendQ();
+assert.equal(c.requests.at(-1).request.tid,'m2-10_20_30_40');
+assert.equal(c.requests.at(-1).request.page,2,'follow-up retains the original page after scrolling');
+clickMark(c,3);
+assert.equal(c.__curTid,'@p2','legacy conversation requires an exact question on the same page');
+clickMark(c,4);
+assert.equal(c.__curTid,'','same page alone cannot claim an unrelated legacy conversation');
+assert.equal(c.activeMark,4);
+assert.equal(c.flow.innerHTML,'','unmatched frame clears the previously displayed conversation');
+clickMark(c,5);
+assert.equal(c.activeMark,5);
+assert.equal(c.__resumeTid,'','unasked frame remains an ordinary new question');
+assert.equal(c.requests.length,1,'clicking frames never sends a model request');
+assert.equal(JSON.stringify(c.__threads),historyBefore,'navigation does not mutate history');
+c.toggleThread('m1-10_20_30_40');
+assert.equal(c.__openTids['m1-10_20_30_40'],true,'manual expansion still works');
+c.toggleThread('m1-10_20_30_40');
+assert.equal(c.__openTids['m1-10_20_30_40'],false,'manual collapse still works');
+c.__curTid='m1-10_20_30_40';
+c.conversationResult(c.__curTid,1,{ok:true},'后续问题');
+assert.equal(c.__openTids[c.__curTid],false,'successful replies do not reopen collapsed history cards');
+const refreshed=context(c.st.__reader,'',null,true);
+assert.equal(Object.keys(refreshed.__openTids).length,0,'refresh defaults to collapsed cards');
+
+const delayedThreads=structuredClone(c.__threads), delayedMarks=structuredClone(c.testMarks);
+c=context({activeTid:'old'},'',null,true);
+c.__threads=undefined;c.testMarks=delayedMarks;
+clickMark(c,0);
+c.fetch=url=>Promise.resolve({json:()=>Promise.resolve(url.includes('/api/threads')
+  ? {ok:true,threads:delayedThreads} : {ok:true,ladder:[]})});
+c.loadLadder();await new Promise(setImmediate);
+assert.equal(c.__curTid,'m1-10_20_30_40','frame click made before history loads is fulfilled when it arrives');
+assert.equal(c.flow.children.at(-1).textContent,'第一答');
+
+c=context({activeTid:'old'},'',null,true);
+c.__threads=undefined;c.testMarks=delayedMarks;
+clickMark(c,0);c.selectMark(5);
+c.fetch=url=>Promise.resolve({json:()=>Promise.resolve(url.includes('/api/threads')
+  ? {ok:true,threads:delayedThreads} : {ok:true,ladder:[]})});
+c.loadLadder();await new Promise(setImmediate);
+assert.equal(c.activeMark,5,'a later new selection cancels the pending frame navigation');
+assert.equal(c.__curTid,'','late history cannot restore the previous saved conversation over a new selection');
+console.log('conversation state, search, restore, drafts, frame clicks and default collapse: OK');

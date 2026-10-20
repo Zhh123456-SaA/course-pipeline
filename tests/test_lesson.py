@@ -325,8 +325,8 @@ check("★ 绝不把「问题」当「框选内容」传（两样必须分开）
       "selection: (pm && pm.q)" not in h_sv and 'selection: "",' in h_sv)
 check("★ 刷新恢复原对话的框；普通提问只取当前页框（不误用别页最后一个框）",
       "thread ? rectOfTid(thread.tid)" in h_sv and "if (m.p === curPage) pm = m" in h_sv)
-check("★ 点标记条 = 选中那个框（可手动重新指定）",
-      "selectMark(parseInt(mkb.dataset.mkidx, 10))" in h_sv
+check("★ 点框先找回对应对话，无对话时仍可选框提问",
+      "openMark(parseInt(mkb.dataset.mkidx, 10))" in h_sv
       and 'd.dataset.mkidx = String(x.i)' in h_sv)
 check("★ 以前的对话从账本读回来（关页面/换浏览器都还在）",
       "window.__hist = rows" in h_sv and "我的对话" in h_sv)
