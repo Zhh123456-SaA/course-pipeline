@@ -864,6 +864,10 @@ class Handler(BaseHTTPRequestHandler):
             m0t = re.match(r"^/_t/([^/]+)$", path)
             if m0t:
                 return self._topic(urllib.parse.unquote(m0t.group(1)))
+            if path == '/api/health':
+                # 启动器的就绪检查不依赖模型配置、Anki、课程账本或外网。
+                return self._json({'ok': True, 'service': 'course-pipeline', 'protocol': 1,
+                                   'pid': os.getpid(), 'library': self.library_root})
             if path == "/api/ping":
                 ok, why = engine.available()
                 return self._json({"ok": True, "engine": ok, "why": why,
@@ -936,6 +940,18 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"ok": False, "msg": "未知接口"}, 404)
         except Exception as exc:  # noqa: BLE001
             traceback.print_exc()
+            if not path.startswith('/api/'):
+                message = html.escape(f'{type(exc).__name__}: {exc}')
+                retry = html.escape(self.path, quote=True)
+                body = ('<!doctype html><html lang="zh-CN"><meta charset="utf-8">'
+                        '<title>学习库页面暂不可用</title><style>body{font:16px/1.8 sans-serif;'
+                        'max-width:800px;margin:40px auto;padding:20px}pre{white-space:pre-wrap;'
+                        'overflow-wrap:anywhere}</style><h1>这个页面暂时无法读取</h1>'
+                        '<p>本次读取失败未修改原文件。可以先返回书架使用其他课程。</p>'
+                        '<p><a href="/">返回书架</a> · <a href="' + retry + '">重新读取</a></p>'
+                        '<details><summary>查看原始错误</summary><pre>' + message
+                        + '</pre></details></html>')
+                return self._send(503, body.encode('utf-8'), 'text/html; charset=utf-8')
             return self._json({"ok": False, "msg": f"{type(exc).__name__}: {exc}"}, 500)
 
     def do_POST(self) -> None:  # noqa: N802

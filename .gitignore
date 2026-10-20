@@ -16,6 +16,12 @@ library.path
 
 .app-launch.log
 .app-server.log
+.app-server.log.previous
+.app-launch.lock
+.app-runtime.json
+.app-ready.json
+.app-ready.json.*.tmp
+.app-runtime.json.*.tmp
 .app-*.html
 # 桌面图标的「体检」输出（`launch_app.py --probe` 写的一次性结果）
 .app-体检.txt

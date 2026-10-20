@@ -304,6 +304,9 @@ def course_stats(library_root: str, course: str) -> dict:
       * 新字段（`courseware` / `groups` / `progress`）—— 书架式三层页面在用。
     """
     cdir = os.path.join(library_root, course)
+    problem = _ledger_problem(cdir)
+    if problem:
+        raise ValueError(problem)
     led = os.path.join(cdir, ".ledger")
     src = _load(os.path.join(led, "source.json"))
     kcs = _load(os.path.join(led, "kcs.json"))
@@ -490,10 +493,42 @@ def course_stats(library_root: str, course: str) -> dict:
     }
 
 
+def _ledger_problem(course_dir: str) -> str:
+    """只读校验页面统计所需的根结构，损坏不能伪装成零进度。写路径仍严格读取。"""
+    fields = {'source.json': ('sources', dict), 'kcs.json': ('chapters', list),
+              'study.json': ('lessons', dict), 'cards.json': ('by_id', dict),
+              'mistakes.json': ('by_id', dict), 'learning_notes.json': ('sources', dict)}
+    for name, (key, kind) in fields.items():
+        path = os.path.join(course_dir, '.ledger', name)
+        if not os.path.isfile(path):
+            continue
+        try:
+            with open(path, encoding='utf-8') as f:
+                value = json.load(f)
+            if not isinstance(value, dict) or (key in value and not isinstance(value[key], kind)):
+                return f'{path}：结构异常，未修改原文件'
+        except (OSError, ValueError) as exc:
+            return f'{path}：{type(exc).__name__}: {exc}'
+    return ''
+
+
+def _issues_html(data: dict) -> str:
+    issues = data.get('issues') or []
+    if not issues:
+        return ''
+    items = ''.join('<li><b>%s</b>：%s</li>' % (ui.esc(x['course']), ui.esc(x['reason']))
+                    for x in issues)
+    return ('<section class="card" role="alert" style="border-color:var(--warn)">'
+            '<h2>部分课程暂时无法读取</h2><p>正常课程仍可使用。以下课程未计入统计，'
+            '原文件保留未改动；修复后刷新即可重新读取。</p>'
+            '<details><summary>查看课程与错误位置</summary><ul>' + items + '</ul></details></section>')
+
+
 def scan(library_root: str) -> dict:
     """扫库：所有课程 + 专题 + 书架。跳过没有账本、也没有课页的目录。"""
     courses: list[dict] = []
     topics: list[dict] = []
+    issues: list[dict] = []
     if os.path.isdir(library_root):
         for name in sorted(os.listdir(library_root)):
             if name.startswith(".") or name.startswith("_"):
@@ -502,11 +537,15 @@ def scan(library_root: str) -> dict:
             if not os.path.isdir(d):
                 continue
             has_ledger = os.path.isdir(os.path.join(d, ".ledger"))
-            st = course_stats(library_root, name)
+            try:
+                st = course_stats(library_root, name)
+            except Exception as exc:  # 页面隔离；不修复或写回损坏的课程。
+                issues.append({'course': name, 'reason': f'{type(exc).__name__}: {exc}'})
+                continue
             if not (has_ledger or st["lessons"]):
                 continue
             (topics if st["kind"] == "topic" else courses).append(st)
-    data = {"courses": courses, "topics": topics,
+    data = {"courses": courses, "topics": topics, "issues": issues,
             "cards": sum(c["cards"] for c in courses + topics)}
     data["shelves"] = _build_shelves(data, library_root)
     data["totals"] = _totals_of(data, data["shelves"])
@@ -1077,6 +1116,7 @@ def render_home(d: dict, *, anki: bool | None = None,
         d = dict(d, shelves=shelves, totals=_totals_of(d, shelves))
     out = ['<div class="pagehead"><span class="kicker">学习工作台</span>',
            _head("我的书架", "上次停在哪一页、接下来点哪本书 —— 都在这一页。"),
+           _issues_html(d),
            '<div class="actions" style="margin-top:12px">'
            '<a class="btn ghost" href="/_c">查看全部课程</a>'
            '<a class="btn ghost" href="/_threads">对话记录</a></div></div>',
@@ -1481,6 +1521,7 @@ def render_courses(d: dict, filt: str = "", query: str = "", *,
                      % (href, cur, ui.esc(f["t"]), n))
     out = ['<div class="pagehead"><span class="kicker">我的课程</span>',
            _head("全部课程与课件", "自动按学科（库根目录）和课程（教材名 / 课件名）排好。"),
+           _issues_html(d),
            '<div class="actions" style="margin-top:12px">'
            + selfstudy_ui.import_link()
            + '<a class="btn ghost" href="/_generate">✨ AI 生成新课程</a></div>',
