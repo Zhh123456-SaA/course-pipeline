@@ -1,39 +1,17 @@
 # -*- coding: utf-8 -*-
-"""自动配图：问一个生物概念，联网找**能看的图**，存进你自己的学习库。
+"""自动配图：官方免费检索 → 许可/白名单 → 下载 → 视觉核对 → 账本。
 
-判据：`../../.ai-memory/web-images-req.md`（三轮裁决都在那）。
-
-## 一条链（每一步都能单独测）
-
-    AI 自报检索词（回答最后单独一行 `【图】…`，见 `serve.LADDER_SYSTEM`）
-      → 三个**免费**图源找候选（见下）→ **白名单**过滤（用户拍的版权口径）
-      → 逐个**真下载**（可达性就是判据；下不动就丢，不猜）
-      → 内容寻址存进 `<课程>/assets/web/<sha1>.<ext>`
-      → **视觉闸门**（复用 ppt-deepreader 的 `VisionClient`）判"这张图在讲这个概念吗"
-      → 记账本（`.ledger/webimg.json` 缓存 + `study.json` 的 `lessons[].images[]`）
-      → 三个出口：课程页对话 / Obsidian 笔记 / Anki 卡片
-
-## 三个免费图源（2026-10-08 本机**实测**，都不需要 key）
-
-| 源 | 实测 | 角色 |
-|---|---|---|
-| **Wikimedia**（经 `wsrv.nl` 代理 + `Special:FilePath`） | 真图到手（197KB 的细胞膜图）；直连 SSL 超时 | 质量/授权最好（CC） |
-| **Europe PMC**（官方 REST） | 200 | 学术权威（论文里的结构图） |
-| **必应图片搜索**（爬 HTML） | 一次抠出 33 个真图 URL | 通用召回 |
-
-**为什么不用 Exa**：用户明确要求。而且实测下来"免费"里**只有这三个 + NCBI 在本机可用**
-（DuckDuckGo / Brave / SearXNG 公开实例 / Openverse **全部超时**）。
-Wikimedia 的**搜索 API 被墙**、必应也搜不到 `site:commons.wikimedia.org`，
-所以它的"发现"靠**模型按命名习惯猜文件名 → 用 `Special:FilePath` 的 200/404 验证**。
-
-## 另外两条硬规矩
-
-- **不引 SDK**：全部 stdlib（`urllib`）。（Exa 时代也是这么做的。）
-- **下载成功是唯一判据**：候选 URL 可能挂在不达的图床 —— 本机实测 Wikimedia 直连就超时。
+当前方案与国内外接入调研：`docs/web-image-search.md`（2026-10-21）。
+Commons / Openverse / Europe PMC 独立并发；源内最多三级降词。
+不默认爬受限搜索结果页，也不调用猜文件名模型。最多 24 次下载、8 次视觉核对、5 张图。
+下载成功、相关性核对与学习效果是不同层次的证据。
 """
 from __future__ import annotations
 
+import concurrent.futures
 import hashlib
+import html
+import ipaddress
 import json
 import os
 import re
@@ -44,12 +22,11 @@ import urllib.request
 
 # ---------------------------------------------------------------- 图源
 
-#: Wikimedia 的图**只能经代理取**（直连 SSL 握手超时）。wsrv.nl 是一个免费图片代理/CDN，
-#: 本机实测可达、且能把 SVG 转成 PNG 返回。
+#: Wikimedia 图片的可选兜底。历史上当前网络不通，2026-10-21 已可达；不再强制先走代理。
 PROXY = "https://wsrv.nl/?url="
 PROXY_HOSTS = ["wikimedia.org", "wikipedia.org"]
 
-#: 必应图片搜索（爬 HTML）。免费、无 key —— 实测本机可用。
+#: 旧 Bing HTML 解析入口，保留离线兼容测试；默认检索管线不再调用（robots 限制）。
 BING_IMAGES = "https://www.bing.com/images/search?q={q}&form=HDRSC2&first=1"
 
 #: Europe PMC（官方 REST，免费无 key）。先搜开放获取论文，再去 PMC 文章页抠**真图地址**。
@@ -97,10 +74,10 @@ IMAGE_WILD_SUFFIX = WILD_SUFFIX + ["kepuchina.cn", "openstax.org"]
 TIMEOUT = 15
 
 #: Wikimedia Commons 的**官方搜索 API**（判据 §9.3 第 1 条）：真检索 + `extmetadata` 给许可。
-#: `iiurlwidth=1400` 要缩略图 —— 原图常有几十 MB，学习页用不着。
-WIKI_API = ("https://commons.wikimedia.org/w/api.php?action=query&format=json"
+#: `iiurlwidth=960` 要缩略图 —— 原图常有几十 MB，学习页用不着。
+WIKI_API = ("https://commons.wikimedia.org/w/api.php?action=query&format=json&maxlag=5"
             "&generator=search&gsrsearch={q}&gsrnamespace=6&gsrlimit={n}"
-            "&prop=imageinfo&iiprop=url|mime|extmetadata&iiurlwidth=1400")
+            "&prop=imageinfo&iiprop=url|mime|extmetadata&iiurlwidth=960")
 
 #: Openverse：真·CC 图库 API（带 creator / license / 原页）。授权最干净的一档。
 OPENVERSE = ("https://api.openverse.org/v1/images/?q={q}&page_size={n}"
@@ -116,7 +93,7 @@ _TAG_RE = re.compile(r"<[^>]+>")
 
 def _plain(s: str) -> str:
     """去掉 HTML 标签并压空白（Commons 的 `Artist` 字段是 HTML）。"""
-    return re.sub(r"\s+", " ", _TAG_RE.sub("", str(s or ""))).strip()[:120]
+    return re.sub(r"\s+", " ", html.unescape(_TAG_RE.sub("", str(s or "")))).strip()[:120]
 
 
 def wikimedia_api_urls(concept: str, *, timeout: int = TIMEOUT,
@@ -130,9 +107,11 @@ def wikimedia_api_urls(concept: str, *, timeout: int = TIMEOUT,
     q = urllib.parse.quote(concept or "")
     data = json.loads(_get_text(WIKI_API.format(q=q, n=int(limit)),
                                 timeout=timeout) or "{}")
+    if data.get("error"):
+        raise ValueError("Commons API: " + str(data["error"].get("code") or "error"))
     pages = ((data.get("query") or {}).get("pages") or {})
     out: list[dict] = []
-    for _pid, pg in pages.items():
+    for pg in sorted(pages.values(), key=lambda pg: int(pg.get("index") or 99999)):
         info = (pg.get("imageinfo") or [{}])[0]
         url = str(info.get("thumburl") or info.get("url") or "").strip()
         if not url:
@@ -164,6 +143,8 @@ def openverse_urls(concept: str, *, timeout: int = TIMEOUT,
     """
     data = json.loads(_get_text(OPENVERSE.format(q=urllib.parse.quote(concept or ""),
                                                  n=int(limit)), timeout=timeout) or "{}")
+    if "results" not in data:
+        raise ValueError("Openverse API returned no results field")
     out: list[dict] = []
     for it in (data.get("results") or []):
         if not isinstance(it, dict):
@@ -204,6 +185,8 @@ def item_allowed(it: dict) -> bool:
        许可原样记进账本并显示出来（NC/ND 这类限制也在，用户自己看得到）。
     """
     u = str((it or {}).get("url") or "")
+    if not public_image_url(unwrap_proxy(u)):
+        return False
     h = host_of(u)
     if not h:
         return False
@@ -216,8 +199,7 @@ def item_allowed(it: dict) -> bool:
 
 #: 下载纪律
 MAX_BYTES = 8 * 1024 * 1024
-UA = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
-      "(KHTML, like Gecko) Chrome/124.0 Safari/537.36")
+UA = "LearningLibrary/1.0 (personal educational image lookup; Python urllib)"
 
 ALLOWED_MIME = {"image/png": ".png", "image/jpeg": ".jpg", "image/jpg": ".jpg",
                 "image/webp": ".webp", "image/gif": ".gif",
@@ -226,6 +208,8 @@ ALLOWED_MIME = {"image/png": ".png", "image/jpeg": ".jpg", "image/jpg": ".jpg",
 #: 候选与上屏张数（用户："实际上你可以多给我几张"）
 MAX_CANDIDATES = 8      # 下载 + 打分的上限（每个候选可能一次视觉调用，别放开）
 MAX_IMAGES = 5          # 最终上屏/入库张数
+MAX_FETCH_ATTEMPTS = 24  # 下载失败可以补位，但视觉调用仍最多 MAX_CANDIDATES 次
+NEGATIVE_CACHE_SECONDS = 60
 
 #: 模型自报检索词那一行（**必须单独一行**，取最后一处）
 HINT_RE = re.compile(r"^[ \t]*[\[【]图[\]】][ \t]*(.+?)[ \t]*$", re.M)
@@ -300,15 +284,12 @@ def _try_get(url: str, *, timeout: int = TIMEOUT, max_bytes: int = MAX_BYTES,
     hdr = {"User-Agent": UA, **(headers or {})}
     blocked = allow_wsrv and needs_proxy(url) and not is_proxied(url)
     px = proxy_of(prog_dir)
-    if blocked and not px:
-        # 已知被墙 + 没配本机代理 → **先走 wsrv**（否则要先白等一次直连超时）
-        attempts = [("wsrv", proxy_url(url), ""), ("direct", url, "")]
-    else:
-        attempts = [("direct", url, "")]
-        if px:
-            attempts.append(("local-proxy", url, px))   # 直连不通再走本机梯子
-        if blocked:
-            attempts.append(("wsrv", proxy_url(url), ""))
+    # 网络会变：2026-10-21 实测 Commons 已能走当前网络，不能永远先碰第三方图片代理。
+    attempts = [("direct", url, "")]
+    if px:
+        attempts.append(("local-proxy", url, px))
+    if blocked:
+        attempts.append(("wsrv", proxy_url(url), ""))
     last: Exception | None = None
     for via, u, p in attempts:
         try:
@@ -319,7 +300,10 @@ def _try_get(url: str, *, timeout: int = TIMEOUT, max_bytes: int = MAX_BYTES,
             if raw:
                 return via, {"raw": raw,
                              "mime": (r.headers.get_content_type() or "").lower()}
-        except Exception as e:  # noqa: BLE001 - 换下一条路继续试
+        except urllib.error.HTTPError:
+            # 已收到服务器拒绝/限流；不通过换代理绕过 403/429，也不重试其他 HTTP 错误。
+            raise
+        except Exception as e:  # noqa: BLE001 - 传输失败才换下一条路
             last = e
             continue
     if last is not None:
@@ -363,6 +347,23 @@ def host_of(url: str) -> str:
         return (urllib.parse.urlsplit(unwrap_proxy(url)).hostname or "").lower()
     except ValueError:
         return ""
+
+
+def public_image_url(url: str) -> bool:
+    """只接受公开 HTTP(S) 地址；许可元数据不能放行本机地址或 file://。"""
+    try:
+        p = urllib.parse.urlsplit(url)
+        if p.scheme.lower() not in ("http", "https") or p.username or p.password:
+            return False
+        h = (p.hostname or "").lower().rstrip(".")
+        if not h or h == "localhost" or h.endswith((".localhost", ".local")):
+            return False
+        try:
+            return ipaddress.ip_address(h).is_global
+        except ValueError:
+            return "." in h
+    except ValueError:
+        return False
 
 
 def host_allowed(host: str, hosts: list[str] | None = None,
@@ -431,7 +432,7 @@ def hint_of(text: str) -> tuple[str, str]:
 
 def bing_image_urls(query: str, *, timeout: int = 25,
                     limit: int = 40) -> list[str]:
-    """必应图片搜索（爬 HTML，免费无 key）。
+    """旧版 Bing HTML 解析兼容函数；生产管线已停用，见 docs/web-image-search.md。
 
     抠的是 Bing 结果里的 `murl` 字段（原图地址）；字段有 `&quot;` 与裸 `"` 两种写法，
     两种都认。**抓到之后一律过白名单** —— 否则图库/花瓣/知乎那些会混进来。
@@ -546,13 +547,25 @@ def src_available(name: str, now: float | None = None) -> bool:
     return t >= float(_SRC_DOWN.get(name, 0.0))
 
 
-def src_failed(name: str, now: float | None = None) -> None:
+def src_failed(name: str, now: float | None = None, error: Exception | None = None) -> None:
     """记一次失败；连着失败够多次就冷处理一段时间。"""
     t = time.time() if now is None else now
     n = int(_SRC_FAILS.get(name, 0)) + 1
     _SRC_FAILS[name] = n
     if n >= SRC_SKIP_AFTER:
         _SRC_DOWN[name] = t + SRC_SKIP_SECONDS
+    if isinstance(error, urllib.error.HTTPError) and error.code in (403, 429):
+        try:
+            retry = error.headers.get("Retry-After", "0")
+            try:
+                delay = float(retry)
+            except ValueError:
+                from email.utils import parsedate_to_datetime
+                delay = parsedate_to_datetime(retry).timestamp() - t
+            delay = max(SRC_SKIP_SECONDS, delay)
+        except (TypeError, ValueError, AttributeError, OverflowError):
+            delay = SRC_SKIP_SECONDS
+        _SRC_DOWN[name] = t + delay
 
 
 def src_ok(name: str) -> None:
@@ -567,74 +580,140 @@ def src_reset() -> None:
     _SRC_DOWN.clear()
 
 
+def query_variants(query: str) -> list[str]:
+    """索引往往按多个词求交集：原词优先，再降到核心术语，最多三次。"""
+    q = re.sub(r"\s+", " ", str(query or "")).strip()[:200]
+    if not q:
+        return []
+    out = [q]
+    words = re.findall(r"[A-Za-z][A-Za-z0-9-]*", q)
+    # 中文不截成任意字；词由现有看图写词环节提供，不再花一次模型猜文件名。
+    if not re.search(r"[\u4e00-\u9fff]", q) and len(words) > 3:
+        for short in (" ".join(words[:2]), words[0]):
+            if short.lower() not in {s.lower() for s in out}:
+                out.append(short)
+    return out[:3]
+
+
+def manual_search_links(query: str) -> list[dict]:
+    """只供用户点击，不自动请求这些搜索引擎的结果页。"""
+    q = urllib.parse.quote(str(query or "")[:200], safe="")
+    return [{"label": "百度图片", "url": "https://image.baidu.com/search/index?tn=baiduimage&word=" + q},
+            {"label": "搜狗图片", "url": "https://pic.sogou.com/pics?query=" + q},
+            {"label": "必应图片", "url": "https://www.bing.com/images/search?q=" + q},
+            {"label": "Commons", "url": "https://commons.wikimedia.org/w/index.php?search=" + q + "&title=Special:MediaSearch&type=image"}]
+
+
+def _url_key(url: str) -> str:
+    p = urllib.parse.urlsplit(unwrap_proxy(url))
+    params = [(k, v) for k, v in urllib.parse.parse_qsl(p.query)
+              if not k.lower().startswith("utm_")]
+    return urllib.parse.urlunsplit((p.scheme.lower(), p.netloc.lower(), p.path,
+                                   urllib.parse.urlencode(params), ""))
+
+
 def collect_candidates(query: str, concept: str = "", *, namer=None,
-                       timeout: int = 25) -> dict:
-    """按优先级合并免费图源的候选：
-    **Wikimedia 官方 API（质量+许可）→ Openverse（CC 库）→ Europe PMC（权威）→ 必应（召回）**。
+                       timeout: int = 8) -> dict:
+    """官方源独立并发，源内有限降词。稳定轮流分配候选，保留下载失败补位余量。
 
-    单个源失败**不影响**别的源（免费源本来就不稳）。返回
-    `{items: [{url, license, author, source_page, title}], urls: [...], tried, errors}`
-    —— `items` 已按**版权口径**（`item_allowed`）过滤过。
-
-    **源级冷处理**：某个源连着失败 `SRC_SKIP_AFTER` 次就跳过 `SRC_SKIP_SECONDS` 秒
-    —— 墙外源在梯子没开时是**必然**失败，不冷处理的话每次找图都要白等超时，
-    用户会直接感觉"配图变慢了"。
+    query 是专门生成的检索词，concept 是原问题，后者只在没有 query 时兜底。
+    不自动爬 Bing/百度/搜狗；不默认调用付费的文件名猜测模型。
     """
-    namer = namer if namer is not None else guess_wikimedia_names
-    items: list[dict] = []
-    tried: dict = {}
-    errors: dict = {}
+    variants = query_variants(query or concept)
+    tried, errors, queries_by, pools = {}, {}, {}, {}
 
-    def add(src: str, fn) -> None:
-        if not src_available(src):
-            tried[src] = 0
-            errors[src] = ("最近连续失败，先冷处理到 "
-                           + time.strftime("%H:%M", time.localtime(_SRC_DOWN.get(src, 0))))
-            return
-        try:
-            got = fn() or []
-            tried[src] = len(got)
+    def search(src, fn):
+        found, used, seen = [], [], set()
+        active = variants
+        if src == "europepmc" and variants:
+            active = [variants[1] if len(variants) > 1 else variants[0]]
+        issue = None
+        wants_diagram = bool(re.search(r"\b(diagram|schematic|illustration)s?\b", query, re.I))
+        for step, q in enumerate(active):
+            if src != "europepmc" and wants_diagram:
+                if step == 1:
+                    q += " diagram"
+                elif step == 2 and found:
+                    q = active[1]  # 已有图示候选，再放宽到双词；完全没有则退到首个术语
+            used.append(q)
+            try:
+                got = fn(q) or []
+            except Exception as e:
+                issue = e  # 保留已拿到的候选及尝试过的词，不因后续失败整批丢掉
+                break
             for x in got:
-                items.append(x if isinstance(x, dict) else {"url": str(x)})
-            src_ok(src)                  # 这一源跑通了 → 清掉它的失败计数
-        except Exception as e:  # noqa: BLE001
-            tried[src] = 0
-            errors[src] = f"{type(e).__name__}: {e}"
-            src_failed(src)
+                it = dict(x) if isinstance(x, dict) else {"url": str(x)}
+                if not item_allowed(it):
+                    continue
+                key = _url_key(it["url"])
+                if key not in seen:
+                    seen.add(key)
+                    found.append({**it, "source": src, "search_query": q})
+            if len(found) >= MAX_CANDIDATES:
+                break
+        return found, used, issue
 
-    def _wiki() -> list[dict]:
-        """Wikimedia：**官方 API 优先**（真检索 + 带许可）；它给不出东西时，
-        再退回"让模型猜文件名 + 200/404 验证"那条老路。
-
-        为什么保留老路：API 的失效会是**静默**的（改版、限流），有兜底至少还能出图；
-        两级都挂才把这一源记成失败。
-        """
-        got: list[dict] = []
+    def wiki(q):
+        # 仅为显式注入的旧调用方保留猜名兼容；生产默认不调用模型。
+        api_error = None
         try:
-            got = wikimedia_api_urls(concept or query, timeout=timeout)
-        except Exception as e:  # noqa: BLE001
-            errors["wikimedia"] = f"官方 API 失败（{type(e).__name__}），退回猜文件名"
-            got = []
-        if got:
-            return got
-        names = namer(concept or query) or []
-        if not names:
-            errors["wikimedia"] = errors.get("wikimedia") or "官方 API 没结果，也没拿到候选文件名"
-            src_failed("wikimedia")
-            return []
-        urls = wikimedia_urls(names, timeout=timeout)
-        if not urls:
-            errors["wikimedia"] = "官方 API 与猜名都没结果"
-            src_failed("wikimedia")
-        return [{"url": u} for u in urls]
+            got = wikimedia_api_urls(q, timeout=timeout, limit=8)
+        except urllib.error.HTTPError:
+            raise
+        except Exception as e:
+            if namer is None:
+                raise
+            api_error, got = e, []
+        if not got and namer is not None:
+            got = [{"url": u} for u in wikimedia_urls(namer(q) or [], timeout=timeout)]
+        if not got and api_error is not None:
+            raise api_error
+        return got
 
-    add("wikimedia", _wiki)
-    add("openverse", lambda: openverse_urls(concept or query, timeout=timeout))
-    add("europepmc", lambda: epmc_figure_urls(query, timeout=timeout))
-    add("bing", lambda: bing_image_urls(query, timeout=timeout))
-    allowed = [it for it in items if item_allowed(it)][:MAX_CANDIDATES]
+    sources = [("wikimedia", wiki),
+               ("openverse", lambda q: openverse_urls(q, timeout=timeout, limit=8)),
+               # 论文检索采用最短的双词核心，示意图修饰词不应成为全文检索条件。
+               ("europepmc", lambda q: epmc_figure_urls(q, timeout=timeout, limit=8))]
+    with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
+        jobs = {}
+        for src, fn in sources:
+            if src_available(src):
+                jobs[src] = pool.submit(search, src, fn)
+            else:
+                tried[src] = 0
+                errors[src] = "最近连续失败，先冷处理中"
+        # 按声明顺序读取，不按线程完成顺序，保留确定性。
+        for src, _fn in sources:
+            if src not in jobs:
+                continue
+            try:
+                items, used, issue = jobs[src].result()
+                pools[src], queries_by[src], tried[src] = items, used, len(items)
+                if issue is None:
+                    src_ok(src)
+                else:
+                    errors[src] = f"{type(issue).__name__}: {issue}"
+                    if items:
+                        errors[src] += " (partial results retained)"
+                    src_failed(src, error=issue)
+            except Exception as e:  # 单源失败不能连坐
+                tried[src] = 0
+                errors[src] = f"{type(e).__name__}: {e}"
+                src_failed(src, error=e)
+
+    allowed, seen = [], set()
+    for i in range(max((len(p) for p in pools.values()), default=0)):
+        for src, _fn in sources:
+            items = pools.get(src, [])
+            if i < len(items):
+                it = items[i]
+                key = _url_key(it["url"])
+                if key not in seen:
+                    seen.add(key)
+                    allowed.append(it)
+    allowed = allowed[:MAX_FETCH_ATTEMPTS]
     return {"items": allowed, "urls": [it["url"] for it in allowed],
-            "tried": tried, "errors": errors}
+            "tried": tried, "errors": errors, "queries_by": queries_by}
 
 
 # ---------------------------------------------------------------- 下载 / 落盘
@@ -650,7 +729,7 @@ def _sniff_ext(raw: bytes) -> str:
     if raw[:4] == b"RIFF" and raw[8:12] == b"WEBP":
         return ".webp"
     head = raw[:400].lstrip()
-    if head[:5] == b"<?xml" or head[:4] == b"<svg":
+    if re.search(br"<svg(?:\s|/|>)", head):
         return ".svg"
     return ""
 
@@ -660,8 +739,10 @@ def download(url: str, *, timeout: int = TIMEOUT,
     """真下载一张图。返回 `{raw, mime, ext, sha1, bytes, via}`；**任何失败返回 None，不抛**。
 
     走哪条路交给 `_try_get`：直连（含系统代理）→ 本机代理（`.proxy`/环境变量）→ wsrv 兜底。
-    被墙宿主且没配本机代理时，**先走 wsrv**（不白等一次直连超时）。
+    当前网络优先，传输失败时再用已有代理兜底；HTTP 拒绝不换路重试。
     """
+    if not public_image_url(unwrap_proxy(url)):
+        return None
     try:
         via, info = _try_get(url, timeout=timeout, max_bytes=max_bytes + 1,
                              headers={"Accept": "image/*,*/*;q=0.5"},
@@ -672,7 +753,7 @@ def download(url: str, *, timeout: int = TIMEOUT,
     if not raw or len(raw) > max_bytes:
         return None
     mime = info.get("mime") or ""
-    ext = ALLOWED_MIME.get(mime) or _sniff_ext(raw)
+    ext = _sniff_ext(raw)
     if not ext:
         return None
     return {"raw": raw, "mime": mime, "ext": ext,
@@ -875,9 +956,23 @@ def find_images(course_dir: str, course: str, query: str, concept: str = "",
     ck = query_key(q or concept)
     if not force and ck in (cache.get("by_query") or {}):
         ent = cache["by_query"][ck]
-        return {"ok": True, "cached": True, "query": q,
-                "tried": ent.get("tried") or 0,
-                "images": list(ent.get("images") or [])}
+        images = list(ent.get("images") or [])
+        ready = bool(images) and all(os.path.isfile(os.path.join(
+            web_dir(course_dir), str(it.get("sha1") or "") + str(it.get("ext") or ".png")))
+            for it in images)
+        fresh_empty = (not images and ent.get("cache_revision") == 2
+                       and 0 <= time.time() - float(ent.get("checked_at") or 0)
+                       < NEGATIVE_CACHE_SECONDS)
+        if ready or fresh_empty:
+            return {"ok": bool(images), "cached": True, "query": q,
+                    "tried": ent.get("tried") or 0,
+                    "tried_by": ent.get("tried_by") or {},
+                    "errors": ent.get("errors") or {},
+                    "queries_by": ent.get("queries_by") or {},
+                    "dropped": ent.get("dropped") or [],
+                    "msg": ent.get("msg") or "",
+                    "search_links": manual_search_links(concept or q),
+                    "images": images}
 
     collect = collect_candidates
     fetch = fetch or download
@@ -887,17 +982,31 @@ def find_images(course_dir: str, course: str, query: str, concept: str = "",
         got_src = sources(q, concept) if sources is not None \
             else collect(q, concept, namer=namer)
     except Exception as e:  # noqa: BLE001
-        return {"ok": False, "msg": f"搜图失败：{type(e).__name__}: {e}"}
+        return {"ok": False, "query": q, "images": [],
+                "search_links": manual_search_links(concept or q),
+                "msg": f"搜图失败：{type(e).__name__}: {e}"}
     # 真源给的是 `items`（带许可/作者/原页）；测试注入的老式 sources 给 `urls` —— 两种都吃
     raw_items = list((got_src or {}).get("items") or [])
     if not raw_items:
         raw_items = [{"url": u} for u in ((got_src or {}).get("urls") or [])]
-    items = [it for it in raw_items if item_allowed(it)][:MAX_CANDIDATES]
+    items, seen_urls = [], set()
+    for it in raw_items:
+        if not isinstance(it, dict) or not item_allowed(it):
+            continue
+        key = _url_key(it["url"])
+        if key not in seen_urls:
+            seen_urls.add(key)
+            items.append(it)
+    items = items[:MAX_FETCH_ATTEMPTS]
 
     scored: list[dict] = []
     dropped: list[dict] = []          # 「为什么只有 1 张」要看得到原因（真跑时最需要这个）
+    seen_shas, evaluated, attempted = set(), 0, 0
     for idx, it in enumerate(items):
+        if evaluated >= MAX_CANDIDATES:
+            break
         u = str(it.get("url") or "")
+        attempted += 1
         got = fetch(u)
         if not got:
             # 说清可能的原因：真跑时 3 条 Commons **原图**就是栽在体积上限上（不是"不可达"）
@@ -905,7 +1014,12 @@ def find_images(course_dir: str, course: str, query: str, concept: str = "",
                             "why": f"下不动或不是图（可能：图床不可达 / 非图片 / "
                                    f"超过 {MAX_BYTES // 1024 // 1024}MB 上限）"})
             continue                     # 下不动就丢（可达性是唯一判据）
+        if got["sha1"] in seen_shas:
+            dropped.append({"url": unwrap_proxy(u), "why": "与已有候选图片内容相同"})
+            continue
+        seen_shas.add(got["sha1"])
         name = store_image(course_dir, got)
+        evaluated += 1
         g = gate(os.path.join(web_dir(course_dir), name), concept or q)
         if g is not None and not g.get("ok"):
             # 闸门明确否掉 → 不再引用它（文件只在**没被别处引用**时才删，见 _drop_file）
@@ -918,7 +1032,7 @@ def find_images(course_dir: str, course: str, query: str, concept: str = "",
         #   下面的排序循环里 `it` 换成打分项了（真跑时许可就是这么丢的）。
         scored.append({"idx": idx, "score": score, "name": name, "url": u, "got": got,
                        "gate": None if g is None else True,
-                       "caption": (g or {}).get("caption") or "",
+                       "caption": (g or {}).get("caption") or it.get("title") or "",
                        "src_item": it})
 
     # ★ 多候选**打分排序**：分高的在前；同分保持收集顺序（Wikimedia → EPMC → 必应 的质量序）
@@ -953,17 +1067,22 @@ def find_images(course_dir: str, course: str, query: str, concept: str = "",
             "author": str(meta.get("author") or "")[:80],
             "at": _now(), "mime": got.get("mime") or "", "bytes": got.get("bytes") or 0}
 
-    cache.setdefault("by_query", {})[ck] = {
-        "query": q, "at": _now(), "tried": len(items), "images": kept,
+    msg = "" if kept else "免费图源这次没找到能用的图，可以重试或打开图片搜索。"
+    ent = {
+        "query": q, "at": _now(), "tried": attempted, "images": kept,
+        "cache_revision": 2, "checked_at": time.time(), "msg": msg,
+        "evaluated": evaluated,
         "dropped": dropped,
+        "errors": (got_src or {}).get("errors") or {},
+        "queries_by": (got_src or {}).get("queries_by") or {},
         "tried_by": (got_src or {}).get("tried") or {}}
+    cache.setdefault("by_query", {})[ck] = ent
     save_ledger(course_dir, cache)
-    if not kept and not items:
-        return {"ok": False, "tried": 0, "tried_by": (got_src or {}).get("tried") or {},
-                "errors": (got_src or {}).get("errors") or {},
-                "msg": "免费图源这次都没给出能用的图（或都被版权口径挡掉了）"}
-    return {"ok": True, "cached": False, "query": q, "tried": len(items),
+    return {"ok": bool(kept), "cached": False, "query": q, "tried": attempted,
+            "evaluated": evaluated, "msg": msg,
+            "search_links": manual_search_links(concept or q),
             "tried_by": (got_src or {}).get("tried") or {},
+            "queries_by": (got_src or {}).get("queries_by") or {},
             "errors": (got_src or {}).get("errors") or {},
             "images": kept, "dropped": dropped}
 

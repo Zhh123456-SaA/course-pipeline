@@ -798,6 +798,13 @@ _NET_JS = """
     if (it.license) bits.push("许可：" + it.license);
     if (it.author) bits.push("作者：" + it.author);
     cap.textContent = bits.join(" · ");
+    var origin = it.source_page || it.url || "";
+    if (String(origin).indexOf("https://") === 0){
+      var source = document.createElement("a");
+      source.href = origin; source.target = "_blank"; source.rel = "noopener noreferrer";
+      source.textContent = " · 查看来源";
+      cap.appendChild(source);
+    }
     f.appendChild(im);
     f.appendChild(cap);
     return f;
@@ -805,20 +812,38 @@ _NET_JS = """
   function findImages(anchor, query, question, tid, page){
     var box = document.createElement("div");
     box.className = "turn figs";
-    box.textContent = "🖼 正在找图…";
     if (anchor.parentNode) anchor.parentNode.insertBefore(box, anchor.nextSibling);
-    var ok = srvPost("/api/find-image", {
+    function retryTools(j){
+      var btn = document.createElement("button");
+      btn.textContent = "重新找图";
+      btn.onclick = function(){ request(true); };
+      box.appendChild(btn);
+      var links = (j && j.search_links) || [];
+      for (var n = 0; n < links.length; n++){
+        if (String(links[n].url || "").indexOf("https://") !== 0) continue;
+        var a = document.createElement("a");
+        a.href = links[n].url; a.target = "_blank"; a.rel = "noopener noreferrer";
+        a.textContent = " · " + links[n].label;
+        box.appendChild(a);
+      }
+    }
+    function request(force){
+      box.textContent = "🖼 正在找图…";
+      var ok = srvPost("/api/find-image", {
       course: window.__COURSE__ || "", lesson: document.body.dataset.lesson || "",
-      page: page || 0, tid: tid || "", query: query, concept: question || ""
+      page: page || 0, tid: tid || "", query: query, concept: question || "", force: force === true
     }, function(j){
       box.textContent = "";
+      if (j && j.query) query = j.query;
       if (!j || !j.ok){
         box.textContent = "（没找成图：" + ((j && j.msg) || "未知错误") + "）";
+        retryTools(j);
         return;
       }
       var imgs = j.images || [];
       if (!imgs.length){
         box.textContent = "（这次没找到能用的图 —— 候选被白名单 / 可达性 / 核对挡掉了）";
+        retryTools(j);
         return;
       }
       for (var i = 0; i < imgs.length; i++) box.appendChild(figureOf(imgs[i]));
@@ -829,7 +854,9 @@ _NET_JS = """
                        + "授权请自行确认，仅供个人学习）";
       box.appendChild(note);
     });
-    if (!ok) box.textContent = "（没连上本地服务：配图要在「启动学习库.bat」的服务在跑时才可用）";
+      if (!ok) box.textContent = "（没连上本地服务：配图要在「启动学习库.bat」的服务在跑时才可用）";
+    }
+    request(false);
     return box;   // 返回它：测试要真跑一遍看里面长什么样
   }
 """

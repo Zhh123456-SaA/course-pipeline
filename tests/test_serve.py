@@ -384,7 +384,7 @@ check("  lan_ip() 返回一个像样的地址（或空串，但绝不炸）",
 
 # 两个启动器都要在，且都是 GBK（cmd 按系统码页读它）
 _root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-for _f, _need in (("启动学习库.bat", "run.py serve"),
+for _f, _need in (("启动学习库.bat", "scripts\\launch_app.py"),
                   ("平板访问.bat", "--host 0.0.0.0")):
     _p = os.path.join(_root, _f)
     check(f"★ {_f} 在（用户只会双击，不会敲命令）", os.path.isfile(_p))
@@ -478,7 +478,7 @@ if os.path.isfile(BAT):
           "解不开 = 中文会变乱码并被当成命令执行")
     txt = _try_gbk(raw) or ""
     check("★ 关键命令行在（字面量，不许被乱码啃掉）",
-          "python run.py serve" in txt)
+          "python scripts\\launch_app.py" in txt)
     check("  用 chcp 936（和控制台同码页）", "chcp 936" in txt)
     check("  以 @echo off 开头", txt.lstrip().startswith("@echo off"))
     check("  有 pause（出错时窗口不闪退，用户看得到原因）", "pause" in txt)

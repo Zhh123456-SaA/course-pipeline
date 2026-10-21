@@ -1011,11 +1011,12 @@ class Handler(BaseHTTPRequestHandler):
                 #   页图没有/判不了 → 照样用原来的词，不让这一环把功能拖死。
                 page_img = page_image(self.library_root, course, page9) \
                     if (course and page9) else ""
-                if page_img:
+                retry9 = payload.get("force") is True
+                if page_img and not (retry9 and q9):
                     q_vision = webimg.query_from_image(page_img, concept9 or q9)
                     if q_vision:
                         q9 = q_vision
-                got9 = webimg.find_images(root9, course, q9, concept=concept9)
+                got9 = webimg.find_images(root9, course, q9, concept=concept9, force=retry9)
                 imgs = []
                 for it in (got9.get("images") or []):
                     name = f"{it.get('sha1')}{it.get('ext') or '.png'}"

@@ -284,8 +284,10 @@ try:
         raise OSError("直连不通（模拟被墙）")
     W._open = _img_open
     got = W.download("https://upload.wikimedia.org/wikipedia/commons/x.svg")
-    check("★ Wikimedia 的图**走 wsrv 兜底**取（没配本机代理时先走它，不白等直连超时）",
-          got and got["via"] == "wsrv" and seen and seen[0].startswith("https://wsrv.nl/"),
+    check("★ 当前网络失败后才走 wsrv 兜底（不假定 Wikimedia 一直被墙）",
+          got and got["via"] == "wsrv" and len(seen) == 2
+          and seen[0].startswith("https://upload.wikimedia.org/")
+          and seen[1].startswith("https://wsrv.nl/"),
           f"{got and got.get('via')} / {seen[:1]}")
     seen.clear()
 
@@ -296,8 +298,8 @@ try:
         return _FakeResp(_png("d"), "image/png")   # 直连却通
     W._open = _fallback_open
     got2 = W.download("https://upload.wikimedia.org/wikipedia/x.png")
-    check("  代理失败会**回退直连**（不白丢一张图）",
-          got2 and got2["via"] == "direct" and len(seen) == 2, str(seen))
+    check("  当前网络可用时直接下载，不多碰图片代理",
+          got2 and got2["via"] == "direct" and len(seen) == 1, str(seen))
     check("  不需要代理的宿主不碰代理",
           (W._open is _fallback_open) and W.download(
               "https://bkimg.cdn.bcebos.com/x.png")["via"] == "direct")
@@ -380,8 +382,9 @@ try:
         return _FakeResp(_png("w2"), "image/png")
     W._open = _wsrv_ok
     got_ws = W.download("https://upload.wikimedia.org/wikipedia/x.png", prog_dir=PROGD)
-    check("  没配代理时：被墙宿主**先走 wsrv**（不白等一次直连超时）",
-          got_ws and got_ws["via"] == "wsrv" and _tried and _tried[0].startswith("wsrv:"),
+    check("  没配代理时也先试当前网络（网络状态会变）",
+          got_ws and got_ws["via"] == "direct" and _tried
+          and "upload.wikimedia" in _tried[0],
           str(_tried))
     check("  国内可达的宿主不受影响（不走 wsrv）",
           W.download("https://bkimg.cdn.bcebos.com/x.png", prog_dir=PROGD)["via"] == "direct")
@@ -421,14 +424,15 @@ try:
           str(got["urls"]))
     check("  白名单外的（图库）已被挡掉", not any("699pic" in u for u in got["urls"]))
     check("  每个源取到几条都记下来了（可排查）",
-          set(got["tried"]) == {"wikimedia", "openverse", "europepmc", "bing"},
+          set(got["tried"]) == {"wikimedia", "openverse", "europepmc"},
           str(got["tried"]))
 
     def _half_open(req, timeout):
         if "Special:FilePath" in req.full_url:
             raise OSError("Wikimedia 挂了")
-        if "bing.com" in req.full_url:
-            return _FakeResp(b'"murl":"https://bkimg.cdn.bcebos.com/ok.png"', "text/html")
+        if "openverse" in req.full_url:
+            return _FakeResp(json.dumps({"results": [{"url": "https://bkimg.cdn.bcebos.com/ok.png",
+                                                        "license": "by"}]}).encode(), "application/json")
         raise OSError("epmc 也挂了")
     W._open = _half_open
     got2 = W.collect_candidates("cell membrane", "细胞膜", namer=_fake_namer)

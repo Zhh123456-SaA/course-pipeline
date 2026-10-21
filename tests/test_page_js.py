@@ -296,7 +296,8 @@ parent.appendChild(anchor);
 __stub = true;
 __reply = { ok: true, images: [
   { src: "/assets/生物/web/ab.png", caption: "流动镶嵌模型", domain: "bkimg.cdn.bcebos.com",
-    gate: true, license: "CC BY-SA 4.0", author: "Dhatfield" },
+    gate: true, license: "CC BY-SA 4.0", author: "Dhatfield",
+    source_page: "https://commons.wikimedia.org/wiki/File:Cell.svg" },
   { src: "/assets/生物/web/cd.jpg", caption: "", domain: "ncbi.nlm.nih.gov", gate: null }
 ] };
 var box = findImages(anchor, "cell membrane fluid mosaic model", "细胞膜长什么样",
@@ -308,6 +309,7 @@ var out = {
           src: box.children[0].children[0].src,
           alt: box.children[0].children[0].alt,
           cap: box.children[0].children[1].textContent,
+          source: box.children[0].children[1].children[0].href,
           html: box.children[0].innerHTML },
   cap1: box.children[1].children[1].textContent,
   hint: box.children[2] ? box.children[2].textContent : "",
@@ -315,6 +317,16 @@ var out = {
 };
 __reply = { ok: true, images: [] };
 out.emptyMsg = findImages(anchor, "x", "q", "t", 1).textContent;
+__reply = { ok: false, query: "Venturi tube", msg: "没找到能用的图", search_links: [
+  { label: "百度图片", url: "https://image.baidu.com/search/index?word=test" },
+  { label: "bad", url: "javascript:alert(1)" }
+] };
+var failedBox = findImages(anchor, "long query", "原问题", "original-tid", 3);
+out.manual = failedBox.children[1].href;
+out.safeLinks = failedBox.children.length;
+__reply = { ok: true, images: [] };
+failedBox.children[0].onclick();
+out.retry = __posts[__posts.length - 1].obj;
 __stub = false;
 out.offMsg = findImages(anchor, "x", "q", "t", 1).textContent;
 __stub = true;
@@ -344,6 +356,15 @@ if _got:
           and _o.get("concept") == "细胞膜长什么样",
           json.dumps(_p, ensure_ascii=False)[:200])
     check("★ 两张图 + 一条来路说明", _got.get("kids") == 3, str(_got.get("kids")))
+    check("★ 找图失败后可重试，沿用原对话并跳过负缓存",
+          (_got.get("retry") or {}).get("force") is True
+          and _got["retry"].get("query") == "Venturi tube"
+          and _got["retry"].get("tid") == "original-tid"
+          and _got["retry"].get("page") == 3)
+    check("★ 国内人工检索入口可点击，非 HTTPS 链接被丢弃",
+          "image.baidu.com" in (_got.get("manual") or "") and _got.get("safeLinks") == 2)
+    check("★ 配图可打开原始来源页，便于核对内容与许可",
+          (_got.get("fig0") or {}).get("source") == "https://commons.wikimedia.org/wiki/File:Cell.svg")
     _f0 = _got.get("fig0") or {}
     check("★ 图是 <figure><img src=…><figcaption>图注 · 来源</figcaption>",
           _f0.get("tag") == "FIGURE" and _f0.get("src") == "/assets/生物/web/ab.png"
