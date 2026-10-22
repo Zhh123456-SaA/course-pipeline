@@ -42,6 +42,7 @@ import reconcile
 import study
 import targets
 import topic_teaching
+import topic_visuals
 import ui
 
 #: 单元页的课型标记（写进 <body data-mode>，也进 study.json 的 lesson id）
@@ -1446,6 +1447,10 @@ def render_unit(library_root: str, topic: str, unit_id: str,
                 + "\n".join(s["title"] + "：" + "\n".join(s["paragraphs"])
                             for s in teaching["segments"])
                 + "\n用户可能正在学概念；遇到不理解应直接解释并示范，再邀请尝试。\n")
+        drawings = [s["diagram"] for s in teaching["segments"] if s.get("diagram")]
+        if drawings:
+            ctx += "\n【本页原创假想示意图】\n" + "\n".join(
+                drawing["title"] + "：" + topic_visuals.describe(drawing) for drawing in drawings)
     payload = {"topic": topic, "lesson": lesson, "unit": unit_id, "page": seq,
                "ctx": ctx, "form": form,
                # 页面照这份声明建表格（表头在 HTML 里，行由 JS 建）

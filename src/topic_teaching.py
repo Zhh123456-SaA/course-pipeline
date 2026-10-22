@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import html
 import urllib.parse
+import topic_visuals
 
 
 def _source(title: str, url: str, scope: str) -> dict:
@@ -249,6 +250,9 @@ LESSONS = {
 }
 
 
+LESSONS = topic_visuals.enrich(LESSONS)
+
+
 CSS = """
 .teach-intro{border:1px solid var(--acc);background:var(--acc2)}
 .teach-path{display:flex;gap:8px;flex-wrap:wrap;margin:14px 0;font-size:13px}
@@ -282,7 +286,7 @@ CSS = """
 .teach-tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:12px 0}
 .teach-tools button{font-size:13px}
 @media(max-width:600px){.teach-frame{padding:8px}.teach-frame svg{min-height:140px}.teach-segment p{font-size:15px}.teach-frame text{font-size:17px}}
-"""
+""" + topic_visuals.CSS
 
 
 def _esc(s: object) -> str:
@@ -328,6 +332,7 @@ def render(teaching: dict) -> str:
            '<div class="hint">先跟着学 · 文字 / 图解 / 分步演示 / 动手尝试</div>',
            '<h2>先把这节讲明白</h2>', f'<p>{_esc(teaching["lead"])}</p>',
            f'<p class="hint">{_esc(teaching["before"])}</p>',
+           '<p class="hint">以下为 AI 绘制的原创示意；每幅图紧跟相应概念，完整推理可以展开阅读。</p>',
            '<nav class="teach-path" aria-label="本单元学习顺序">']
     for i, segment in enumerate(teaching["segments"], 1):
         out.append(f'<a href="#teach-segment-{i}">{i} · {_esc(segment["title"])}</a>')
@@ -338,7 +343,24 @@ def render(teaching: dict) -> str:
             '<div id="teach-prose">']
     for i, segment in enumerate(teaching["segments"], 1):
         out.append(f'<article class="teach-segment" id="teach-segment-{i}"><h3>{i} · {_esc(segment["title"])}</h3>')
-        out.extend(f'<p>{_esc(p)}</p>' for p in segment["paragraphs"])
+        if segment.get("diagram"):
+            drawing = segment["diagram"]
+            out += [f'<p class="teach-lead">{_esc(segment["lead"])}</p>',
+                    '<figure class="teach-inline-figure">',
+                    f'<figcaption><span class="tv-origin">原创示意</span>{_esc(drawing["title"])}</figcaption>',
+                    '<div class="tv-canvas" tabindex="0" aria-label="示意图，小屏可左右滚动">',
+                    topic_visuals.svg(drawing, f"teach-visual-{i}"),
+                    f'</div><p>{_esc(drawing["caption"])}</p></figure>',
+                    '<div class="teach-brief">']
+            out.extend(f'<p>{_esc(p)}</p>' for p in segment["brief"])
+            out += ['</div><div class="teach-example"><strong>举个例子</strong>',
+                    f'<p>{_esc(segment["example"])}</p></div>',
+                    '<details class="teach-details"><summary>展开：完整推理与适用条件</summary>']
+            out.extend(f'<p>{_esc(part)}</p>' for p in segment["paragraphs"]
+                       for part in topic_visuals.split_paragraph(p))
+            out.append('</details>')
+        else:
+            out.extend(f'<p>{_esc(p)}</p>' for p in segment["paragraphs"])
         out.append('</article>')
     demo = teaching["walkthrough"]
     out += ['</div>', '<section class="teach-segment" id="teach-demo">',
@@ -469,7 +491,9 @@ JS = """
   } else {
     speak.addEventListener('click', function(){
       stopSpeech();
-      chunks = Array.prototype.slice.call(document.querySelectorAll('#teach-prose h3, #teach-prose p')).map(function(e){ return e.textContent; });
+      chunks = Array.prototype.slice.call(document.querySelectorAll('#teach-prose h3, #teach-prose p'))
+        .filter(function(e){ var detail = e.closest && e.closest('details'); return !detail || detail.open; })
+        .map(function(e){ return e.textContent; });
       chunkIndex = 0; speaking = true; speak.disabled = true; silence.hidden = false;
       status.textContent = '正在使用设备本地中文语音朗读。';
       readChunk();

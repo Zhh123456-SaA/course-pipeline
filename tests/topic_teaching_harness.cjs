@@ -27,7 +27,11 @@ function exercise({ reduced = false, speech = false, voices = [] } = {}) {
   root.querySelector = selector => actions[selector.match(/"(.*?)"/)[1]];
   root.querySelectorAll = selector => selector === '.teach-frame' ? frames : choices;
   const document = { hidden: false, events: {}, getElementById: id => ids[id],
-    querySelectorAll: () => [element('section one'), element('paragraph one')],
+    querySelectorAll: () => {
+      const collapsed = element('hidden reasoning should not be read');
+      collapsed.closest = () => ({open:false});
+      return [element('section one'), element('paragraph one'), collapsed];
+    },
     addEventListener(name, callback) { this.events[name] = callback; },
   };
   const intervals = new Map();
