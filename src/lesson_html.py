@@ -27,6 +27,7 @@ Markdown 把答案直接摊开 → 你读完就以为自己会了（评论区那
 from __future__ import annotations
 
 import html
+import mathtext
 import os
 import re
 
@@ -1954,7 +1955,7 @@ def build_survey(course_label: str, chapter: dict, pages: list[dict],
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>过课件 · {esc(outline.get('title') or chapter.get('label') or course_label)}</title>
-<style>{_SURVEY_CSS}</style>
+<style>{_SURVEY_CSS}{mathtext.CSS}</style>
 </head>
 <body data-lesson="{esc(lesson_id)}" data-mode="survey" data-course="{esc(course_label)}">
 
@@ -2018,6 +2019,7 @@ window.__COURSE__ = {_json.dumps(course_label, ensure_ascii=False).replace('<', 
 <script>{_NET_JS}</script>
 <script>{_SURVEY_JS}</script>
 <script>{selfstudy_ui.NOTES_JS}</script>
+{mathtext.SCRIPT}
 </body>
 </html>
 """
@@ -2291,7 +2293,7 @@ def build_lesson(course_label: str, chapter: dict, part: str,
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{esc(title)} · {esc(course_label)}</title>
-<style>{_CSS}</style>
+<style>{_CSS}{mathtext.CSS}</style>
 </head>
 <body data-lesson="{esc(lesson_id)}" data-mode="{esc(mode)}" data-course="{esc(course_label)}">
 <div class="wrap">
@@ -2344,6 +2346,7 @@ def build_lesson(course_label: str, chapter: dict, part: str,
 </div>
 <div id="lb"><img alt=""></div>
 <script>{_JS}</script>
+{mathtext.SCRIPT}
 </body>
 </html>
 """

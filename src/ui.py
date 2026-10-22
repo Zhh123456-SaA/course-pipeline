@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import hashlib
 import html
+import mathtext
 import socket
 
 import engine
@@ -606,12 +607,12 @@ def page(title: str, active: str, content: str, *, crumb: str = "",
             '<style>%s%s%s</style></head><body%s>'
             '%s<div class="app">%s<div class="main"><header class="topbar">%s'
             '<div class="tbright">%s%s</div></header>'
-            '<main class="content">%s</main></div></div>%s</body></html>'
-            % (esc(title), TOKENS, CHROME, css,
+            '<main class="content">%s</main></div></div>%s%s</body></html>'
+            % (esc(title), TOKENS, CHROME, css + mathtext.CSS,
                (" " + body_attr) if body_attr else "", _SPRITE,
                nav_html(active, review_count, engine_ok, engine_why, anki),
                cr, box, badge, content,
-               mobnav_html(active, review_count)))
+               mobnav_html(active, review_count), mathtext.SCRIPT))
 
 
 def footer(extra: str = "") -> str:
