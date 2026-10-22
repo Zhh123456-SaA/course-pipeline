@@ -33,6 +33,7 @@ import html
 import json
 import os
 import urllib.parse
+from copy import deepcopy
 
 import kcs as kcs_mod
 import mistakes
@@ -40,6 +41,7 @@ import mistakes_html
 import reconcile
 import study
 import targets
+import topic_teaching
 import ui
 
 #: 单元页的课型标记（写进 <body data-mode>，也进 study.json 的 lesson id）
@@ -47,8 +49,8 @@ MODE = "topic"
 
 #: 每周节奏（Q2：每周 5 次 × 30~40 分钟 + 1 次 60 分钟设计评审）
 WEEK_RHYTHM = [
-    ("第 1 次", "读：把这一周的三章翻一遍，只求知道书在说什么"),
-    ("第 2~3 次", "想 + 写：对着设计题写你的答案，写多烂都行，但要落到字上"),
+    ("第 1 次", "先跟着学：读分步讲解，逐步看图解，再比较不同选择的解释"),
+    ("第 2~3 次", "再独立设计：合上示例，用自己的话写方案；书目可按需查阅"),
     ("第 4 次", "交给评审：点「交给评审」，让 AI 追着你问"),
     ("第 5 次", "改稿：把被问倒的地方补进设计里"),
     ("周末 60 分钟", "评审会：写这一周的 ADR（背景 → 备选 → 选择 → 理由 → 代价）"),
@@ -760,6 +762,7 @@ def chapter_of_unit(u: dict, seq: int) -> dict:
                      "deliver": list(u["task"]["deliver"])},
             "review": list(u["review"]),
             "adr": u["adr"],
+            "teaching": deepcopy(topic_teaching.LESSONS.get(u["id"], {})),
         },
     }
 
@@ -950,7 +953,7 @@ pre.out{white-space:pre-wrap;word-break:break-word;background:var(--card);
 pre.out:empty{display:none}
 footer{color:var(--dim);font-size:12.5px;margin-top:26px;border-top:1px solid var(--line);
   padding-top:12px}
-"""
+""" + topic_teaching.CSS
 
 
 def esc(s: object) -> str:
@@ -995,6 +998,8 @@ def render_index(library_root: str, topic: str,
     data = kcs_mod.load_kcs(cdir_of(library_root, topic))
     generated = bool(data.get("generated"))
     summary = str(data.get("summary") or "")
+    first = (data.get("chapters") or [{}])[0]
+    has_teaching = bool((first.get("unit") or {}).get("teaching"))
     word = "单元" if generated else "周"
     body = ['<div class="wrap">',
             '<div class="crumb"><a href="/">← 回书架</a></div>',
@@ -1014,6 +1019,13 @@ def render_index(library_root: str, topic: str,
         body.append('<div class="hint">靶子：第 1~5 周用你自己的游戏项目'
                     f'（<code>{esc(_GAME_DIR)}</code>）；第 6 周起加一个真实后端系统。'
                     '每周产出一条 ADR，第 8 周用 arc42 的 12 节收成毕业文档。</div>')
+    if has_teaching:
+        body.append('<section class="step teach-intro"><h2>从讲解开始，不用先交设计</h2>'
+                    '<p>每个单元先跟着学：情境讲解 → 图解演示 → 带解释的尝试，'
+                    '再进入独立设计与评审。书目留作查阅，零基础也可以开始第一课。</p>'
+                    f'<a class="teach-next" href="/_t/{_q(topic)}/{_q(first["id"])}#teaching">'
+                    '开始第一课 →</a>'
+                    '<p class="hint">阅读、播放和互动不计入掌握；独立设计仍需自己完成。</p></section>')
     body.append(f'<h2 style="margin-top:22px">📅 {len(units)} {word}路线</h2>')
     for i, u in enumerate(units, 1):
         st = prog.get(u["id"]) or {}
@@ -1406,6 +1418,7 @@ def render_unit(library_root: str, topic: str, unit_id: str,
     if not ch:
         raise KeyError(f"专题「{topic}」里没有单元 {unit_id}")
     u = ch.get("unit") or {}
+    teaching = u.get("teaching") or {}
     seq = week_no(unit_id)
     lesson = lesson_id(topic, unit_id)
     cdir = cdir_of(library_root, topic)
@@ -1428,6 +1441,11 @@ def render_unit(library_root: str, topic: str, unit_id: str,
            f"要读：{'、'.join(u.get('read') or [])}\n\n"
            f"【设计题】{u['task']['title']}\n{u['task']['brief']}\n"
            f"交付：{'；'.join(u['task']['deliver'])}\n")
+    if teaching:
+        ctx += ("\n【本页已经提供的教学】\n"
+                + "\n".join(s["title"] + "：" + "\n".join(s["paragraphs"])
+                            for s in teaching["segments"])
+                + "\n用户可能正在学概念；遇到不理解应直接解释并示范，再邀请尝试。\n")
     payload = {"topic": topic, "lesson": lesson, "unit": unit_id, "page": seq,
                "ctx": ctx, "form": form,
                # 页面照这份声明建表格（表头在 HTML 里，行由 JS 建）
@@ -1452,7 +1470,9 @@ def render_unit(library_root: str, topic: str, unit_id: str,
             # ❌ 本单元那几条错题（判据 ../../.ai-memory/mistakes-req.md Q7）。
             # 单元页是**现渲染**的，所以直接读账本；没有就不显示。
             mistakes_html.section_html(topic, mistakes.list_of(cdir, lesson)),
-
+            topic_teaching.render(teaching),
+            ('<details class="learning-reference" id="learning-reference">'
+             '<summary>课后查阅：知识清单、书目与真实工程证据</summary>' if teaching else ''),
             f'<section class="step"><div class="no">①</div><h2>输入：这{word}读什么</h2>',
             '<ul class="read">']
     for r in u.get("read") or []:
@@ -1470,9 +1490,9 @@ def render_unit(library_root: str, topic: str, unit_id: str,
                     f'<div class="src">出处：{esc(p["src"])}</div>'
                     f'<div class="alt">反过来：{bold(esc(alt))}</div>'
                     f'<div class="eg">例：{bold(esc(p["eg"]))}</div></li>')
-    body += ['</ol>', ev_html, '</section>',
+    body += ['</ol>', ev_html, '</section>', '</details>' if teaching else '',
 
-             '<section class="step"><div class="no">②</div><h2>设计题</h2>',
+             '<section class="step" id="design-task"><div class="no">②</div><h2>设计题</h2>',
              f'<h3>{bold(esc(u["task"]["title"]))}</h3>',
              f'<p>{bold(esc(u["task"]["brief"]))}</p>',
              '<div class="deliver"><b>交付：</b><ul>']
@@ -1522,6 +1542,7 @@ def render_unit(library_root: str, topic: str, unit_id: str,
              '<script id="ctx" type="application/json">'
              + json_script(payload)
              + '</script>',
+             f'<script>{topic_teaching.JS}</script>' if teaching else '',
              f'<script>{_JS}</script>']
     # data-* 挂在 body 上（页面自己的 JS 要读），其余交给 ui.page。
     return ui.page(f'{unit_id} · {ch.get("label") or ""} · {topic}', "topics",
