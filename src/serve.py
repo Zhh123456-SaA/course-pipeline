@@ -68,6 +68,7 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import engine
+import catalog
 import design
 import design_ui
 import generate
@@ -737,6 +738,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def _course_group(self, course: str, group: str) -> None:
         """学科下的一门课程（如 物理 / 大学物理）：课件卡片 + 这门课的对话。"""
+        group = catalog.canonical_course(course, group, catalog.load_config(self.library_root))
         st = workbench.course_stats(self.library_root, course)
         if st.get("kind") == "topic":
             return self._topic(course)
@@ -749,6 +751,7 @@ class Handler(BaseHTTPRequestHandler):
     def _courseware(self, course: str, group: str, stem: str,
                     query: str = "") -> None:
         """一份课件自己的页面：进度 + 全部 AI 对话段（按课件管理）。"""
+        group = catalog.canonical_course(course, group, catalog.load_config(self.library_root))
         st = workbench.course_stats(self.library_root, course)
         try:
             body = workbench.render_courseware(st, group, stem, query=query)
@@ -797,7 +800,8 @@ class Handler(BaseHTTPRequestHandler):
             if path == '/_import':
                 q = urllib.parse.parse_qs(parsed.query)
                 body = selfstudy_ui.render_import(workbench.scan(self.library_root)['courses'],
-                                                  (q.get('course') or [''])[0])
+                                                  (q.get('course') or [''])[0],
+                                                  (q.get('group') or [''])[0])
                 return self._send(200, body.encode('utf-8'), 'text/html; charset=utf-8')
             reader = re.fullmatch(r'/_study/([^/]+)/([^/]+)', path)
             if reader:

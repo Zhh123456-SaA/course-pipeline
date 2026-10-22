@@ -98,9 +98,9 @@ check("★ 账本 group = 教材名 = 课程名（生物 → 细胞生物学导�
 check("  线性代数没有 group/关键词/内置规则 → 兜底课程名 = 学科名",
       C.classify("线性代数", "lecture03 初等变换与矩阵的LU分解")
       == {"subject": "线性代数", "course": "线性代数", "why": "fallback"})
-check("  物理里一条规则都不命中的课件 → 兜底学科名（不硬猜）",
-      C.classify("物理", "期末复习安排")["course"] == "物理"
-      and C.classify("物理", "期末复习安排")["why"] == "fallback")
+check("  物理未知标题沿用已确认的默认课程，不再拆出学科同名课程",
+      C.classify("物理", "期末复习安排")["course"] == "大学物理"
+      and C.classify("物理", "期末复习安排")["why"] == "default")
 
 # ------------------------------------------------- 2 优先级：assign → group → config → 内置 → 兜底
 

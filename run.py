@@ -1120,6 +1120,13 @@ def main(argv: list[str] | None = None) -> int:
     if args.action not in ("serve", "refill") and not args.course:
         ap.error("--course 是必填的（serve / refill 除外）")
 
+    if args.course:
+        import catalog
+        try:
+            args.course = catalog.storage_subject(library_root(), args.course)
+        except (ValueError, OSError) as exc:
+            ap.error(str(exc))
+
     if args.action == "serve":
         serve_mod.serve(library_root(), course=args.course, port=args.port,
                         host=args.host, open_browser=args.open_browser)

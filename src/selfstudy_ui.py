@@ -3,9 +3,10 @@ import urllib.parse
 import ui
 
 
-def import_link(course=''):
-    return ('<a class="btn primary" href="/_import?course=%s">＋ 导入课件 · 边看边问</a>'
-            % urllib.parse.quote(course, safe=''))
+def import_link(course='', group=''):
+    query = urllib.parse.urlencode({'course': course, 'group': group})
+    return ('<a class="btn primary" href="/_import?%s">＋ 导入课件 · 边看边问</a>'
+            % ui.esc(query))
 
 
 IMPORT_JS = r"""
@@ -51,20 +52,25 @@ IMPORT_JS = r"""
 """
 
 
-def render_import(courses, course=''):
+def render_import(courses, course='', group=''):
     options = ''.join('<option value="%s"></option>' % ui.esc(c['name']) for c in courses)
+    names = sorted({g['name'] for c in courses for g in c.get('groups', [])})
+    groups = ''.join('<option value="%s"></option>' % ui.esc(name) for name in names)
     body = '''<div class="pagehead"><h1>导入课件 · 边看边问</h1>
 <p class="lead">有现成讲义（PDF / PPTX / Word）→ 上传后翻页、框选、问 AI、写笔记。</p>
 <p class="hint">这和「AI 生成新课程」是两件事：导入只在本机提取文字和页图，不调用 AI；
 没有讲义才去 <a href="/_generate">AI 生成新课程 →</a></p></div>
 <form id="import-form" class="card" style="max-width:780px;margin-top:20px">
-<label for="import-course">加入哪门课（可填写新课程名）</label>
+<label for="import-course">学科（优先选择已有学科，也可填写已有课程名）</label>
 <input id="import-course" list="existing-courses" required maxlength="100" value="%s"
- placeholder="例如：生物化学" style="display:block;width:100%%;margin:8px 0 20px;padding:12px">
+ placeholder="例如：物理、生物" style="display:block;width:100%%;margin:8px 0 20px;padding:12px">
 <datalist id="existing-courses">%s</datalist>
-<label for="import-group">教材 / 文件夹名称（可不填）</label>
-<input id="import-group" maxlength="100" placeholder="例如：细胞生物学导论"
+<label for="import-group">加入课程（可不填；优先沿用已有课程）</label>
+<input id="import-group" list="existing-groups" maxlength="100" value="%s" placeholder="例如：大学物理、细胞生物学导论"
  style="display:block;width:100%%;margin:8px 0 20px;padding:12px">
+<datalist id="existing-groups">%s</datalist>
+<p class="hint">物理课件默认加入大学物理；填写“物理”或“大学物理”都会沿用同一门课。
+已有课程请从列表选择，教材或文件夹改名不会另建一门物理课。</p>
 <label for="import-files">选择本机课件（可多选）</label>
 <input id="import-files" type="file" multiple required accept=".pdf,.pptx,.ppt,.docx,.doc"
  style="display:block;width:100%%;margin:12px 0">
@@ -74,7 +80,7 @@ def render_import(courses, course=''):
 <a class="btn ghost" href="/_c">返回我的课程</a></form>
 <div id="import-results" aria-live="polite" style="max-width:780px;margin-top:20px"></div>
 <noscript>请启用 JavaScript 后选择课件导入。</noscript>
-<script>%s</script>''' % (ui.esc(course), options, IMPORT_JS)
+<script>%s</script>''' % (ui.esc(course), options, ui.esc(group), groups, IMPORT_JS)
     return ui.page('导入课件', 'courses', body, crumb='导入课件')
 
 

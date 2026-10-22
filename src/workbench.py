@@ -1332,7 +1332,7 @@ def render_course_group(c: dict, group_name: str, *, engine_ok: bool | None = No
            _head(group_name, "先选课件，再决定「过课件 / 先问后看 / 先教后考」。"),
            '</div></div>',
            '<div class="actions" style="margin:14px 0">'
-           + selfstudy_ui.import_link(c["name"])
+           + selfstudy_ui.import_link(c["name"], group_name)
            + ('<a class="btn ghost" href="%s">对话记录</a>'
               '<a class="btn ghost" href="%s">返回学科</a></div>'
               % (conversations.history_link(c["name"]),

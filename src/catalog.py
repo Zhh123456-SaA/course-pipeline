@@ -7,11 +7,10 @@
 优先级（从高到低，命中的那条会写进 `classify()["why"]`）：
 
 1. `assign` —— 本机配置 `.catalog.json` 的 `assign[学科][stem]`，人工钉死；
-2. `group`  —— 账本里的 `group`（教材名 = 课程名，如 `细胞生物学导论`）；
+2. `group`  —— 课程名/别名；物理只采纳已声明课程，其余教材名不另拆课；
 3. `config` —— 本机配置 `subjects[学科].courses[].keywords` 命中 stem；
-4. `default` —— 内置规则（只对物理）：含「实验」→ `普通物理实验`，
-   含「大学物理 / 动力学 / 流体力学 / 电磁 / 热学 / 光学 / 振动 / 波动 /
-   相对论 / 量子 / 力学」→ `大学物理`；
+4. `default` —— 显式默认课程；物理含「实验」→ `普通物理实验`，其余默认
+   `大学物理`，不再依赖主课关键词。旧名称「物理」统一为「大学物理」；
 5. `fallback` —— 课程名 = 学科名。
 
 铁律：本模块**只读派生** —— 不写账本、不改 `source/`、不建目录、不移动文件；
@@ -52,10 +51,8 @@ PHYSICS_MAIN = "大学物理"
 PHYSICS_LAB = "普通物理实验"
 #: 内置物理课程顺序 = 当前库的默认渲染顺序（大学物理在前，普通物理实验在后）。
 PHYSICS_COURSES = (PHYSICS_MAIN, PHYSICS_LAB)
-#: 内置规则：先看「实验」（普通物理实验），再看下面这串关键词（大学物理）。
+#: 内置规则：先看「实验」（普通物理实验），其余进入已确认的大学物理。
 PHYSICS_LAB_MARK = "实验"
-PHYSICS_MAIN_MARKS = ("大学物理", "动力学", "流体力学", "电磁", "热学", "光学",
-                      "振动", "波动", "相对论", "量子", "力学")
 
 #: 没配 `order` 的学科排在配过的后面。只是排序用的哨兵，不是业务数字。
 DEFAULT_SUBJECT_ORDER = 10 ** 6
@@ -146,7 +143,10 @@ def _courses(subject: str, config: dict | None) -> list[dict]:
         raw_kw = item.get("keywords")
         keywords = ([k for k in (_text(x) for x in raw_kw) if k]
                     if isinstance(raw_kw, list) else [])
-        out.append({"name": name, "keywords": keywords})
+        aliases = item.get("aliases")
+        out.append({"name": name, "keywords": keywords,
+                    "aliases": [x for x in map(_text, aliases) if x]
+                    if isinstance(aliases, list) else []})
     return out
 
 
@@ -182,15 +182,38 @@ def subject_order(subject: str, config: dict | None = None) -> tuple[int, str]:
 
 # ---------------------------------------------------------------- 课程
 
+def canonical_course(subject: str, name: str, config: dict | None = None) -> str:
+    """只合并明确声明的同义名称，绝不靠相似度猜测。别名只在本学科生效。"""
+    name = _text(name)
+    for course in _courses(subject, config):
+        if name == course["name"] or name in course["aliases"]:
+            name = course["name"]
+            break
+    return PHYSICS_MAIN if subject == PHYSICS and name == PHYSICS else name
+
+
+def default_course(subject: str, config: dict | None = None) -> str:
+    """显式默认课程，避免未知课件又造出一个学科同名课程。"""
+    name = _text(_subject_cfg(subject, config).get("default_course"))
+    return canonical_course(subject, name, config) if name else (
+        PHYSICS_MAIN if subject == PHYSICS else "")
+
+
+def _known_names(subject: str, config: dict | None) -> set[str]:
+    names = {canonical_course(subject, c["name"], config) for c in _courses(subject, config)}
+    if subject == PHYSICS:
+        names.update(PHYSICS_COURSES)
+    names.add(default_course(subject, config))
+    return names - {""}
+
+
 def _builtin_course(subject: str, stem: str) -> str:
     """内置规则（只对物理）：命中返回课程名，否则空串。"""
     if subject != PHYSICS:
         return ""
     if PHYSICS_LAB_MARK in stem:
         return PHYSICS_LAB
-    if any(mark in stem for mark in PHYSICS_MAIN_MARKS):
-        return PHYSICS_MAIN
-    return ""
+    return PHYSICS_MAIN
 
 
 def _classify(subject: str, stem: str, group, config: dict | None) -> tuple[str, str]:
@@ -201,16 +224,20 @@ def _classify(subject: str, stem: str, group, config: dict | None) -> tuple[str,
 
     pinned = _assign_map(subj, config).get(stem)
     if pinned:
-        return pinned, "assign"
-    if group:                                   # 账本 group = 教材名 = 课程名
+        return canonical_course(subj, pinned, config), "assign"
+    group = canonical_course(subj, group, config)
+    default = default_course(subj, config)
+    if group and (subj != PHYSICS or group in _known_names(subj, config)):
         return group, "group"
     folded = stem.casefold()
     for course in _courses(subj, config):       # 配置关键词（声明顺序即优先序）
         if any(kw.casefold() in folded for kw in course["keywords"]):
-            return course["name"], "config"
+            return canonical_course(subj, course["name"], config), "config"
     builtin = _builtin_course(subj, stem)
-    if builtin:
+    if builtin == PHYSICS_LAB:
         return builtin, "default"
+    if default or builtin:
+        return default or builtin, "default"
     return subj, "fallback"                     # 兜底：课程名 = 学科名
 
 
@@ -231,7 +258,7 @@ def classify(subject: str, stem: str, group="",
 
 def _course_order(subject: str, name: str, config: dict | None) -> tuple:
     """课程排序键：配置声明顺序 → 内置规则顺序 → 名称。"""
-    declared = [c["name"] for c in _courses(subject, config)]
+    declared = [canonical_course(subject, c["name"], config) for c in _courses(subject, config)]
     if name in declared:
         return (0, declared.index(name), "")
     builtin = PHYSICS_COURSES if subject == PHYSICS else ()
@@ -267,3 +294,92 @@ def group_sources(subject: str, sources: list[dict],
         for name in sorted(buckets,
                            key=lambda n: _course_order(_text(subject), n, config))
     ]
+
+
+def _library_courses(library_root: str, config: dict, *, strict: bool = False) -> dict[str, set[str]]:
+    """只读来源清单和显式配置，供导入/生成复用课程身份，不读取学习内容。"""
+    subjects = config.get("subjects")
+    result = {s: _known_names(s, config) for s in subjects
+              if isinstance(s, str)} if isinstance(subjects, dict) else {}
+    result.setdefault(PHYSICS, set()).update(PHYSICS_COURSES)
+    try:
+        entries = sorted(os.listdir(library_root))
+    except FileNotFoundError:
+        return result
+    for subject in entries:
+        if subject.startswith((".", "_")):
+            continue
+        path = os.path.join(library_root, subject, ".ledger", "source.json")
+        if not os.path.isfile(path):
+            continue
+        names = result.setdefault(subject, _known_names(subject, config))
+        try:
+            with open(path, encoding="utf-8-sig") as f:
+                data = json.load(f)
+        except (OSError, ValueError):
+            if strict:  # 写入前硬读；诊断命令则仍需能处理损坏的清单。
+                raise
+            continue
+        sources = data.get("sources") if isinstance(data, dict) else None
+        if not isinstance(sources, dict):
+            if strict:
+                raise ValueError("课程来源清单格式错误：%s" % subject)
+            continue
+        for stem, rec in sources.items():
+            if not isinstance(rec, dict):
+                if strict:
+                    raise ValueError("课程来源记录格式错误：%s" % subject)
+                continue
+            names.add(course_of(subject, stem, rec.get("group"), config))
+    return result
+
+
+def _selection(library_root: str, name: str, config: dict,
+               courses: dict[str, set[str]]) -> tuple[str, str]:
+    subject, selected = name, ""
+    matches = [(s, canonical_course(s, name, config)) for s, names in courses.items()
+               if canonical_course(s, name, config) in names]
+    if name in courses and any(s != name for s, _ in matches):
+        raise ValueError("课程名与已有学科目录冲突，请先核对目录归属：%s" % name)
+    if name not in courses:
+        if len(matches) > 1:
+            raise ValueError("该课程名属于多个学科，请填写学科名称并选择课程")
+        if matches:
+            subject, selected = matches[0]
+    aliases = set(courses.get(subject, set()))
+    for c in _courses(subject, config):
+        aliases.update(c['aliases'])
+    if any(alias != subject and os.path.exists(os.path.join(library_root, alias))
+           for alias in aliases):
+        raise ValueError("课程别名目录已存在，请先核对目录归属：%s" % subject)
+    return subject, selected
+
+
+def storage_subject(library_root: str, name: str, *, strict: bool = False) -> str:
+    """导入、生成、命令行共用的课程目录解析，不改目录或学习记录。"""
+    config = load_config(library_root)
+    return _selection(library_root, name, config,
+                      _library_courses(library_root, config, strict=strict))[0]
+
+
+def import_target(library_root: str, name: str, group: str = "", stem: str = "") -> tuple[str, str]:
+    """解析为 (数据目录名, 课程名)；歧义/别名目录冲突时拒绝写入。
+
+    不移动目录、不写配置/账本；路径安全仍由 selfstudy.component/contained 校验。
+    """
+    config = load_config(library_root)
+    courses = _library_courses(library_root, config, strict=True)
+    subject, selected = _selection(library_root, name, config, courses)
+    if group:
+        return subject, canonical_course(subject, group, config)
+    if selected:
+        return subject, selected
+    inferred = course_of(subject, stem, config=config)
+    if default_course(subject, config) or inferred != subject:
+        return subject, inferred
+    names = courses.get(subject, set())
+    if len(names) == 1:
+        return subject, next(iter(names))
+    if len(names) > 1 and subject not in names:
+        raise ValueError("该学科有多门课程，请选择已有课程或明确填写新课程名")
+    return subject, ""

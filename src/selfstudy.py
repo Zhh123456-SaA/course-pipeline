@@ -11,6 +11,7 @@ import uuid
 from pathlib import Path
 from urllib.parse import quote
 
+import catalog
 from ledger import (Ledger, atomic_write_json, backup_file, content_hash,
                     load_json, sha256_file)
 
@@ -75,7 +76,7 @@ def import_file(lib: str, course: str, filename: str, raw: bytes,
                 group: str = '') -> dict:
     """只新增原件副本；成功提取之后才发布账本，不调用 AI。"""
     import source_ingest
-    root = course_dir(lib, course)
+    component(course)
     component(filename)
     stem = component(Path(filename).stem)
     if not source_ingest.supported(filename):
@@ -86,6 +87,8 @@ def import_file(lib: str, course: str, filename: str, raw: bytes,
         raise ValueError('教材名称过长或含控制字符')
     digest = hashlib.sha256(raw).hexdigest()
     with LOCK:
+        course, group = catalog.import_target(lib, course, group, stem)
+        root = course_dir(lib, course)
         ledger_dir = contained(root, '.ledger')
         if (ledger_dir / 'kcs.json').exists() and not (ledger_dir / 'source.json').exists():
             raise ValueError('该名称已用于专题学习，请另起课程名')

@@ -289,6 +289,12 @@ def validate(library_root: str, payload) -> dict:
                          + ("（已有账本，拒绝覆盖）" if has_ledger else "")
                          + "；请换一个课程名")
 
+    # 课程显示名/别名可能与学科目录不同，不能换个名字就绕过拒重。
+    import catalog
+    owner = catalog.storage_subject(str(library_root), course, strict=True)
+    if owner != course and os.path.isdir(os.path.join(str(library_root), owner)):
+        raise ValueError("课程已存在于学科 %s：%s；请从已有课程继续学习" % (owner, course))
+
     return {"subject": subject, "course": course, "goal": goal, "units": units}
 
 
