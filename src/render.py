@@ -441,6 +441,14 @@ def render_images_md(imgs: list[dict]) -> str:
     for it in imgs or []:
         cap = str(it.get("caption") or "配图").strip() or "配图"
         out.append(f"![{cap}](../assets/web/{it.get('file') or ''})")
+        if it.get("kind") in ("generated", "annotated"):
+            import html
+            identity = "AI 教学示意图" if it["kind"] == "generated" else "AI 辅助标注"
+            out.append(f"> {identity}，待核对。" + html.escape(str(it.get("guide") or "")))
+            for number, note in enumerate(it.get("notes") or [], 1):
+                out.append(f"> {number}. " + html.escape(str(note.get("label") or "") + "：" + str(note.get("explanation") or "")))
+                if note.get("quote"):
+                    out.append("> 对应讲解：" + html.escape(str(note["quote"])))
         bits: list[str] = []
         if it.get("domain"):
             url = str(it.get("url") or "")
@@ -452,8 +460,9 @@ def render_images_md(imgs: list[dict]) -> str:
             bits.append("作者：" + str(it["author"])[:40])
         note = "（未经核对）" if it.get("gate") is None else ""
         src_txt = " · ".join(bits) or "（来源未记）"
-        out.append(f"> 配图来源：{src_txt}{note} ｜ 自动搜得，仅供个人学习；"
-                   "转载/商用请按上面那条许可执行")
+        if it.get("kind") != "generated":
+            out.append(f"> 配图来源：{src_txt}{note} ｜ 自动搜得，仅供个人学习；"
+                       "转载/商用请按上面那条许可执行")
         out.append("")
     return "\n".join(out).rstrip()
 

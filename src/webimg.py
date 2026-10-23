@@ -849,6 +849,14 @@ def image_rel(course: str, name: str) -> str:
     return f"/assets/{urllib.parse.quote(course)}/web/{name}"
 
 
+def image_payload(course: str, item: dict) -> dict:
+    name = str(item.get("sha1") or "") + str(item.get("ext") or ".png")
+    out = {**item, "file": name, "src": image_rel(course, name)}
+    if item.get("original_sha1"):
+        out["original_src"] = image_rel(course, str(item["original_sha1"]) + str(item.get("original_ext") or ".png"))
+    return out
+
+
 def image_md(name: str, caption: str) -> str:
     """笔记里的相对地址（`notes/*.md` → `../assets/web/<文件>`）。"""
     return f"![{caption or '配图'}](../assets/web/{name})"

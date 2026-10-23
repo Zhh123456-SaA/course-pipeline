@@ -255,8 +255,14 @@ def build_cards_from_threads(course: str, lesson_label: str, source_file: str,
                     src_bits.append("许可：" + str(first_pic["license"]))
                 if first_pic.get("author"):
                     src_bits.append("作者：" + str(first_pic["author"])[:40])
-                back_txt = (back + "\n\n配图来源：" + "｜".join(src_bits)
-                            + "（自动搜得，仅供个人学习；转载/商用请按上面那条许可执行）")
+                if first_pic.get("kind") in ("generated", "annotated"):
+                    label = "AI 教学示意图" if first_pic["kind"] == "generated" else "AI 辅助标注"
+                    src_bits.insert(0, label + "，待核对")
+                    src_bits.append(str(first_pic.get("guide") or ""))
+                    src_bits.extend(f"{i+1}. {note.get('label') or ''}：{note.get('explanation') or ''}"
+                                    for i, note in enumerate(first_pic.get("notes") or []))
+                ending = "（仅供个人学习）" if first_pic.get("kind") == "generated" else "（自动搜得，仅供个人学习；转载/商用请按上面那条许可执行）"
+                back_txt = back + "\n\n配图来源：" + "｜".join(src_bits) + ending
             out.append({
                 "id": thread_card_id(sha, page, tid, i),
                 "deck": deck,

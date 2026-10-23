@@ -50,6 +50,8 @@ function context(view={}, requested='', explicit=null, navigation=false) {
   ctx.marks=()=>ctx.testMarks || [];
   ctx.updateCtx=()=>{};
   ctx.focusRect=()=>{};
+  ctx.restoredFigures=[];
+  ctx.appendTurnFigures=(parent,images)=>{ctx.restoredFigures.push(images);parent.appendChild({images});};
   ctx.jumpTo=page=>{ctx.curPage=page;ctx.rememberReader({page});};
   ctx.ladderAsk=(request,_panel,q)=>ctx.requests.push({request,q});
   vm.runInContext(functions+'\n'+openState,ctx);
@@ -227,4 +229,11 @@ c.fetch=url=>Promise.resolve({json:()=>Promise.resolve(url.includes('/api/thread
 c.loadLadder();await new Promise(setImmediate);
 assert.equal(c.activeMark,5,'a later new selection cancels the pending frame navigation');
 assert.equal(c.__curTid,'','late history cannot restore the previous saved conversation over a new selection');
-console.log('conversation state, search, restore, drafts, frame clicks and default collapse: OK');
+c=context({activeTid:'old'},'',null,true);
+c.__threads[0].turns[0].images=[{kind:'annotated',src:'/assets/bio/web/example.svg',notes:[{label:'细胞膜'}]}];
+c.resumeThread('old');
+assert.equal(c.restoredFigures.length,1,'resuming a thread restores its turn-specific illustrations');
+assert.equal(c.restoredFigures[0][0].kind,'annotated');
+c.resumeThread('new');
+assert.equal(c.restoredFigures.length,1,'another thread cannot inherit the previous illustrations');
+console.log('conversation state, search, restore, drafts, frame clicks, illustrations and default collapse: OK');

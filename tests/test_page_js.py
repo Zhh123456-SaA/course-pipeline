@@ -260,7 +260,7 @@ if got:
 # 在回话下面贴图（带图注与来源）。这里**真跑**那两个函数，看它到底建了什么 DOM。
 
 _netjs = next(b for b in blocks if "function findImages" in b)
-_nparts = [grab(_netjs, n) for n in ("figureOf", "findImages")]
+_nparts = [grab(_netjs, n) for n in ("figureOf", "findImages", "appendTurnFigures")]
 _nharness = """
 var __els = {};
 function El(tag){
@@ -327,6 +327,16 @@ out.safeLinks = failedBox.children.length;
 __reply = { ok: true, images: [] };
 failedBox.children[0].onclick();
 out.retry = __posts[__posts.length - 1].obj;
+var annotated = figureOf({ src: "/assets/生物/web/annotated.svg", kind: "annotated",
+  caption: "细胞器", guide: "按编号看细胞核", original_src: "/assets/生物/web/original.png",
+  notes: [{ label: "细胞核", explanation: "储存遗传信息", quote: "细胞核储存遗传信息。" }] });
+out.annotated = { badge: annotated.children[1].textContent,
+  guide: annotated.children[2].textContent, note: annotated.children[3].children[0].textContent,
+  quote: annotated.children[3].children[0].children[0].textContent,
+  original: annotated.children[5].href };
+var restored = document.createElement("div");
+appendTurnFigures(restored, [{src:"/assets/生物/web/generated.svg", kind:"generated"}]);
+out.generatedBadge = restored.children[0].children[0].children[1].textContent;
 __stub = false;
 out.offMsg = findImages(anchor, "x", "q", "t", 1).textContent;
 __stub = true;
@@ -356,6 +366,12 @@ if _got:
           and _o.get("concept") == "细胞膜长什么样",
           json.dumps(_p, ensure_ascii=False)[:200])
     check("★ 两张图 + 一条来路说明", _got.get("kids") == 3, str(_got.get("kids")))
+    check("★ 辅助标注显示原图入口、编号说明和当前回答原句",
+          "AI 辅助标注" in _got.get("annotated", {}).get("badge", "")
+          and _got["annotated"].get("original", "").endswith("/original.png")
+          and "细胞核储存遗传信息" in _got["annotated"].get("quote", ""))
+    check("★ 历史配图用相同组件恢复，生成图不冒充原图",
+          "AI 教学示意图" in _got.get("generatedBadge", ""))
     check("★ 找图失败后可重试，沿用原对话并跳过负缓存",
           (_got.get("retry") or {}).get("force") is True
           and _got["retry"].get("query") == "Venturi tube"

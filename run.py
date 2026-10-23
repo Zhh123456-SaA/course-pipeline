@@ -501,7 +501,8 @@ def cmd_cards(course: str, sync: bool = False, rebuild: bool = False,
                 "domain": it.get("domain") or "", "url": it.get("url") or "",
                 "caption": it.get("caption") or "",
                 # ★ 许可与作者也要带上（卡背要标许可，不只是标出处）
-                "license": it.get("license") or "", "author": it.get("author") or ""})
+                "license": it.get("license") or "", "author": it.get("author") or "",
+                "kind": it.get("kind") or "", "guide": it.get("guide") or "", "notes": it.get("notes") or []})
         made, skipped = cards_mod.build_cards_from_threads(
             course, lesson, src.get("file", ""), src.get("sha256", ""), threads,
             question_provider=provider, images_by_tid=by_tid)

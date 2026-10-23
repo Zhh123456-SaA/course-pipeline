@@ -58,6 +58,7 @@ AI 揪着「你说的『作用』指哪种」追问了 **9 轮**，`gave_answer`
 from __future__ import annotations
 
 import json
+import hashlib
 import html
 import os
 import posixpath
@@ -82,6 +83,7 @@ import topic as topic_mod
 import topic_tutor
 import ui
 import webimg
+import illustrations
 import workbench
 import selfstudy
 import selfstudy_ui
@@ -554,7 +556,8 @@ def ask_once(library_root: str, payload: dict) -> dict:
             "gave_answer": bool(gave), "turn": len(hist),
             "asks": asks, "forced": bool(forced), "kind": classify_question(question),
             # ★ 有值 = 模型说"这一问值得配张图"，页面据此去 /api/find-image
-            "img_query": img_query}
+            "img_query": img_query,
+            "answer_key": hashlib.sha1(text.encode("utf-8")).hexdigest()}
 
 
 # ---------------------------------------------------------------- 账本写入
@@ -638,11 +641,16 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"ok": False, "msg": "非法路径"}, 400)
         p = os.path.join(root, *rel.split("/"))
         if not os.path.isfile(p):
+            generated = re.fullmatch(r"([^/]+)/assets/web/([a-f0-9]{40})\.svg", rel)
+            if generated:
+                illustrations.rebuild_asset(os.path.join(root, generated.group(1)), generated.group(2))
+        if not os.path.isfile(p):
             return self._json({"ok": False, "msg": "找不到 " + rel}, 404)
         ext = os.path.splitext(p)[1].lower()
         ctype = {".html": "text/html; charset=utf-8",
                  ".json": "application/json; charset=utf-8",
                  ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
+                 ".svg": "image/svg+xml", ".webp": "image/webp", ".gif": "image/gif",
                  ".css": "text/css; charset=utf-8",
                  ".js": "application/javascript; charset=utf-8"}.get(ext,
                                                                      "application/octet-stream")
@@ -905,8 +913,12 @@ class Handler(BaseHTTPRequestHandler):
                 lesson3 = (q.get("lesson") or [""])[0]
                 root3 = os.path.join(self.library_root, course3) if course3 \
                     else self.library_root
-                return self._json({"ok": True,
-                                   "threads": study.threads_of(root3, lesson3)})
+                threads3 = study.threads_of(root3, lesson3)
+                for thread3 in threads3:
+                    for turn3 in thread3["turns"]:
+                        turn3["images"] = [webimg.image_payload((thread3.get("lesson") or "").split(":")[0], it)
+                                           for it in turn3.get("images") or []]
+                return self._json({"ok": True, "threads": threads3})
             # ★ 用 `/c/<课>/…` **镜像课程目录结构**，页面里的相对路径才成立。
             #   实测事故：原来页面在 `/lessons/<课>/x.html`、图是 `../assets/…`，
             #   浏览器解析成 `/lessons/assets/…`，而路由是 `/assets/<课>/…` ——
@@ -1014,19 +1026,18 @@ class Handler(BaseHTTPRequestHandler):
                 # ★ 看图写检索词（判据 §7.3 第 4 条）：有那一页的页图时，让多模态看一眼，
                 #   它写的词**优先于**文本模型猜的词（真跑证明纯文本猜词容易偏题）。
                 #   页图没有/判不了 → 照样用原来的词，不让这一环把功能拖死。
-                page_img = page_image(self.library_root, course, page9) \
+                page_img = page_image(self.library_root, course, page9, stem=study.stem_of(lesson9)) \
                     if (course and page9) else ""
                 retry9 = payload.get("force") is True
-                if page_img and not (retry9 and q9):
-                    q_vision = webimg.query_from_image(page_img, concept9 or q9)
-                    if q_vision:
-                        q9 = q_vision
-                got9 = webimg.find_images(root9, course, q9, concept=concept9, force=retry9)
-                imgs = []
-                for it in (got9.get("images") or []):
-                    name = f"{it.get('sha1')}{it.get('ext') or '.png'}"
-                    imgs.append({**it, "file": name,
-                                 "src": webimg.image_rel(course, name)})
+                answer9 = illustrations.answer_of(root9, lesson9, page9, tid9, concept9,
+                                                  str(payload.get("answer_key") or ""))
+                def find9(cdir, cname, query, **kwargs):
+                    if page_img and not (retry9 and query):
+                        query = webimg.query_from_image(page_img, concept9 or query) or query
+                    return webimg.find_images(cdir, cname, query, **kwargs)
+                got9 = illustrations.find_for_answer(root9, course, q9, concept9, answer9,
+                                                      force=retry9, finder=find9)
+                imgs = [webimg.image_payload(course, it) for it in got9.get("images") or []]
                 # 挂进账本：页面、Obsidian 笔记、Anki 卡片**三处读同一份**
                 if got9.get("ok") and imgs and lesson9:
                     study.append_images(root9, lesson9, page9, tid9,

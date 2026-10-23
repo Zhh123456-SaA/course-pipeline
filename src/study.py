@@ -383,7 +383,7 @@ def append_images(library_root: str, lesson: str, page: int, tid: str, query: st
     为什么也进账本：页面、Obsidian 笔记、Anki 卡片**三处都要读同一份**，
     各存一份必然漂移（本项目的铁律 1：账本是唯一真相源）。
 
-    去重键 = `(页, 对话编号, sha1)`：同一张图在同一个地方只记一次。
+    去重键包含页、对话、sha1 及回答身份：同图可以服务不同轮次，同一轮不重复记。
     **不拿检索词当键** —— 换个说法可能捞到同一张图，那也算重复。
     """
     lesson = (lesson or "").strip()
@@ -392,13 +392,15 @@ def append_images(library_root: str, lesson: str, page: int, tid: str, query: st
     doc = load_study(library_root)
     rec = doc.setdefault("lessons", {}).setdefault(lesson, {})
     lst = rec.setdefault("images", [])
-    seen = {(int(x.get("p") or 0), x.get("tid") or "", str(x.get("sha1") or ""))
+    seen = {(int(x.get("p") or 0), x.get("tid") or "", str(x.get("sha1") or ""),
+             x.get("question") or "", x.get("answer_key") or "")
             for x in lst if isinstance(x, dict)}
     n = 0
     for it in images:
         if not isinstance(it, dict) or not it.get("sha1"):
             continue
-        key = (int(page or 0), (tid or "").strip(), str(it["sha1"]))
+        key = (int(page or 0), (tid or "").strip(), str(it["sha1"]),
+               it.get("question") or "", it.get("answer_key") or "")
         if key in seen:
             continue
         seen.add(key)
@@ -409,7 +411,11 @@ def append_images(library_root: str, lesson: str, page: int, tid: str, query: st
                     "domain": str(it.get("domain") or ""),
                     "caption": str(it.get("caption") or "")[:300],
                     "gate": it.get("gate"),
-                    "at": str(it.get("at") or _now())})
+                    "at": str(it.get("at") or _now()),
+                    **{k: str(it[k])[:600] for k in ("license", "author", "source_page", "kind", "guide",
+                                                      "original_sha1", "original_ext", "question", "answer_key") if it.get(k)},
+                    "notes": [{k: str(note.get(k) or "")[:240] for k in ("label", "explanation", "quote")}
+                              for note in (it.get("notes") or [])[:6] if isinstance(note, dict)]})
         n += 1
     if n:
         rec["last_image_at"] = _now()
@@ -497,6 +503,7 @@ def threads_of(root: str, lesson: str = "") -> list[dict]:
     比平铺列表还难读。
     """
     rows = ladder_of(root, lesson)
+    pictures = images_of(root, lesson)
     groups: dict[tuple, list[dict]] = {}
     order: list[tuple] = []
     for x in rows:
@@ -518,6 +525,13 @@ def threads_of(root: str, lesson: str = "") -> list[dict]:
                   "sel": x.get("sel") or "",
                   "backfill": bool(x.get("backfill")),
                   "gave_answer": bool(x.get("gave_answer"))} for x in g]
+        for index, (turn, row) in enumerate(zip(turns, g)):
+            turn["images"] = [pic for pic in pictures
+                              if pic.get("lesson") == key[0] and int(pic.get("p") or 0) == int(row.get("p") or 0)
+                              and (pic.get("tid") or f"@p{pic.get('p') or 0}") == key[1]
+                              and ((pic.get("question") == turn["q"] and
+                                    (not pic.get("answer_key") or pic["answer_key"] == hashlib.sha1(turn["a"].encode("utf-8")).hexdigest()))
+                                   or (not pic.get("question") and index == 0))]
         out.append({
             "tid": key[1], "lesson": first.get("lesson") or "",
             "page": first.get("p") or 0,

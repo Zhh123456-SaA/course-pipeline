@@ -769,7 +769,7 @@ _NET_JS = """
       // ★ 自动配图（判据 .ai-memory/web-images-req.md）：
       //   模型在回答末尾自报 `【图】<检索词>`（服务端已把它从正文里剥掉，你不会看到那行），
       //   这里只对那些"概念/结构类"的轮去联网找图；图存进你自己的库，断网也看得见。
-      if (j && j.ok && j.img_query) findImages(wait, j.img_query, q, tid, ctx.page);
+      if (j && j.ok && j.img_query) findImages(wait, j.img_query, q, tid, ctx.page, j.answer_key || "");
       flow.scrollTop = flow.scrollHeight;
       // 这一段对话冒出来了 —— 默认展开，方便马上翻回去读
       if (j && j.ok && j.tid && window.__curTid === tid){
@@ -794,6 +794,8 @@ _NET_JS = """
     var cap = document.createElement("figcaption");
     var bits = [];
     if (it.caption) bits.push(it.caption);
+    if (it.kind === "generated") bits.push("AI 教学示意图 · 待核对");
+    if (it.kind === "annotated") bits.push("AI 辅助标注 · 待核对");
     if (it.domain) bits.push("来源：" + it.domain + (it.gate === null ? "（未经核对）" : ""));
     // ★ 许可与作者（Wikimedia API / Openverse 给的）：标出处只是底线，标许可是升级
     if (it.license) bits.push("许可：" + it.license);
@@ -808,9 +810,41 @@ _NET_JS = """
     }
     f.appendChild(im);
     f.appendChild(cap);
+    if (it.guide){
+      var guide = document.createElement("p"); guide.className = "image-guide";
+      guide.textContent = it.guide; f.appendChild(guide);
+    }
+    if ((it.notes || []).length){
+      var notes = document.createElement("ol"); notes.className = "image-notes";
+      (it.notes || []).forEach(function(note){
+        var li = document.createElement("li");
+        li.textContent = note.label + "：" + note.explanation;
+        if (note.quote){
+          var quote = document.createElement("blockquote");
+          quote.textContent = "对应这轮讲解：“" + note.quote + "”";
+          li.appendChild(quote);
+        }
+        notes.appendChild(li);
+      });
+      f.appendChild(notes);
+    }
+    var large = document.createElement("a"); large.href = im.src;
+    large.target = "_blank"; large.rel = "noopener noreferrer"; large.textContent = "打开大图";
+    f.appendChild(large);
+    if (it.original_src){
+      var original = document.createElement("a"); original.href = it.original_src;
+      original.target = "_blank"; original.rel = "noopener noreferrer";
+      original.textContent = " · 查看原图"; f.appendChild(original);
+    }
     return f;
   }
-  function findImages(anchor, query, question, tid, page){
+  function appendTurnFigures(parent, images){
+    if (!(images || []).length) return;
+    var box = document.createElement("div"); box.className = "turn figs";
+    images.forEach(function(it){ box.appendChild(figureOf(it)); });
+    parent.appendChild(box);
+  }
+  function findImages(anchor, query, question, tid, page, answerKey){
     var box = document.createElement("div");
     box.className = "turn figs";
     if (anchor.parentNode) anchor.parentNode.insertBefore(box, anchor.nextSibling);
@@ -832,7 +866,8 @@ _NET_JS = """
       box.textContent = "🖼 正在找图…";
       var ok = srvPost("/api/find-image", {
       course: window.__COURSE__ || "", lesson: document.body.dataset.lesson || "",
-      page: page || 0, tid: tid || "", query: query, concept: question || "", force: force === true
+      page: page || 0, tid: tid || "", query: query, concept: question || "", force: force === true,
+      answer_key: answerKey || ""
     }, function(j){
       box.textContent = "";
       if (j && j.query) query = j.query;
@@ -853,7 +888,13 @@ _NET_JS = """
       note.className = "hint";
       note.textContent = "（图是自动搜来并**存进你学习库**的，来源标在每张下面；"
                        + "授权请自行确认，仅供个人学习）";
+      if (imgs.some(function(it){ return it.kind === "generated"; }))
+        note.textContent = "（这张教学示意图依据本轮讲解生成，非教材原图；请结合原件核对结构与注解）";
+      else if (imgs.some(function(it){ return it.kind === "annotated"; }))
+        note.textContent = "（原图已保留；编号和注解为 AI 辅助标注，请结合原件核对）";
+      if (j.visual_error) note.textContent += " · " + j.visual_error;
       box.appendChild(note);
+      if (window.__reloadLadder) window.__reloadLadder();
     });
       if (!ok) box.textContent = "（没连上本地服务：配图要在「启动学习库.bat」的服务在跑时才可用）";
     }
@@ -970,6 +1011,10 @@ figure.pg.tome figcaption{background:#2f6f4e}
   background:#0f1114;border:1px solid #2c3036}
 .turn.figs figcaption{font-size:12px;color:#9aa0a6;margin-top:5px;line-height:1.5}
 .turn.figs .hint{font-size:11.5px;color:#7f858c;margin-top:6px}
+.fig .image-guide{font-size:14px;line-height:1.65;margin:10px 0;color:#dfe4ea}
+.fig .image-notes{font-size:13px;line-height:1.65;padding-left:24px;margin:8px 0}
+.fig .image-notes li{margin:8px 0}
+.fig .image-notes blockquote{margin:4px 0;padding-left:8px;border-left:2px solid #7fc9a0;color:#aeb8b3}
 .lrow{display:flex;gap:8px;padding:10px 12px;border-top:1px solid #2c3036;flex:0 0 auto}
 .lrow input{flex:1;padding:9px 11px;border-radius:8px;border:1px solid #2c3036;
   background:#16181c;color:#e8e6e3;font:inherit;font-size:14px}
@@ -1358,6 +1403,7 @@ _SURVEY_JS = """
         a.innerHTML = '<span class="who">AI</span>' + esc(x.a);
         body.appendChild(a);
       }
+      if ((x.images || []).length) appendTurnFigures(body, x.images);
     });
     var bar = document.createElement("div");
     bar.className = "tbar";
@@ -1460,6 +1506,7 @@ _SURVEY_JS = """
           a.className = "turn ai"; a.textContent = x.a;
           flow.appendChild(a);
         }
+        if ((x.images || []).length) appendTurnFigures(flow, x.images);
       });
       flow.scrollTop = flow.scrollHeight;
     }
