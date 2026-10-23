@@ -55,7 +55,7 @@ _FORM_JS = r"""
     };
     if (!data.subject || !data.course || !data.goal) return;
     button.disabled = true;
-    box.textContent = '正在生成课程骨架，可能需要 1~2 分钟…';
+    box.textContent = '正在生成图文教学、示例与练习，可能需要几分钟…';
     try {
       const res = await fetch('/api/generate-course', {
         method: 'POST',
@@ -85,10 +85,10 @@ def render_page(library_root: str, subjects: list[str]) -> str:
     ok = bool(status.get("ok"))
     options = "".join('<option value="%s"></option>' % ui.esc(s) for s in subjects)
     body = [
-        '<div class="pagehead"><span class="kicker">没有讲义？让 AI 搭骨架</span>',
+        '<div class="pagehead"><span class="kicker">没有讲义？从图文教学开始</span>',
         '<h1>AI 生成新课程</h1>',
         '<p class="lead">给学科、课程名和学习目标，让聪明的模型生成一份'
-        '「单元 → 目标 → 要点 → 设计题」的课程骨架。'
+        '「情境 → 主旨与示意图 → 短解释 → 示例 → 练习」的递进课程。'
         '生成结果写进账本，之后和专题一样学。</p>',
         '<p class="hint">这和「导入课件」是两件事：导入是**你已经有一份讲义**，'
         '程序只在本机提取文字和页图；生成是**没有讲义**，需要模型写内容。'

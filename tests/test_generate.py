@@ -176,6 +176,9 @@ OUTLINE = {
         },
     ],
 }
+from _teaching_fixture import teaching as _fixture_teaching
+for _unit in OUTLINE["units"]:
+    _unit["teaching"] = _fixture_teaching()
 OUTLINE_TEXT = ("```json\n" + json.dumps(OUTLINE, ensure_ascii=False, indent=2)
                 + "\n```\n（以上是课程骨架，请查收。）")
 
@@ -386,7 +389,7 @@ check("  chapter 字段照 topic.chapter_of_unit 的形状",
       all(set(c) == {"id", "label", "kcs", "order", "outline", "unit"} for c in chapters))
 check("  unit 字段齐全（render_unit 会直接下标取 task）",
       all(set(c["unit"]) == {"read", "goal", "target", "targets", "points",
-                             "task", "review", "adr"} for c in chapters)
+                             "task", "review", "adr", "teaching"} for c in chapters)
       and all(set(c["unit"]["task"]) == {"title", "brief", "deliver"} for c in chapters))
 check("★ points 的 t/src/alt/eg 必须齐全（缺的补空串）",
       all(set(p) == {"t", "src", "alt", "eg"}
@@ -517,6 +520,15 @@ check("★ 同名课程已存在 → 拒绝覆盖，且**没有**再调模型",
       ok and len(CALLS) == _before, msg[:100])
 
 # ---- 坏 JSON / 模型报错：都必须是 ValueError，且不落半截账本 ----
+_thin = json.loads(json.dumps(OUTLINE))
+for _unit in _thin["units"]:
+    del _unit["teaching"]
+ok, msg = _err(lambda: G.generate_course(
+    LIB, dict(PAYLOAD, course="缺少教学课"),
+    chat=lambda s, u, c: json.dumps(_thin)), "teaching")
+check("★ 实际生成入口拒绝只有清单的课，且不创建课程目录",
+      ok and not os.path.isdir(os.path.join(LIB, "缺少教学课")), msg[:100])
+
 ok, msg = _err(lambda: G.generate_course(
     LIB, dict(PAYLOAD, course="坏JSON课"), chat=lambda s, u, c: "这不是 JSON"), "JSON")
 check("★ 模型返回坏 JSON → ValueError，且不创建课程目录",

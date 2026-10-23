@@ -336,7 +336,8 @@ def render(teaching: dict) -> str:
            '<nav class="teach-path" aria-label="本单元学习顺序">']
     for i, segment in enumerate(teaching["segments"], 1):
         out.append(f'<a href="#teach-segment-{i}">{i} · {_esc(segment["title"])}</a>')
-    out += ['<a href="#teach-demo">看图解</a><a href="#teach-practice">跟着试</a><a href="#design-task">独立设计</a></nav>',
+    out += [('<a href="#teach-demo">看图解</a>' if teaching.get("walkthrough") else '')
+            + '<a href="#teach-practice">跟着试</a><a href="#design-task">独立练习</a></nav>',
             '<div class="teach-tools"><button type="button" id="teach-speak">朗读讲解</button>',
             '<button type="button" id="teach-silence" hidden>停止朗读</button>',
             '<span class="hint" id="teach-voice-status" role="status">可选浏览器语音；文字始终可读。</span></div>',
@@ -362,22 +363,10 @@ def render(teaching: dict) -> str:
         else:
             out.extend(f'<p>{_esc(p)}</p>' for p in segment["paragraphs"])
         out.append('</article>')
-    demo = teaching["walkthrough"]
-    out += ['</div>', '<section class="teach-segment" id="teach-demo">',
-            f'<h3>看图解 · {_esc(demo["title"])}</h3>',
-            '<p class="hint">AI 编写的假想示例；不是你的工程扫描结果。图与中文说明一起看。</p>',
-            f'<p class="hint">{_esc(demo["legend"])}</p>',
-            '<div class="teach-controls" id="teach-controls" hidden>',
-            '<button type="button" data-teach-action="prev">上一步</button>',
-            '<span id="teach-counter" role="status" aria-live="polite"></span>',
-            '<button type="button" data-teach-action="next">下一步</button>',
-            '<button type="button" data-teach-action="play">播放演示</button></div>',
-            '<p class="hint" id="teach-fallback">下方按顺序列出完整图解；启用交互后可逐步切换。文字解释和图解无需模型。</p>']
-    for i, frame in enumerate(demo["frames"]):
-        out.append(f'<figure class="teach-frame"><figcaption><b>{_esc(frame["title"])}</b></figcaption>')
-        out += [_diagram(frame, i), f'<p>{_esc(frame["text"])}</p></figure>']
+    out.append('</div>')
+    out += _walkthrough(teaching.get("walkthrough"))
     p = teaching["practice"]
-    out += ['</section><section class="teach-segment" id="teach-practice">',
+    out += ['<section class="teach-segment" id="teach-practice">',
             '<h3>跟着试 · 看看不同选择会怎样</h3>', f'<p>{_esc(p["prompt"])}</p>',
             '<p class="hint">可以反复比较；这次尝试不计入掌握，也不保存为你的设计。</p>',
             '<div class="teach-choices">']
@@ -390,15 +379,34 @@ def render(teaching: dict) -> str:
         out.append(f'<dt>{_esc(choice["text"])}</dt><dd id="teach-explain-{i}">{_esc(choice["feedback"])}</dd>')
     out += ['</dl></details>', f'<p>{_esc(p["takeaway"])}</p></section>',
             '<details class="teach-sources"><summary>原始依据与示例说明</summary>',
-            '<p class="hint">讲解、图解、选择与具体方案由 AI 编写。下面是概念依据，未声称原作者验证了这个假想方案；外部材料需要网络。</p><ul>']
+            '<p class="hint">讲解、图解、练习由 AI 编写。下面标明概念依据与待核实内容；示意图不替代原始实验图或原始证据。</p><ul>']
     for source in teaching["sources"]:
         url = str(source["url"])
         title = _esc(source["title"])
         if _safe_link(url):
             title = f'<a href="{_esc(url)}" target="_blank" rel="noopener noreferrer">{title}</a>'
         out.append(f'<li>{title}：{_esc(source["scope"])}</li>')
-    out += ['</ul></details><a class="teach-next" href="#design-task">讲解看完了，进入独立设计 →</a></section>']
+    out += ['</ul></details><a class="teach-next" href="#design-task">讲解看完了，进入独立练习 →</a></section>']
     return "\n".join(out)
+
+
+def _walkthrough(demo):
+    if not demo:
+        return []
+    out = ['<section class="teach-segment" id="teach-demo">',
+            f'<h3>看图解 · {_esc(demo["title"])}</h3>',
+            '<p class="hint">AI 编写的假想示例；不是你的工程扫描结果。图与中文说明一起看。</p>',
+            f'<p class="hint">{_esc(demo["legend"])}</p>',
+            '<div class="teach-controls" id="teach-controls" hidden>',
+            '<button type="button" data-teach-action="prev">上一步</button>',
+            '<span id="teach-counter" role="status" aria-live="polite"></span>',
+            '<button type="button" data-teach-action="next">下一步</button>',
+            '<button type="button" data-teach-action="play">播放演示</button></div>',
+            '<p class="hint" id="teach-fallback">下方按顺序列出完整图解；启用交互后可逐步切换。文字解释和图解无需模型。</p>']
+    for i, frame in enumerate(demo["frames"]):
+        out.append(f'<figure class="teach-frame"><figcaption><b>{_esc(frame["title"])}</b></figcaption>')
+        out += [_diagram(frame, i), f'<p>{_esc(frame["text"])}</p></figure>']
+    return out + ['</section>']
 
 
 JS = """
@@ -423,8 +431,7 @@ JS = """
   function stop(){
     if (timer !== null) window.clearInterval(timer);
     timer = null;
-    play.textContent = '播放演示';
-    play.setAttribute('aria-pressed', 'false');
+    if (play){ play.textContent = '播放演示'; play.setAttribute('aria-pressed', 'false'); }
   }
   if (frames.length){
     controls.hidden = false;
