@@ -1824,7 +1824,7 @@ _SURVEY_JS = """
 
   // ---- 页签 ----
   function showTab(name){
-    if (["ai","threads","kcs","notes"].indexOf(name) < 0) name = "ai";
+    if (["ai","threads","kcs","notes","guide"].indexOf(name) < 0) name = "ai";
     rememberReader({tab:name});
     document.querySelectorAll(".tabs button").forEach(function(b){
       b.classList.toggle("on", b.dataset.tab === name);
@@ -1969,7 +1969,7 @@ _SURVEY_JS = """
     });
     var page = explicitPage ? Number(explicitPage[1]) : Number(initialView.page || 1);
     if (page >= 1 && PAGES.some(function(p){ return p.n === page; })) jumpTo(page);
-    if (initialView.tab) showTab(initialView.tab);
+    showTab(initialView.tab || "guide");
   }
   if (document.readyState === "loading") window.addEventListener("load", start);
   else start();
@@ -1989,6 +1989,7 @@ def build_survey(course_label: str, chapter: dict, pages: list[dict],
     import json as _json
     from urllib.parse import quote
     import selfstudy_ui
+    import page_guide_ui
     plist = [{"n": p["no"], "src": p["src"], "t": (p.get("text") or "")[:1200],
               "w": p.get("width", 0), "h": p.get("height", 0)}
              for p in pages if p.get("src")]
@@ -2002,7 +2003,7 @@ def build_survey(course_label: str, chapter: dict, pages: list[dict],
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>过课件 · {esc(outline.get('title') or chapter.get('label') or course_label)}</title>
-<style>{_SURVEY_CSS}{mathtext.CSS}</style>
+<style>{_SURVEY_CSS}{page_guide_ui.CSS}{mathtext.CSS}</style>
 </head>
 <body data-lesson="{esc(lesson_id)}" data-mode="survey" data-course="{esc(course_label)}">
 
@@ -2028,6 +2029,7 @@ def build_survey(course_label: str, chapter: dict, pages: list[dict],
 
 <aside id="side">
   <div class="tabs">
+    <button data-tab="guide">📖 读懂本页</button>
     <button data-tab="ai" class="on">💬 问 AI</button>
     <button data-tab="threads">✍️ 我的对话</button>
     <button data-tab="kcs">📚 知识点</button>
@@ -2055,6 +2057,7 @@ def build_survey(course_label: str, chapter: dict, pages: list[dict],
     </div><div id="thlist" aria-live="polite"></div>
   </div>
   <div class="panel" id="p-kcs"><div id="kclist"><div class="hint">加载中…</div></div></div>
+  {page_guide_ui.PANEL}
   {selfstudy_ui.NOTES_PANEL}
 </aside>
 </div>
@@ -2066,6 +2069,7 @@ window.__COURSE__ = {_json.dumps(course_label, ensure_ascii=False).replace('<', 
 <script>{_NET_JS}</script>
 <script>{_SURVEY_JS}</script>
 <script>{selfstudy_ui.NOTES_JS}</script>
+<script>{page_guide_ui.JS}</script>
 {mathtext.SCRIPT}
 </body>
 </html>

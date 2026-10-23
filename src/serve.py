@@ -88,6 +88,8 @@ import workbench
 import selfstudy
 import selfstudy_ui
 import conversations
+import page_guide
+import video_materials
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -351,7 +353,7 @@ def frame_of(library_root: str, lesson: str, page: int,
 
 
 def read_region(library_root: str, course: str, page: int, rect: list,
-                page_text: str, question: str, stem: str = "") -> dict:
+                page_text: str, question: str, stem: str = "", single_attempt: bool = False) -> dict:
     """**把框里那一小块裁出来，交给视觉模型读**。
 
     用户原话：「问的确实很好，**但你的问题和我的划线没关系啊**」。
@@ -396,6 +398,9 @@ def read_region(library_root: str, course: str, page: int, rect: list,
         settings = engine.settings()
         from src.vision import VisionClient        # noqa: PLC0415
         vc = VisionClient(settings)
+        if single_attempt:
+            from dataclasses import replace
+            vc._llm.settings = replace(vc._llm.settings, llm_retries=0)
         if not vc.enabled:
             return {"ok": False, "msg": "没有配置视觉后端（读不了框里的内容）"}
         r = vc.explain_region(cp, page_text=page_text[:1500],
@@ -461,8 +466,21 @@ def ask_once(library_root: str, payload: dict) -> dict:
     # 课程名：payload 给了就用；没给就从 lesson 第 1 段推
     # （lesson id 形状 `<课程>:<stem>:<部分>:<课型>`，与 study.stem_of 同一口径）。
     course = str(payload.get("course") or "").strip() or (lesson or "").split(":")[0]
+    # 已登记课件优先读取服务器原文，避免浏览器旧页面或伪造正文串入别的页。
+    try:
+        _root, _stem, _page, _source_page = selfstudy.page_context(library_root, {**payload, 'course': course})
+        page_text = str(_source_page.get('text') or '')
+    except (ValueError, OSError, KeyError, TypeError):
+        pass  # 兼容尚未登记到自主学习入口的旧课页。
     # 账本住的目录：`<库>/<课程>/.ledger/`。course 认不出来时退回库根（不炸）。
     cdir = os.path.join(library_root, course) if course else library_root
+    if course:
+        try:
+            selfstudy.course_dir(library_root, course)
+        except ValueError:
+            return {"ok": False, "msg": "课程名称不正确"}
+        if lesson and lesson.split(':')[0] != course:
+            return {"ok": False, "msg": "课程与对话不一致，请重新打开原课件"}
     # 子对话编号：客户端给（同一个框 = 同一段对话）；没给就按"节+页"兜底，
     # 这样旧版页面照样能用，只是粒度粗一点。
     tid = str(payload.get("tid") or "").strip() or f"{sid}:p{page}"
@@ -496,9 +514,12 @@ def ask_once(library_root: str, payload: dict) -> dict:
     #   两个基准各归各位：账本用 cdir，页图用 library_root（混了就会恒找不到页图）。
     _course_from_ledger, rect = frame_of(cdir, lesson, page,
                                          payload.get("rect"), course)
+    if rect is None and page and course:
+        rect = [0, 0, 100, 100]  # 未框选时读取当前整页；不会沿用另一页的图。
     if rect and page and course:
         region = read_region(library_root, course, page, rect,
-                             page_text, question, stem=study.stem_of(lesson))
+                             page_text, question, stem=study.stem_of(lesson),
+                             single_attempt=payload.get("learning_mode") in ("explain", "practice"))
         if region.get("ok"):
             parts = [x for x in (region.get("transcript"),
                                  region.get("latex"),
@@ -522,7 +543,16 @@ def ask_once(library_root: str, payload: dict) -> dict:
     prompt = build_ask_prompt(page_text, selection, question, hist, page,
                               forced=forced)
     try:
-        text, _meta = engine.chat(LADDER_SYSTEM, prompt, max_tokens=1600)
+        support = page_guide.question_support(library_root, {**payload, 'course': course})
+        if support:
+            prompt += '\n【当前页关联资料，均需核对】\n' + support
+        system = LADDER_SYSTEM
+        if payload.get('learning_mode') != 'practice':
+            system += '\n' + page_guide.EXPLAIN_MODE
+        if payload.get('learning_mode') in ('explain', 'practice'):
+            text, _meta = engine.chat(system, prompt, max_tokens=1600, retries=0)
+        else:
+            text, _meta = engine.chat(system, prompt, max_tokens=1600)
     except Exception as e:  # noqa: BLE001
         traceback.print_exc()
         return {"ok": False, "msg": f"{type(e).__name__}: {e}"}
@@ -542,6 +572,7 @@ def ask_once(library_root: str, payload: dict) -> dict:
             del hist[:-24]
     # ★ 记进账本 —— 否则这些反问和你的回答**关掉页面就没了**。
     #   用户原话：「那我在哪里查看我和 ai 的交互和反问呢」
+    persisted = False
     try:
         study.append_ladder(cdir, lesson, page, question, text,
                             stalls=stalls, gave_answer=gave, tid=tid,
@@ -550,6 +581,7 @@ def ask_once(library_root: str, payload: dict) -> dict:
                             #   它是事后出卡时最有价值的语境（你当时到底在看哪一块），
                             #   以前只活在这一次请求里，关掉就没了。
                             sel=selection)
+        persisted = True
     except Exception:  # noqa: BLE001 - 记账失败不该让追问本身失败
         traceback.print_exc()
     return {"ok": True, "text": text, "stalls": stalls, "tid": tid,
@@ -557,6 +589,10 @@ def ask_once(library_root: str, payload: dict) -> dict:
             "asks": asks, "forced": bool(forced), "kind": classify_question(question),
             # ★ 有值 = 模型说"这一问值得配张图"，页面据此去 /api/find-image
             "img_query": img_query,
+            "visual_context": {"ok": bool(region.get("ok")),
+                               "msg": region.get("msg") or ("已读取原图，自动识别仍需核对" if region.get("ok") else "未读取原图"),
+                               "page": page, "scope": "page" if rect == [0, 0, 100, 100] else "selection"},
+            "saved": persisted,
             "answer_key": hashlib.sha1(text.encode("utf-8")).hexdigest()}
 
 
@@ -792,6 +828,12 @@ class Handler(BaseHTTPRequestHandler):
             # 选择学习什么东西而不是全都要回归 DSH」）
             if path in ("/", "/index.html"):
                 return self._home()
+            if path in ('/api/study-video-media', '/api/study-video-frame'):
+                try:
+                    return video_materials.send_asset(self, self.library_root,
+                        urllib.parse.parse_qs(parsed.query), frame=path.endswith('-frame'))
+                except (ValueError, OSError) as exc:
+                    return self._json({'ok': False, 'msg': str(exc)}, 404)
             if path == '/_threads':
                 q = urllib.parse.parse_qs(parsed.query)
                 try:
@@ -1162,6 +1204,7 @@ class Handler(BaseHTTPRequestHandler):
             actions = {'/api/study-note-read': selfstudy.get_note,
                        '/api/study-note-save': selfstudy.save_note,
                        '/api/study-note-draft': selfstudy.draft}
+            actions.update(page_guide.ACTIONS)
             if path == '/api/study-note-sync':
                 result = selfstudy.sync_notes(self.library_root, payload.get('course') or '')
             elif path in actions:

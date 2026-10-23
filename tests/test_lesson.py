@@ -257,8 +257,8 @@ check("★ ③ 滚动时页码框跟着变（但正在打字时不抢）",
 #   调用处抛 ReferenceError，回复渲染到一半就断，看起来就是"没有回复"。
 _blocks = re.findall(r"(?s)<script>(.*?)</script>", h_sv)
 _blocks = [b for b in _blocks if "function" in b]
-check("★ 每个 script 块都自带 esc（不许跨块调用）",
-      len(_blocks) >= 2 and all("function esc(" in b for b in _blocks),
+check("★ 使用 esc 的 script 块自带定义（纯 textContent 块不依赖 esc）",
+      len(_blocks) >= 2 and all(not re.search(r"\besc\s*\(", b) or "function esc(" in b for b in _blocks),
       f"{len(_blocks)} 个块")
 # ---- 用户原话：「那上面这个「标记」功能完全没有任何意义了，去掉吧」----
 # 去掉的只是**右边栏那份清单**（「已标记 N 处」+ 一条条「框1·第X页·我问…」）——

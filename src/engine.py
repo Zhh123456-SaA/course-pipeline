@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import os
 import sys
+from dataclasses import replace
 from typing import Any
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -74,13 +75,18 @@ def parse_json(text: str) -> Any:
     return parse_json_lenient(strip_think(text or ""))
 
 
-def chat(system: str, user: str, *, max_tokens: int = 4096) -> tuple[str, dict[str, Any]]:
+def chat(system: str, user: str, *, max_tokens: int = 4096,
+         retries: int | None = None) -> tuple[str, dict[str, Any]]:
     """发一轮对话，返回 ``(文本, 元信息)``。元信息含真实模型名与 token 用量。
 
     注意：**必须读响应里的 model 字段**才知道真实使用的模型 ——
     网关会把某些 id 静默改写（deepreader 实测踩过）。
     """
-    res = client().chat(system, user, max_tokens=max_tokens)
+    caller = client()
+    if retries is not None:
+        # Per-request client only; do not mutate the user's shared configuration.
+        caller.settings = replace(caller.settings, llm_retries=max(0, int(retries)))
+    res = caller.chat(system, user, max_tokens=max_tokens)
     meta = {
         "model": res.model or model_name(),
         "tokens": int((res.usage or {}).get("total_tokens") or 0),
