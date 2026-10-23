@@ -42,6 +42,8 @@ import reconcile
 import study
 import targets
 import topic_teaching
+import topic_tutor
+import topic_tutor_ui
 import topic_visuals
 import ui
 
@@ -1008,9 +1010,9 @@ def render_index(library_root: str, topic: str,
             f'{"AI 生成课程 · 专题学习" if generated else "专题学习 · 没有课件"}</span></h1>']
     if generated:
         body.append(f'<div class="goal">{bold(esc(summary or "按下面的单元路线学。"))}<br>'
-                    f'共 <b>{len(units)}</b> 个单元 · 已交设计 '
+                    f'共 <b>{len(units)}</b> 个单元 · 已交练习 '
                     f'<b>{done}/{len(units)}</b> 个单元</div>')
-        body.append('<div class="hint">每个单元：读依据 → 写设计 → 接受 AI 评审。'
+        body.append('<div class="hint">每个单元：图文教学 → 具体示例 → 独立练习 → 旁边答疑与针对性复习。'
                     '内容由你在配置的模型生成，事实仍要自己核对。</div>')
     else:
         body.append(f'<div class="goal">目标：给一个真实需求，能划出组件 / 数据流 / 关键取舍，'
@@ -1023,7 +1025,7 @@ def render_index(library_root: str, topic: str,
     if has_teaching:
         body.append('<section class="step teach-intro"><h2>从讲解开始，不用先交设计</h2>'
                     '<p>每个单元先跟着学：情境讲解 → 图解演示 → 带解释的尝试，'
-                    '再进入独立设计与评审。书目留作查阅，零基础也可以开始第一课。</p>'
+                    '再进入独立练习与反馈。书目留作查阅，按所需基础开始第一课。</p>'
                     f'<a class="teach-next" href="/_t/{_q(topic)}/{_q(first["id"])}#teaching">'
                     '开始第一课 →</a>'
                     '<p class="hint">阅读、播放和互动不计入掌握；独立设计仍需自己完成。</p></section>')
@@ -1032,7 +1034,7 @@ def render_index(library_root: str, topic: str,
         st = prog.get(u["id"]) or {}
         bits = ["、".join(u["read"])] if u.get("read") else []
         if st.get("done"):
-            bits.append(f'<span class="ok">已交设计（{st.get("chars", 0)} 字）</span>')
+            bits.append(f'<span class="ok">已交{"练习" if generated else "设计"}（{st.get("chars", 0)} 字）</span>')
         elif st.get("turns"):
             bits.append(f'聊过 {st["turns"]} 轮')
         else:
@@ -1125,6 +1127,7 @@ function addRow(key, values){
 }
 function collectForm(){
   var f = { notes: (el("notes") && el("notes").value) || "" }, i, j, k;
+  if (D.generated) f = Object.assign({}, D.form || {}, f);
   for (i = 0; i < SPEC.sections.length; i++){
     var s = SPEC.sections[i], tb = el("tb-" + s.key), rows = [];
     if (tb){
@@ -1243,12 +1246,13 @@ function ask(question){
   });
 }
 document.getElementById("save").addEventListener("click", function(){ saveForm(); });
-document.getElementById("recon").addEventListener("click", function(){ runRecon(); });
+var reconButton = document.getElementById("recon");
+if (reconButton) reconButton.addEventListener("click", function(){ runRecon(); });
 document.getElementById("submit").addEventListener("click", function(){
   var v = formText().trim();
-  if (v.length < 20){ msg.textContent = "先把三张表填上两句再交（太短了它问不出东西）"; return; }
+  if (v.length < 20){ msg.textContent = D.generated ? "先写下你的解答与推理，再请 AI 反馈。" : "先把三张表填上两句再交（太短了它问不出东西）"; return; }
   saveForm(function(){
-    ask("这是我的设计，请当评审：先别给答案，指出里面的问题并追问我。");
+    ask(D.generated ? "请检查我的解答与推理，先指出具体正确与遗漏，再追问一个相关问题。" : "这是我的设计，请当评审：先别给答案，指出里面的问题并追问我。");
   });
 });
 document.getElementById("send").addEventListener("click", function(){
@@ -1367,7 +1371,8 @@ def past_turns_html(library_root: str, topic: str, unit_id: str) -> str:
     课件页早就吃过这个亏（对话在、页面却是空的）。隔一周回来点进同一个单元，
     总得能看见上次被问倒在哪一句上，否则那场评审等于没发生。
     """
-    ths = study.threads_of(cdir_of(library_root, topic), lesson_id(topic, unit_id))
+    ths = [t for t in study.threads_of(cdir_of(library_root, topic), lesson_id(topic, unit_id))
+           if not str(t.get("tid") or "").startswith("tutor-")]
     if not ths:
         return ""
     out = [f'<div class="hint" style="margin-top:14px">之前聊过 '
@@ -1452,14 +1457,14 @@ def render_unit(library_root: str, topic: str, unit_id: str,
             ctx += "\n【本页原创假想示意图】\n" + "\n".join(
                 drawing["title"] + "：" + topic_visuals.describe(drawing) for drawing in drawings)
     payload = {"topic": topic, "lesson": lesson, "unit": unit_id, "page": seq,
-               "ctx": ctx, "form": form,
+               "ctx": ctx, "form": form, "generated": generated,
                # 页面照这份声明建表格（表头在 HTML 里，行由 JS 建）
-               "formspec": {"sections": reconcile.SECTIONS, "notes": reconcile.NOTES},
+               "formspec": {"sections": [] if generated else reconcile.SECTIONS, "notes": reconcile.NOTES},
                "target": (list(u.get("targets") or []) or ["game"])[0]}
     ev_html, checks = evidence_html(library_root, u, list(u.get("targets") or []))
     payload["checks"] = checks
 
-    body = ['<div class="wrap">',
+    body = ['<div class="topic-layout"><div class="wrap">',
             f'<div class="crumb"><a href="/_t/{_q(topic)}">← {esc(topic)} · '
             f'{len(units_of(library_root, topic))} {word}路线</a>'
             f' · 第 {seq} {word} / 共 {total_units} {word}</div>',
@@ -1469,7 +1474,7 @@ def render_unit(library_root: str, topic: str, unit_id: str,
         body.append(f'<div class="hint">靶子：{esc(u.get("target") or "")} · '
                     f'节奏：5 次 × 30~40 分钟 + 周末 1 次 60 分钟评审</div>')
     else:
-        body.append('<div class="hint">读依据 → 写设计 → 接受 AI 评审；'
+        body.append('<div class="hint">看图文讲解 → 跟着示例 → 自己练习；旁边可随时提问和复习。'
                     '生成内容只当草稿，事实自己核对。</div>')
     body += [
             # ❌ 本单元那几条错题（判据 ../../.ai-memory/mistakes-req.md Q7）。
@@ -1477,7 +1482,7 @@ def render_unit(library_root: str, topic: str, unit_id: str,
             mistakes_html.section_html(topic, mistakes.list_of(cdir, lesson)),
             topic_teaching.render(teaching),
             ('<details class="learning-reference" id="learning-reference">'
-             '<summary>课后查阅：知识清单、书目与真实工程证据</summary>' if teaching else ''),
+             '<summary>课后查阅：知识清单、书目与依据</summary>' if teaching else ''),
             f'<section class="step"><div class="no">①</div><h2>输入：这{word}读什么</h2>',
             '<ul class="read">']
     for r in u.get("read") or []:
@@ -1497,19 +1502,20 @@ def render_unit(library_root: str, topic: str, unit_id: str,
                     f'<div class="eg">例：{bold(esc(p["eg"]))}</div></li>')
     body += ['</ol>', ev_html, '</section>', '</details>' if teaching else '',
 
-             '<section class="step" id="design-task"><div class="no">②</div><h2>设计题</h2>',
+             '<section class="step" id="design-task"><div class="no">②</div><h2>' + ('独立练习' if generated else '设计题') + '</h2>',
              f'<h3>{bold(esc(u["task"]["title"]))}</h3>',
              f'<p>{bold(esc(u["task"]["brief"]))}</p>',
              '<div class="deliver"><b>交付：</b><ul>']
     for d in u["task"]["deliver"]:
         body.append(f"<li>{esc(d)}</li>")
     body += ['</ul></div>',
-             '<div class="hint">三张表填完点「保存到账本」；点「跑对账」会拿你写的去比'
+             ('<div class="hint">先合上示例，写下自己的答案与推理。保存后可以请 AI 反馈。</div>' if generated else
+              '<div class="hint">三张表填完点「保存到账本」；点「跑对账」会拿你写的去比'
              '靶子<b>现扫</b>的事实（哪个文件在、谁依赖谁 —— 这是<b>程序判</b>的，'
-             '不靠模型；判不了的格子它会老实标「？」）。</div>',
-             form_html(),
+             '不靠模型；判不了的格子它会老实标「？」）。</div>'),
+             ('<label for="notes">你的解答与推理</label><textarea id="notes" placeholder="先写自己的理解、过程和不确定的地方…"></textarea>' if generated else form_html()),
              '<div class="row"><button id="save" class="primary">保存到账本</button>'
-             '<button id="recon">跑对账（比现扫的事实）</button>'
+             + ('' if generated else '<button id="recon">跑对账（比现扫的事实）</button>') +
              '<span class="hint" id="savemsg"></span></div>',
              '<div id="reconout" class="recon"></div></section>',
 
@@ -1520,7 +1526,7 @@ def render_unit(library_root: str, topic: str, unit_id: str,
              '<div class="hint">它<b>按题型来</b>：事实 / 术语类<b>先给答案</b>；'
              '为什么 / 怎么做 / 取舍类会追着你问，但<b>先给方向</b>；'
              '同一段连着反问 2 轮之后，它一定会把完整讲解给你。</div>',
-             '<div class="row"><button id="submit" class="primary">把我的设计交给评审</button>'
+             '<div class="row"><button id="submit" class="primary">' + ('请 AI 检查我的解答' if generated else '把我的设计交给评审') + '</button>'
              '<span class="hint" id="srv"></span></div>',
              '<div id="flow"></div>',
              '<div class="row"><textarea id="reply" style="min-height:70px" '
@@ -1536,7 +1542,7 @@ def render_unit(library_root: str, topic: str, unit_id: str,
         body.append(f"<li>{bold(esc(q))}</li>")
     body += ['</ol></section>',
 
-             f'<section class="step"><div class="no">⑤</div><h2>收尾：本{word} ADR</h2>',
+             '<section class="step"><div class="no">⑤</div><h2>' + ('收尾：用自己的话复述' if generated else f'收尾：本{word} ADR') + '</h2>',
              f'<p>{bold(esc(u["adr"]))}</p>',
              '<div class="hint">写完贴进你自己的 Obsidian —— '
              '账本（<code>.ledger</code>）是程序的地方，笔记写你自己的。</div>',
@@ -1544,14 +1550,17 @@ def render_unit(library_root: str, topic: str, unit_id: str,
              '<footer>由 course-pipeline 生成 · '
              f'<a href="/_t/{_q(topic)}">回 {total_units} {word}路线</a> · '
              '<a href="/">回书架</a></footer></div>',
+             topic_tutor_ui.HTML, '</div>',
              '<script id="ctx" type="application/json">'
              + json_script(payload)
              + '</script>',
              f'<script>{topic_teaching.JS}</script>' if teaching else '',
-             f'<script>{_JS}</script>']
+             '<script id="tutor-data" type="application/json">'
+             + json_script(topic_tutor.initial(library_root, topic, unit_id)) + '</script>',
+             f'<script>{topic_tutor_ui.JS}</script>', f'<script>{_JS}</script>']
     # data-* 挂在 body 上（页面自己的 JS 要读），其余交给 ui.page。
     return ui.page(f'{unit_id} · {ch.get("label") or ""} · {topic}', "topics",
-                   "\n".join(body), crumb=f"{topic} · {unit_id}", css=_CSS,
+                   "\n".join(body), crumb=f"{topic} · {unit_id}", css=_CSS + topic_tutor_ui.CSS,
                    engine_ok=engine_ok,
                    body_attr=(f'data-lesson="{esc(lesson)}" data-mode="{MODE}" '
                               f'data-unit="{esc(unit_id)}"'))

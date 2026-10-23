@@ -79,6 +79,7 @@ import reconcile
 import study
 import targets
 import topic as topic_mod
+import topic_tutor
 import ui
 import webimg
 import workbench
@@ -1053,6 +1054,14 @@ class Handler(BaseHTTPRequestHandler):
                         self.library_root, payload.get("answers") or {},
                         overwrite=bool(payload.get("overwrite")),
                         rename=bool(payload.get("rename"))))
+                except ValueError as exc:
+                    return self._json({"ok": False, "msg": str(exc)})
+            if path == "/api/topic-tutor":
+                try:
+                    origin = self.headers.get("Origin")
+                    if origin and urllib.parse.urlparse(origin).netloc != self.headers.get("Host"):
+                        return self._json({"ok": False, "msg": "请从学习库页面操作"}, 403)
+                    return self._json(topic_tutor.respond(self.library_root, payload))
                 except ValueError as exc:
                     return self._json({"ok": False, "msg": str(exc)})
             if path == "/api/ask":

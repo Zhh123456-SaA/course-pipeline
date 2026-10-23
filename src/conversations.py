@@ -6,7 +6,7 @@
 """
 from __future__ import annotations
 
-from urllib.parse import urlencode
+from urllib.parse import urlencode, quote
 
 import selfstudy
 import study
@@ -75,6 +75,9 @@ def collect(library_root: str, query: str = '', course: str = '',
                 url = reader_link(name, one_stem, lesson, thread['tid'], thread['page'])
         except (ValueError, OSError, KeyError):
             pass  # 原件暂缺，仍可在记录页读完整历史。
+        if not url and lesson.endswith(':topic') and thread['tid'].startswith('tutor-'):
+            url = '/_t/' + quote(name, safe='') + '/' + quote(one_stem, safe='')
+            url += '?' + urlencode({'thread': thread['tid']}) + '#teaching'
         out.append(dict(thread, course=name, stem=one_stem, url=url,
                         preview=_preview(thread, terms)))
     out.sort(key=lambda t: (time_key(t.get('at_end')), time_key(t.get('at')),
