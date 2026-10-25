@@ -1,32 +1,26 @@
 """原件阅读器的本页导读与配套视频界面。"""
 
 CSS = '''
-#side>.tabs{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:3px}
-#side>.tabs button{grid-column:span 2;white-space:nowrap;font-size:13px;padding:8px 3px}
-#side>.tabs button:nth-child(-n+2){grid-column:span 3}
-#p-guide{overflow:auto;line-height:1.75}#p-guide h3{margin:18px 0 6px;font-size:16px}
+#p-guide{line-height:1.8;margin:12px 16px;border:1px solid #405047;border-radius:10px;padding:0 14px;overflow-wrap:anywhere}
+#p-guide>summary{padding:12px 0;color:#b8e0c8;font-size:15px;font-weight:600;cursor:pointer}
+#p-guide h3{margin:18px 0 6px;font-size:16px}
 #p-guide .guide-box{border:1px solid #526476;border-radius:9px;padding:12px;margin:10px 0}
-#p-guide .guide-label{font-size:12px;color:#c0cbd6}#p-guide textarea,#p-guide input,#p-guide select{box-sizing:border-box;max-width:100%;padding:7px}
+#p-guide .guide-label{font-size:12px;color:#c0cbd6}#p-guide textarea,#p-guide input,#p-guide select{box-sizing:border-box;max-width:100%;padding:7px;background:#161b20;color:#e8e6e3;border:1px solid #526476;border-radius:6px;font:inherit}
 #p-guide textarea{width:100%;resize:vertical}#p-guide video,#p-guide img{width:100%;max-height:280px;object-fit:contain}
 #p-guide button{margin:5px 3px 5px 0}#p-guide pre{white-space:pre-wrap;font:inherit}
 #p-guide .guide-warning{color:#ffc98c}#p-guide .guide-transcript{max-height:220px;overflow:auto;font-size:13px}
-#p-guide details{margin:12px 0}#p-guide summary{cursor:pointer}#p-guide .guide-times{display:flex;gap:8px}#p-guide .guide-times label{flex:1}
+#p-guide details{margin:12px 0}#p-guide summary{cursor:pointer}#p-guide .guide-times{display:flex;gap:8px}#p-guide .guide-times label{flex:1;min-width:0}
+#guide-video-details label{display:block}#guide-status:empty{display:none}
 '''
 
 PANEL = '''
-<div class="panel" id="p-guide">
+<details id="p-guide" open>
+ <summary>本页导读 <span id="guide-summary" class="guide-label">· 按需生成</span></summary>
  <p class="guide-label" id="guide-page">正在读取本页…</p>
- <p>先补必要背景，再对着原图看参与者、位置和每一步变化。</p>
- <button id="guide-load">读取已有讲解</button><button id="guide-generate" class="primary">AI 讲清本页</button>
- <p class="guide-label">生成会调用已配置的 AI；相同材料优先读取已有稿。讲解与自动读图都需要核对。</p>
+ <button id="guide-generate" class="primary">系统讲清本页</button><button id="guide-load">重新读取</button>
+ <p class="guide-label">已有讲解会直接读取。生成时才调用 AI；讲解与自动读图均待核对。局部疑问直接在下方提问。</p>
  <p id="guide-status" role="status" aria-live="polite"></p>
  <div id="guide-content"></div>
- <div class="guide-box">
-  <h3>接着问这一页</h3><label>答疑方式 <select id="guide-mode"><option value="explain">先直接讲清楚</option><option value="practice">先给提示，让我试试</option></select></label>
-  <textarea id="guide-question" rows="2" maxlength="4000" placeholder="例如：请指出图A中信号从哪里来，接着影响谁。"></textarea>
-  <button id="guide-ask">提问（读取当前原图）</button><p id="guide-image-status" class="guide-label"></p>
-  <div id="guide-dialogue"></div>
- </div>
  <details id="guide-video-details"><summary>配套视频 · 选择片段关联本页</summary>
   <p class="guide-label">只读取本机视频笔记中已准备的字幕。关联由你选择，内容对应关系仍需核对。</p>
   <button id="guide-jobs-load">读取视频笔记任务</button>
@@ -37,14 +31,14 @@ PANEL = '''
   <button id="guide-attach">把这段关联到当前页</button>
  </details>
  <div id="guide-clips"></div>
-</div>
+</details>
 '''
 
 JS = r'''
 (() => {
   const el=id=>document.getElementById(id);
   if(!el('p-guide'))return;
-  let loaded='', sequence=0, busy=false, data=null, ctx=null, jobRows=[];
+  let loaded='', sequence=0, busy=false, jobRows=[];
   const current=()=>({course:document.body.dataset.course,lesson:document.body.dataset.lesson,page:Number(el('pinput').value)||1});
   const key=c=>c.lesson+'#'+c.page;
   const same=c=>key(current())===key(c);
@@ -54,7 +48,7 @@ JS = r'''
   const save=(c,name,value)=>{try{localStorage.setItem(draftKey(c,name),value);}catch(e){}};
   const post=async(path,p)=>{const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(p)});const j=await r.json();if(!r.ok||!j.ok)throw Error(j.msg||'本次没有完成');return j;};
   const message=t=>{el('guide-status').textContent=t;};
-  const action=async(fn)=>{if(busy)return;busy=true;const c=current();el('guide-generate').disabled=el('guide-ask').disabled=true;try{await fn(c);}catch(e){if(same(c))message(e.message);}finally{busy=false;el('guide-generate').disabled=el('guide-ask').disabled=false;}};
+  const action=async(fn)=>{if(busy)return;busy=true;const c=current();el('guide-generate').disabled=true;try{await fn(c);}catch(e){if(same(c))message(e.message);}finally{busy=false;el('guide-generate').disabled=false;}};
   const list=(parent,rows,ordered=false)=>{const l=node(ordered?'ol':'ul',undefined,parent);rows.forEach(t=>node('li',t,l));};
   function renderClips(rows){
     const box=el('guide-clips');box.replaceChildren();
@@ -79,13 +73,12 @@ JS = r'''
     });
   }
   function render(j,c){
-    data=j;ctx=c;const box=el('guide-content');box.replaceChildren();
-    el('guide-question').disabled=false;
-    el('guide-page').textContent='第 '+c.page+' 页 · 原课件、AI辅助稿与视频来源分别显示';
-    el('guide-question').value=saved(c,'question');el('guide-image-status').textContent='';
-    const flow=el('guide-dialogue');flow.replaceChildren();
-    (j.conversation||[]).forEach(t=>{node('p','我问：'+t.q,flow);node('pre','AI：'+t.a,flow);});
-    if(!j.guide){node('p','尚未生成本页辅助讲解。可以先读原图或直接提问。',box);}
+    const box=el('guide-content');box.replaceChildren();
+    el('guide-page').textContent='第 '+c.page+' 页 · 系统导读';
+    el('guide-summary').textContent='· 第 '+c.page+' 页'+(j.guide?(j.stale?' · 旧稿待更新':' · 已有讲解'):' · 按需生成');
+    el('guide-generate').textContent=j.guide&&!j.stale?'查看已有本页讲解':'系统讲清本页';
+    el('guide-generate').hidden=!!j.guide&&!j.stale;
+    if(!j.guide){node('p','尚未生成本页导读。可以先读原图，或用下方同一个提问框问具体问题。',box);}
     else {
       const g=j.guide;
       node('p','AI辅助讲解 · 待核对',box).className='guide-label';
@@ -111,10 +104,13 @@ JS = r'''
     renderClips(j.clips||[]);
   }
   async function load(){
-    const c=current(), seq=++sequence;loaded=key(c);ctx=null;el('guide-question').disabled=true;
+    const c=current(), seq=++sequence;loaded=key(c);
+    el('guide-content').replaceChildren();el('guide-clips').replaceChildren();
+    el('guide-summary').textContent='· 第 '+c.page+' 页 · 正在读取';
+    el('guide-generate').hidden=false;el('guide-generate').textContent='系统讲清本页';
     el('guide-page').textContent='第 '+c.page+' 页 · 正在读取…';message('');
     try{const j=await post('/api/study-guide-read',c);if(seq===sequence&&same(c))render(j,c);}
-    catch(e){if(seq===sequence&&same(c)){data=null;ctx=c;el('guide-question').disabled=false;el('guide-question').value=saved(c,'question');el('guide-content').replaceChildren();el('guide-clips').replaceChildren();message(e.message);}}
+    catch(e){if(seq===sequence&&same(c))message(e.message);}
   }
   async function loadJobs(){
     const j=await post('/api/study-video-jobs',{});jobRows=j.jobs;el('guide-video-config').hidden=j.connected;
@@ -126,20 +122,6 @@ JS = r'''
   el('guide-generate').addEventListener('click',()=>action(async c=>{
     message('正在读取原页并整理必要前置与图解…');const j=await post('/api/study-guide-generate',c);
     if(same(c)){render(j,c);message(j.cached?'已读取现有辅助稿，没有重新生成':'辅助讲解已保存，请对照原图核对');}
-  }));
-  el('guide-question').addEventListener('input',()=>{if(ctx)save(ctx,'question',el('guide-question').value);});
-  el('guide-ask').addEventListener('click',()=>action(async c=>{
-    const question=el('guide-question').value.trim();if(!question)throw Error('请先输入问题');
-    const mode=el('guide-mode').value;
-    save(c,'question',question);message('正在对照本页原图回答…');
-    const r=await post('/api/ask',{...c,session:'guide:'+c.lesson,tid:'guide:p'+c.page,rect:[0,0,100,100],question,learning_mode:mode});
-    if(same(c)){
-      const flow=el('guide-dialogue');node('p','我问：'+question,flow);node('pre','AI：'+r.text,flow);
-      const visual=r.visual_context||{};el('guide-image-status').textContent=visual.ok?'本次已读取第 '+c.page+' 页原图（自动读图仍需核对）':'本次原图未读出：'+(visual.msg||'请核对服务版本，不能据此判断图中标记');
-      if(el('guide-question').value.trim()===question){el('guide-question').value='';save(c,'question','');}
-      message(r.saved===false?'回答已生成，但对话保存失败，请复制保留当前回答':'回答已保存到本课件的对话记录');
-      if(window.__reloadLadder)window.__reloadLadder();
-    }
   }));
   el('guide-jobs-load').addEventListener('click',()=>action(()=>loadJobs()));
   el('guide-connect').addEventListener('click',()=>action(async()=>{await post('/api/study-video-configure',{workbench:el('guide-workbench').value.trim()});await loadJobs();}));

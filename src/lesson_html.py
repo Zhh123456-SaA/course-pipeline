@@ -717,6 +717,9 @@ _NET_JS = """
     if (!tid) tid = "t" + (ctx.page || 0) + "-" + Date.now().toString(36);
     window.__resumeTid = ""; window.__resumeTitle = "";
     window.__curTid = tid; window.__curSid = ctx.session;
+    window.__pendingTids = window.__pendingTids || {};
+    window.__pendingTids[tid] = true;
+    if (window.__updateReaderContext) window.__updateReaderContext();
     // 换了一段对话 → 把面板清空重开（前面那段账本里还在，侧栏随时能翻回来）
     if (flow.dataset.tid !== tid){
       flow.innerHTML = "";
@@ -742,15 +745,18 @@ _NET_JS = """
     var wait = document.createElement("div");
     wait.className = "turn ai"; wait.textContent = "…";
     flow.appendChild(wait);
-    flow.scrollTop = flow.scrollHeight;
+    var scroller = document.getElementById("explain-scroll") || flow;
+    scroller.scrollTop = scroller.scrollHeight;
     srvPost("/api/ask", {
       course: window.__COURSE__ || "", session: ctx.session,
       lesson: document.body.dataset.lesson || "",
       page: ctx.page, selection: ctx.selection || "",
-      rect: ctx.rect || null,                     // ★ 框的坐标 —— 服务端靠它裁图给视觉模型
+      rect: ctx.rect || [0, 0, 100, 100],
+      learning_mode: ctx.learningMode || "explain",
       question: q, page_text: ctx.pageText || "",
       tid: tid,                                   // ★ 子对话编号 —— 服务端按它记账
     }, function(j){
+      delete window.__pendingTids[tid];
       wait.textContent = j && j.ok ? j.text : ("（没能问到："
         + ((j && j.msg) || "未知错误") + "）");
       if (window.__conversationResult) window.__conversationResult(tid, ctx.page, j, q);
@@ -760,22 +766,24 @@ _NET_JS = """
         try { localStorage.setItem(KEY, JSON.stringify(st)); } catch(e){}
         if (window.__redraw) window.__redraw();
       }
-      if (j && j.gave_answer && flow.dataset.tid === tid){
+      if (j && j.ok){
         var d = document.createElement("div");
-        d.className = "turn note";
-        d.textContent = "（这一轮给了完整讲解 —— 记得自己再复述一遍才算真会）";
-        flow.appendChild(d);
+        d.className = "turn ctx";
+        var visual = j.visual_context || {};
+        d.textContent = (visual.ok ? "已读取本次原图，自动识别仍需核对" : "本次原图未读出：" + (visual.msg || "不能据此判断图中标记"))
+          + (j.saved === false ? " · 对话保存失败，请复制保留回答" : "");
+        if (wait.parentNode) wait.parentNode.insertBefore(d, wait.nextSibling);
       }
       // ★ 自动配图（判据 .ai-memory/web-images-req.md）：
       //   模型在回答末尾自报 `【图】<检索词>`（服务端已把它从正文里剥掉，你不会看到那行），
       //   这里只对那些"概念/结构类"的轮去联网找图；图存进你自己的库，断网也看得见。
       if (j && j.ok && j.img_query) findImages(wait, j.img_query, q, tid, ctx.page, j.answer_key || "");
-      flow.scrollTop = flow.scrollHeight;
-      // 这一段对话冒出来了 —— 默认展开，方便马上翻回去读
+      if (flow.dataset.tid === tid) scroller.scrollTop = scroller.scrollHeight;
+      // 当前正文已显示，历史列表仍按用户要求保持默认折叠。
       if (j && j.ok && j.tid && window.__curTid === tid){
         window.__curTid = j.tid;
-        (window.__openTids = window.__openTids || {})[j.tid] = true;
       }
+      if (window.__updateReaderContext) window.__updateReaderContext();
       // 追问完刷新下面「我的对话」那一块（它从账本读的）
       if (window.__reloadLadder) window.__reloadLadder();
     });
@@ -791,6 +799,10 @@ _NET_JS = """
     im.src = it.src || "";
     im.alt = it.caption || "配图";
     im.loading = "lazy";
+    im.tabIndex = 0; im.role = "button";
+    im.title = "点击放大阅读，保留说明与注解";
+    im.onclick = function(){ if (window.__openReaderFigure) window.__openReaderFigure(it, im); };
+    im.onkeydown = function(e){ if (e.key === "Enter" || e.key === " "){ e.preventDefault(); im.onclick(); } };
     var cap = document.createElement("figcaption");
     var bits = [];
     if (it.caption) bits.push(it.caption);
@@ -829,7 +841,8 @@ _NET_JS = """
       f.appendChild(notes);
     }
     var large = document.createElement("a"); large.href = im.src;
-    large.target = "_blank"; large.rel = "noopener noreferrer"; large.textContent = "打开大图";
+    large.target = "_blank"; large.rel = "noopener noreferrer"; large.textContent = "放大阅读 · 图与注解";
+    large.onclick = function(e){ if (window.__openReaderFigure){ e.preventDefault(); window.__openReaderFigure(it, large); } };
     f.appendChild(large);
     if (it.original_src){
       var original = document.createElement("a"); original.href = it.original_src;
@@ -914,9 +927,8 @@ body{margin:0;background:#16181c;color:#e8e6e3;overflow:hidden;
    用户原话：「一共 180 多页，滚到最底下不现实，我想你需要搞一个侧边栏」。 */
 .wrap{display:flex;height:100vh}
 main#main{flex:1;min-width:0;display:flex;flex-direction:column}
-aside#side{width:400px;flex:0 0 400px;border-left:1px solid #2c3036;background:#1a1d22;
+aside#side{border-left:1px solid #2c3036;background:#1a1d22;
   display:flex;flex-direction:column;min-height:0}
-@media (max-width:1100px){ aside#side{width:340px;flex-basis:340px} }
 
 .bar{display:flex;gap:10px;align-items:center;padding:9px 16px;background:#1e2126;
   border-bottom:1px solid #2c3036;flex-wrap:wrap;flex:0 0 auto}
@@ -1109,6 +1121,10 @@ _SURVEY_JS = """
   }
 
   function draftKey(tid, page){
+    if (!tid && typeof activeMark !== "undefined" && activeMark >= 0){
+      var mark = marks()[activeMark];
+      if (mark) return "frame:" + mark.p + ":" + mark.r.join("_");
+    }
     return tid ? "thread:" + tid : "page:" + page;
   }
 
@@ -1126,6 +1142,16 @@ _SURVEY_JS = """
     var box = document.getElementById("qbox");
     if (box) box.value = ((st.__reader || {}).drafts || {})[
       draftKey(window.__curTid || "", curPage)] || "";
+    // 旧版“读懂本页”的未发送问题仍可在统一提问框找回；不删除原草稿。
+    if (box && activeMark < 0 && (!window.__curTid || /^(guide|page):p/.test(window.__curTid))){
+      var legacyKey = "page-guide:" + document.body.dataset.lesson + "#" + curPage + ":question";
+      var migrated = (st.__reader || {}).legacyDrafts || {};
+      if (!migrated[legacyKey]) try {
+        if (!box.value) box.value = localStorage.getItem(legacyKey) || "";
+        migrated[legacyKey] = true;
+        rememberReader({legacyDrafts:migrated}); rememberDraft();
+      } catch(e){}
+    }
   }
 
   function clearReaderTarget(){
@@ -1143,12 +1169,25 @@ _SURVEY_JS = """
     readerRestored = true; window.__pendingMark = null;
     activeMark = index;
     var mark = marks()[index];
-    if (mark) curPage = mark.p;
+    if (mark){ curPage = mark.p; var pi = document.getElementById("pinput"); if (pi) pi.value = String(curPage); }
     window.__curTid = ""; window.__resumeTid = ""; window.__curSid = "";
     var flow = document.getElementById("ladderflow");
     if (flow){ flow.innerHTML = ""; flow.dataset.tid = ""; }
     rememberReader({activeTid:"", page:curPage});
     clearReaderTarget(); restoreDraft(); updateCtx();
+  }
+
+  function selectPage(){
+    rememberDraft();
+    readerRestored = true; window.__pendingMark = null; activeMark = -1;
+    var tid = "page:p" + curPage;
+    var th = (window.__threads || []).find(function(t){ return t.page === curPage && (t.tid === tid || t.tid === "guide:p" + curPage); });
+    if (th){ resumeThread(th.tid); return; }
+    window.__curTid = ""; window.__resumeTid = ""; window.__curSid = "";
+    var flow = document.getElementById("ladderflow");
+    if (flow){ flow.innerHTML = ""; flow.dataset.tid = ""; }
+    rememberReader({activeTid:"", page:curPage});
+    clearReaderTarget(); restoreDraft(); updateCtx(); showTab("ai");
   }
 
   function threadOfMark(mark){
@@ -1213,6 +1252,10 @@ _SURVEY_JS = """
       }
     } else {
       if (explicitPage) rememberReader({activeTid:""});
+      var pageThread = (window.__threads || []).find(function(t){
+        return t.page === curPage && (t.tid === "page:p" + curPage || t.tid === "guide:p" + curPage);
+      });
+      if (pageThread) resumeThread(pageThread.tid, true);
       if (initialView.tab) showTab(initialView.tab);
     }
     restoreDraft();
@@ -1271,10 +1314,14 @@ _SURVEY_JS = """
   }
 
   function jumpTo(n){
+    var plain = !window.__curTid && activeMark < 0;
+    if (plain) rememberDraft();
     curPage = n; rememberReader({page:n});
     var input = document.getElementById("pinput"); if (input) input.value = String(n);
     var f = figOf(n);
     if (f) f.scrollIntoView({ behavior:"smooth", block:"start" });
+    if (plain) restoreDraft();
+    updateCtx();
   }
 
   // 问过的框按时间顺序编号 ①②③ —— 侧栏对话里写「框③」，你就能对上左边那个框
@@ -1508,7 +1555,8 @@ _SURVEY_JS = """
         }
         if ((x.images || []).length) appendTurnFigures(flow, x.images);
       });
-      flow.scrollTop = flow.scrollHeight;
+      var scroller = document.getElementById("explain-scroll") || flow;
+      scroller.scrollTop = scroller.scrollHeight;
     }
     window.__curTid = tid; window.__resumeTid = tid;
     window.__curSid = (document.body.dataset.lesson || "") + ":p" + (th.page || 1);
@@ -1675,7 +1723,7 @@ _SURVEY_JS = """
   });
 
   document.addEventListener("keydown", function(e){
-    if (e.target.tagName === "TEXTAREA"){
+    if (e.target.tagName === "TEXTAREA" && e.target.closest("#editor")){
       if (e.key === "Escape") hideEditor();
       if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) commitEditor();
     }
@@ -1686,12 +1734,15 @@ _SURVEY_JS = """
     var io = new IntersectionObserver(function(es){
       es.forEach(function(en){
         if (en.isIntersecting){
+          if (!window.__curTid && activeMark < 0 && curPage !== parseInt(en.target.dataset.p, 10)) rememberDraft();
           curPage = parseInt(en.target.dataset.p, 10);
           rememberReader({page:curPage});
           var pi = document.getElementById("pinput");
           if (pi && document.activeElement !== pi) pi.value = String(curPage);
           var only = document.getElementById("thread-current-page");
           if (only && only.checked) renderThreads();
+          if (!window.__curTid && activeMark < 0) restoreDraft();
+          updateCtx();
         }
       });
     }, { rootMargin: "-45% 0px -50% 0px" });
@@ -1824,7 +1875,8 @@ _SURVEY_JS = """
 
   // ---- 页签 ----
   function showTab(name){
-    if (["ai","threads","kcs","notes","guide"].indexOf(name) < 0) name = "ai";
+    if (name === "guide") name = "ai";
+    if (["ai","threads","kcs","notes"].indexOf(name) < 0) name = "ai";
     rememberReader({tab:name});
     document.querySelectorAll(".tabs button").forEach(function(b){
       b.classList.toggle("on", b.dataset.tab === name);
@@ -1873,18 +1925,24 @@ _SURVEY_JS = """
     var el = document.getElementById("qctx");
     if (!el) return;
     var m = marks()[activeMark];
-    if (m){
-      el.className = "qctx on";
-      el.textContent = "正在问：第 " + m.p + " 页的框"
-        + (m.q ? "（框" + (askedIndex(activeMark) + 1) + "）" : "")
-        + " — 这块会被读出来当依据";
-    } else {
-      el.className = "qctx";
-      el.textContent = "还没选框 —— 在左边拖一个框，或在当前页直接提问";
-      var th = (window.__threads || []).find(function(t){ return t.tid === window.__curTid; });
-      if (th) el.textContent = "正在接着第 " + th.page + " 页的对话：" + (th.title || "");
-    }
+    var th = !m && (window.__threads || []).find(function(t){ return t.tid === window.__curTid; });
+    var page = (m && m.p) || (th && th.page) || curPage;
+    var rect = m ? m.r : th && rectOfTid(th.tid);
+    el.className = "qctx on";
+    el.textContent = "正在问：第 " + page + " 页 · " + (rect ? "选区" : "整页")
+      + (page !== curPage ? "（当前在看第 " + curPage + " 页）" : "");
+    var guide = document.getElementById("p-guide");
+    var scope = page + ":" + (rect ? rect.join("_") : "page");
+    if (guide && rect && document.body.dataset.questionScope !== scope) guide.open = false;
+    document.body.dataset.questionScope = scope;
+    var send = document.getElementById("qsend");
+    var tid = window.__curTid || (m ? "m" + m.p + "-" + m.r.map(Math.round).join("_") : "page:p" + curPage);
+    var pending = !!(window.__pendingTids || {})[tid];
+    if (send){ send.disabled = pending; send.textContent = pending ? "回答中…" : "发送"; }
+    var status = document.getElementById("question-status");
+    if (status) status.textContent = pending ? "正在对照第 " + page + " 页原图回答…" : "";
   }
+  window.__updateReaderContext = updateCtx;
 
   // ---- 侧栏 AI 常驻输入：上下文 = 当前页 ----
   function sendQ(){
@@ -1892,14 +1950,13 @@ _SURVEY_JS = """
     var q = (box.value || "").trim();
     if (!q) return;
     if (!SRV.on){ toast("服务未连接，输入已保留；重开学习库后再发送"); return; }
-    box.value = "";
-    rememberDraft();
     var pm = marks()[activeMark];
     var thread = !pm && (window.__threads || []).find(function(t){ return t.tid === window.__curTid; });
-    if (!pm && !thread){
-      marks().forEach(function(m){ if (m.p === curPage) pm = m; });
-    }
     var pg = (thread && thread.page) || (pm && pm.p) || curPage;
+    var tid = (thread && thread.tid) || (pm ? "m" + pm.p + "-" + pm.r.map(Math.round).join("_") : "page:p" + pg);
+    if ((window.__pendingTids || {})[tid]){ toast("这一段正在回答，输入已保留"); return; }
+    box.value = "";
+    rememberDraft();
     // ★ ① 把问题写回这个框（框变绿 + 编号 + 悬停能看）
     if (pm && !pm.q){ pm.q = q; save(); render(); }
     // ★ `selection` 只装**框里读出来的东西**（服务端读出来的），
@@ -1907,17 +1964,20 @@ _SURVEY_JS = """
     //   就是问题本身，于是它回"你框的是图，我看不到它具体画了啥"。
     ladderAsk({ session: (document.body.dataset.lesson || "") + ":p" + pg,
                 page: pg, selection: "",
-                rect: thread ? rectOfTid(thread.tid) : ((pm && pm.r) || null),
-                tid: (thread && thread.tid) || "",
+                rect: (thread ? rectOfTid(thread.tid) : (pm && pm.r)) || [0, 0, 100, 100],
+                tid: tid,
+                learningMode: (document.getElementById("q-mode") || {}).value || "explain",
                 pageText: (PAGES[pg - 1] || {}).t || "" },
               document.getElementById("p-ai"), q, pm);
   }
   var _qs = document.getElementById("qsend");
   if (_qs) _qs.addEventListener("click", sendQ);
+  var _qp = document.getElementById("q-page");
+  if (_qp) _qp.addEventListener("click", selectPage);
   var _qb = document.getElementById("qbox");
   if (_qb) _qb.addEventListener("input", rememberDraft);
   if (_qb) _qb.addEventListener("keydown", function(e){
-    if (e.key === "Enter" && !e.shiftKey){ e.preventDefault(); sendQ(); }
+    if (e.key === "Enter" && !e.shiftKey && !e.isComposing && e.keyCode !== 229){ e.preventDefault(); sendQ(); }
   });
 
   // ★ ③ 敲页码直接跳（132 页靠滚太慢）
@@ -1969,7 +2029,7 @@ _SURVEY_JS = """
     });
     var page = explicitPage ? Number(explicitPage[1]) : Number(initialView.page || 1);
     if (page >= 1 && PAGES.some(function(p){ return p.n === page; })) jumpTo(page);
-    showTab(initialView.tab || "guide");
+    showTab(initialView.tab || "ai");
   }
   if (document.readyState === "loading") window.addEventListener("load", start);
   else start();
@@ -1990,6 +2050,7 @@ def build_survey(course_label: str, chapter: dict, pages: list[dict],
     from urllib.parse import quote
     import selfstudy_ui
     import page_guide_ui
+    import reader_display
     plist = [{"n": p["no"], "src": p["src"], "t": (p.get("text") or "")[:1200],
               "w": p.get("width", 0), "h": p.get("height", 0)}
              for p in pages if p.get("src")]
@@ -2003,7 +2064,7 @@ def build_survey(course_label: str, chapter: dict, pages: list[dict],
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>过课件 · {esc(outline.get('title') or chapter.get('label') or course_label)}</title>
-<style>{_SURVEY_CSS}{page_guide_ui.CSS}{mathtext.CSS}</style>
+<style>{_SURVEY_CSS}{page_guide_ui.CSS}{reader_display.CSS}{mathtext.CSS}</style>
 </head>
 <body data-lesson="{esc(lesson_id)}" data-mode="survey" data-course="{esc(course_label)}">
 
@@ -2028,23 +2089,29 @@ def build_survey(course_label: str, chapter: dict, pages: list[dict],
 </main>
 
 <aside id="side">
+  <div class="reader-heading"><strong>边读边理解</strong><button id="reader-width" aria-pressed="false">展开讲解</button></div>
   <div class="tabs">
-    <button data-tab="guide">📖 读懂本页</button>
-    <button data-tab="ai" class="on">💬 问 AI</button>
-    <button data-tab="threads">✍️ 我的对话</button>
+    <button data-tab="ai" class="on">讲解</button>
+    <button data-tab="threads">对话记录</button>
     <button data-tab="kcs">📚 知识点</button>
     <button data-tab="notes">📝 我的笔记</button>
   </div>
 
   <div class="panel on" id="p-ai">
-    <div id="qctx" class="qctx"></div>
-    <div id="ladderflow">
-      <div class="turn ctx">在左边拖一个框 —— <b>拖完直接在这里打字问</b>就行。
-        事实问题会先讲答案；<b>框里那一小块</b>会被读出来当依据，读不出时会明确说明。</div>
+    <div class="scope-bar"><div id="qctx" class="qctx" role="status" aria-live="polite"></div><button id="q-page">问当前整页</button></div>
+    <div id="explain-scroll">
+      {page_guide_ui.PANEL}
+      <div id="ladderflow">
+        <div class="turn ctx">直接问当前整页；拖框后只问选区。想先了解全貌，可以打开上方“本页导读”。<br>图片点击放大，说明与编号注解一起读。</div>
+      </div>
     </div>
-    <div class="lrow">
-      <input id="qbox" placeholder="问点什么…（或输入「别问了直接讲」）">
-      <button id="qsend" class="primary">发送</button>
+    <div class="composer">
+      <div class="composer-tools"><label for="q-mode">回答方式</label><select id="q-mode"><option value="explain">直接讲清楚</option><option value="practice">先给提示，让我试试</option></select></div>
+      <div class="lrow">
+        <textarea id="qbox" rows="2" maxlength="4000" aria-label="向 AI 提问" placeholder="这里哪里没看懂？Enter 发送，Shift+Enter 换行"></textarea>
+        <button id="qsend" class="primary">发送</button>
+      </div>
+      <div id="question-status" role="status" aria-live="polite"></div>
     </div>
   </div>
 
@@ -2057,12 +2124,12 @@ def build_survey(course_label: str, chapter: dict, pages: list[dict],
     </div><div id="thlist" aria-live="polite"></div>
   </div>
   <div class="panel" id="p-kcs"><div id="kclist"><div class="hint">加载中…</div></div></div>
-  {page_guide_ui.PANEL}
   {selfstudy_ui.NOTES_PANEL}
 </aside>
 </div>
 
 <div id="toast"></div>
+{reader_display.MODAL}
 
 <script>window.__PAGES__ = {_json.dumps(plist, ensure_ascii=False).replace('<', chr(92) + 'u003c')};
 window.__COURSE__ = {_json.dumps(course_label, ensure_ascii=False).replace('<', chr(92) + 'u003c')};</script>
@@ -2070,6 +2137,7 @@ window.__COURSE__ = {_json.dumps(course_label, ensure_ascii=False).replace('<', 
 <script>{_SURVEY_JS}</script>
 <script>{selfstudy_ui.NOTES_JS}</script>
 <script>{page_guide_ui.JS}</script>
+<script>{reader_display.JS}</script>
 {mathtext.SCRIPT}
 </body>
 </html>

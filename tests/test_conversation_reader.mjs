@@ -17,7 +17,7 @@ function grab(name) {
 const functions = ['rememberReader', 'filterThreads', 'draftKey', 'rememberDraft',
   'restoreDraft', 'restoreReader', 'conversationResult', 'clearReaderTarget',
   'selectMark', 'sendQ', 'rectOfTid', 'delThread', 'loadLadder', 'resumeThread',
-  'toggleThread', 'threadOfMark', 'openMark']
+  'toggleThread', 'threadOfMark', 'openMark', 'selectPage']
   .map(grab).join('\n');
 const openState = source.match(/window\.__openTids = [^;]+;/)[0];
 const clickHandler = source.match(/document\.addEventListener\("click", (function\(e\)\{[\s\S]*?)\n  \}\);/)[1]+'\n  }';
@@ -34,7 +34,7 @@ function context(view={}, requested='', explicit=null, navigation=false) {
   const ctx = vm.createContext({
     st:{__reader:structuredClone(view)}, initialView:structuredClone(view),
     readerRestored:false, requestedThread:requested, explicitPage:explicit, curPage:explicit?Number(explicit[1]):1,
-    document:{getElementById:id=>id==='ladderflow'?flow:box,createElement:element,
+    document:{getElementById:id=>id==='ladderflow'?flow:id==='qbox'?box:{value:'',focus(){}},createElement:element,
       body:{dataset:{lesson:'bio:membrane:membrane:survey'}}},
     saved:[], resumed:[], tabs:[], messages:[], box, activeMark:-1, SRV:{on:true},
     URL, location:{href:'http://127.0.0.1/_study/bio/membrane?lesson=original&thread=old#p1',protocol:'http:'},
@@ -127,6 +127,36 @@ assert.equal(c.st.__reader.drafts['thread:old'],'旧段草稿');
 assert.equal(c.__resumeTid,'','selecting a new frame must not send into the resumed old thread');
 assert.equal(c.__curTid,'');
 assert.equal(c.curPage,2);
+
+c=context({},'',null,true);c.testMarks=[{p:1,r:[10,20,30,40],q:'old frame'}];
+c.box.value='问整页';c.sendQ();
+assert.deepEqual(Array.from(c.requests[0].request.rect),[0,0,100,100],'no selected frame means full page even with old marks');
+assert.equal(c.requests[0].request.tid,'page:p1');
+c.activeMark=0;c.box.value='选区草稿';c.rememberDraft();
+c.selectPage();
+assert.equal(c.box.value,'','frame draft cannot leak into page questions');
+assert.equal(c.st.__reader.drafts['frame:1:10_20_30_40'],'选区草稿');
+c.box.value='整页草稿';c.selectMark(0);
+assert.equal(c.box.value,'选区草稿');
+assert.equal(c.st.__reader.drafts['page:1'],'整页草稿');
+c.curPage=2;c.box.value='仍问第一页的框';c.rememberDraft();
+assert.equal(c.st.__reader.drafts['frame:1:10_20_30_40'],'仍问第一页的框','scrolling must not move selected-frame drafts into another page');
+c.selectPage();c.box.value='第二页整页';c.sendQ();
+assert.equal(c.requests.at(-1).request.page,2);
+assert.deepEqual(Array.from(c.requests.at(-1).request.rect),[0,0,100,100]);
+c.__pendingTids={'page:p2':true};c.box.value='正在等待时的新输入';const count=c.requests.length;c.sendQ();
+assert.equal(c.requests.length,count,'repeated send during pending response must not call the model again');
+assert.equal(c.box.value,'正在等待时的新输入');
+
+c=context({},'',null,true);c.__threads.push({tid:'guide:p1',page:1,turns:[{q:'旧导读提问',a:'旧回答'}]});
+c.selectPage();assert.equal(c.__curTid,'guide:p1','legacy page conversations reopen in the shared composer');
+assert.match(c.flow.children[1].textContent,/旧导读提问/);
+
+c=context();const legacy='page-guide:bio:membrane:membrane:survey#1:question';
+c.localStorage={getItem:k=>k===legacy?'旧界面未发送的问题':null};c.restoreDraft();
+assert.equal(c.box.value,'旧界面未发送的问题');
+c.box.value='';c.rememberDraft();c.restoreDraft();
+assert.equal(c.box.value,'','a consumed legacy draft must not reappear after sending');
 
 c=context({activeTid:'old',drafts:{'thread:old':'old draft','page:1':'new page draft'}});
 c.__curTid='old';c.__resumeTid='old';c.__openTids={old:true};

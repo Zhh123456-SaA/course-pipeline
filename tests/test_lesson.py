@@ -233,8 +233,8 @@ check("★ ① 删掉了「❓ 提问」按钮（拖完框直接打字问，少�
       'className = "qbtn"' not in h_sv)
 check("★ ① 拖完框光标自动进侧栏输入框", "selectMark(marks().length - 1)" in h_sv
       and 'document.getElementById("qbox")' in h_sv)
-check("★ ① 侧栏输入框回车即发（不用再点按钮）",
-      'if (e.key === "Enter" && !e.shiftKey){ e.preventDefault(); sendQ(); }' in h_sv)
+check("★ ① 回车发送，输入法选字不误发，Shift+Enter 可换行",
+      'e.key === "Enter" && !e.shiftKey && !e.isComposing && e.keyCode !== 229' in h_sv)
 check("★ ① `/` 聚焦输入框（少一次鼠标）", "e.key === \"/\"" in h_sv)
 check("★ ① 侧栏显示「正在问哪个框」",
       'id="qctx"' in h_sv and "function updateCtx" in h_sv)
@@ -323,8 +323,9 @@ check("★ 从账本补 AI 回话时**不覆盖**已有的（免得把你刚看�
 #   就是他的问题，于是回"你框的是图，我看不到它具体画了啥"。
 check("★ 绝不把「问题」当「框选内容」传（两样必须分开）",
       "selection: (pm && pm.q)" not in h_sv and 'selection: "",' in h_sv)
-check("★ 刷新恢复原对话的框；普通提问只取当前页框（不误用别页最后一个框）",
-      "thread ? rectOfTid(thread.tid)" in h_sv and "if (m.p === curPage) pm = m" in h_sv)
+check("★ 恢复对话沿用原框；未选框时显式问整页，不自动沿用旧框",
+      "thread ? rectOfTid(thread.tid)" in h_sv and "if (m.p === curPage) pm = m" not in h_sv
+      and 'rect: (thread ? rectOfTid(thread.tid) : (pm && pm.r)) || [0, 0, 100, 100]' in h_sv)
 check("★ 点框先找回对应对话，无对话时仍可选框提问",
       "openMark(parseInt(mkb.dataset.mkidx, 10))" in h_sv
       and 'd.dataset.mkidx = String(x.i)' in h_sv)

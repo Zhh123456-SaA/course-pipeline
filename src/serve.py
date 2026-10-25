@@ -549,6 +549,10 @@ def ask_once(library_root: str, payload: dict) -> dict:
         system = LADDER_SYSTEM
         if payload.get('learning_mode') != 'practice':
             system += '\n' + page_guide.EXPLAIN_MODE
+        if rect and rect != [0, 0, 100, 100]:
+            system += '\n【本次讲解范围：选区】只解释当前框内与本次问题有关的内容；整页原文与已有导读仅供背景，不重讲整页。'
+        else:
+            system += '\n【本次讲解范围：整页】针对用户具体卡住的部分补充；已有导读或历史讲过的背景不要重复，除非用户要求重新系统讲解。'
         if payload.get('learning_mode') in ('explain', 'practice'):
             text, _meta = engine.chat(system, prompt, max_tokens=1600, retries=0)
         else:

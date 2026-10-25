@@ -239,8 +239,22 @@ class PageGuideTests(unittest.TestCase):
         self.assertNotIn('FORGED-CLIENT-TEXT', chat.call_args.args[1])
         self.assertIn('VIDEO-SOURCE-ONE', chat.call_args.args[1])
         self.assertIn('先直接讲清楚', chat.call_args.args[0])
+        self.assertIn('本次讲解范围：整页', chat.call_args.args[0])
+        self.assertIn('已有导读或历史讲过的背景不要重复', chat.call_args.args[0])
         self.assertEqual(chat.call_args.kwargs['retries'], 0)
         self.assertEqual(G.read(self.lib, self.ctx)['conversation'][0]['q'], '这张图怎么读')
+
+    def test_selection_followup_does_not_request_another_page_lecture(self):
+        self.generate()
+        with patch('engine.available', return_value=(True, '')), patch('engine.chat', return_value=('只补充选区内箭头的方向。', {})) as chat, \
+                patch('engine.strip_think', side_effect=lambda t:t), patch('serve.read_region', side_effect=self.reader):
+            result = V.ask_once(self.lib, dict(self.ctx, question='这个箭头呢', tid='m1-10_20_30_40',
+                rect=[10,20,30,40], session='selection-test', learning_mode='explain'))
+        self.assertTrue(result['ok'])
+        self.assertEqual(result['visual_context']['scope'], 'selection')
+        self.assertIn('只解释当前框内', chat.call_args.args[0])
+        self.assertIn('不重讲整页', chat.call_args.args[0])
+        self.assertIn('已有AI辅助稿，未核实', chat.call_args.args[1])
 
     def test_text_single_attempt_does_not_change_shared_settings(self):
         @dataclass
@@ -297,7 +311,8 @@ class PageGuideTests(unittest.TestCase):
             with self.assertRaises(urllib.error.HTTPError) as exc: opener.open(req)
             self.assertEqual(exc.exception.code, 416)
             html = opener.open(base + '/_study/biology/membrane').read().decode()
-            self.assertIn('读懂本页', html); self.assertIn('guide-question', html)
+            self.assertIn('系统讲清本页', html); self.assertNotIn('id="guide-question"', html)
+            self.assertIn('id="qbox"', html); self.assertIn('id="figure-reader"', html)
             self.assertIn('study-note-save', html); self.assertIn('后制讲解', html)
         finally:
             srv.shutdown(); srv.server_close(); thread.join(timeout=2)
