@@ -434,7 +434,7 @@ footer.pagefoot{margin-top:46px;padding-top:14px;border-top:1px solid var(--line
   .book{min-height:206px;padding:15px 13px 13px 25px}
   .book-title{font-size:18px}
   .mobnav{display:grid;position:fixed;z-index:9;left:0;right:0;bottom:0;
-    grid-template-columns:repeat(5,1fr);background:var(--card);
+    grid-template-columns:repeat(6,1fr);background:var(--card);
     border-top:1px solid var(--line);padding:6px 2px max(6px,env(safe-area-inset-bottom))}
   .mobnav a{position:relative;display:grid;justify-items:center;gap:2px;
     color:var(--dim);font-size:10.5px;padding:4px 0;border-radius:8px}
@@ -471,12 +471,13 @@ NAV: list[tuple[str, str, str, str]] = [
     ("courses", "我的课程", "/_c", "i-book"),
     ("topics", "专题学习", "/_t", "i-map"),
     ("threads", "对话记录", "/_threads", "i-chat"),
+    ("practice", "刷题校对", "/_practice", "i-activity"),
     ("review", "错题与复习", "/_m", "i-activity"),
 ]
 
 #: 窄屏底部导航只放短标签（列宽不够）。
 _SHORT = {"shelf": "书架", "courses": "课程", "topics": "专题",
-          "threads": "对话", "review": "复习"}
+          "threads": "对话", "practice": "刷题", "review": "复习"}
 
 
 def nav_html(active: str = "", review_count: int = 0,

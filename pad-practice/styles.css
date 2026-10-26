@@ -1,0 +1,13 @@
+.practice-controls { position:absolute; top:76px; right:12px; z-index:7; max-width:min(370px,calc(100% - 78px)); pointer-events:none; }
+.practice-actions { display:flex; justify-content:flex-end; gap:5px; pointer-events:auto; }
+.practice-actions button { min-height:36px; padding:4px 9px; border-radius:10px; font-size:13px; }
+.practice-actions button:first-child { background:var(--interactive-accent); color:var(--text-on-accent); }
+.practice-feedback { pointer-events:auto; margin-top:8px; padding:14px; border:1px solid var(--background-modifier-border); border-radius:12px; background:var(--background-primary); color:var(--text-normal); box-shadow:0 4px 18px #0002; max-height:48vh; overflow:auto; font-size:14px; white-space:pre-wrap; }
+.practice-feedback[hidden] { display:none; }
+.practice-feedback > button:first-child { float:right; margin:0 0 8px 10px; font-size:12px; }
+.practice-feedback strong { display:block; padding-top:5px; }
+.practice-feedback h4 { margin:16px 0 6px; }
+.practice-feedback p { margin:8px 0; }
+.practice-feedback small { opacity:.7; }
+.practice-question label { display:grid; gap:6px; margin:14px 0; }
+.practice-question input,.practice-question textarea,.practice-question select { width:100%; }

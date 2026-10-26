@@ -1,0 +1,9 @@
+{
+  "id": "learning-pad-practice",
+  "name": "刷题校对",
+  "version": "0.1.0",
+  "minAppVersion": "1.8.7",
+  "description": "当前手写页一键通过 USB 提交，使用电脑已登录的 GPT 订阅额度校对。需 Excalidraw。",
+  "author": "Learning Library",
+  "isDesktopOnly": false
+}

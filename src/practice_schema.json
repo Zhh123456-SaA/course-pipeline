@@ -1,0 +1,25 @@
+{
+  "type": "object",
+  "properties": {
+    "verdict": { "type": "string", "enum": ["issue", "no_issue", "unclear"] },
+    "transcript": { "type": "string" },
+    "summary": { "type": "string" },
+    "uncertainty": { "type": "string" },
+    "issues": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "location": { "type": "string" },
+          "observed": { "type": "string" },
+          "reason": { "type": "string" },
+          "hint": { "type": "string" }
+        },
+        "required": ["location", "observed", "reason", "hint"],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": ["verdict", "transcript", "summary", "uncertainty", "issues"],
+  "additionalProperties": false
+}
