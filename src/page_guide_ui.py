@@ -101,6 +101,7 @@ JS = r'''
         if(same(c)){showAnswer(r);message(r.msg);}
       }));
     }
+    if(window.BudgetUI&&j.guide)window.BudgetUI.append(box,j.billing);
     renderClips(j.clips||[]);
   }
   async function load(){
@@ -122,6 +123,7 @@ JS = r'''
   el('guide-generate').addEventListener('click',()=>action(async c=>{
     message('正在读取原页并整理必要前置与图解…');const j=await post('/api/study-guide-generate',c);
     if(same(c)){render(j,c);message(j.cached?'已读取现有辅助稿，没有重新生成':'辅助讲解已保存，请对照原图核对');}
+    if(window.BudgetUI&&same(c))window.BudgetUI.append(el('guide-content'),j.billing);
   }));
   el('guide-jobs-load').addEventListener('click',()=>action(()=>loadJobs()));
   el('guide-connect').addEventListener('click',()=>action(async()=>{await post('/api/study-video-configure',{workbench:el('guide-workbench').value.trim()});await loadJobs();}));

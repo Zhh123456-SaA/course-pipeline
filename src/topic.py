@@ -44,6 +44,7 @@ import targets
 import topic_teaching
 import topic_tutor
 import topic_tutor_ui
+import billing_ui
 import topic_visuals
 import ui
 
@@ -1557,10 +1558,10 @@ def render_unit(library_root: str, topic: str, unit_id: str,
              f'<script>{topic_teaching.JS}</script>' if teaching else '',
              '<script id="tutor-data" type="application/json">'
              + json_script(topic_tutor.initial(library_root, topic, unit_id)) + '</script>',
-             f'<script>{topic_tutor_ui.JS}</script>', f'<script>{_JS}</script>']
+             f'<script>{billing_ui.JS}</script>', f'<script>{topic_tutor_ui.JS}</script>', f'<script>{_JS}</script>']
     # data-* 挂在 body 上（页面自己的 JS 要读），其余交给 ui.page。
     return ui.page(f'{unit_id} · {ch.get("label") or ""} · {topic}', "topics",
-                   "\n".join(body), crumb=f"{topic} · {unit_id}", css=_CSS + topic_tutor_ui.CSS,
+                   "\n".join(body), crumb=f"{topic} · {unit_id}", css=_CSS + topic_tutor_ui.CSS + billing_ui.CSS,
                    engine_ok=engine_ok,
                    body_attr=(f'data-lesson="{esc(lesson)}" data-mode="{MODE}" '
                               f'data-unit="{esc(unit_id)}"'))

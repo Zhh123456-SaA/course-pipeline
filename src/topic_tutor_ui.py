@@ -1,4 +1,5 @@
 """专题导师侧栏；安全文本渲染、窄屏折叠、失败保留输入。"""
+import billing_ui
 
 CSS = """
 body[data-unit] .content{max-width:1520px;padding:26px 24px 80px}
@@ -37,6 +38,7 @@ HTML = """
 <aside class="topic-tutor" aria-label="旁边的AI导师">
 <details id="tutor-panel" open><summary>AI 导师 · 答疑与复习</summary>
 <div class="tutor-body">
+""" + billing_ui.HTML + """
 <p>随时问不懂的地方。先讲清楚，再追问一题；想检验自己时，开始一次复习。</p>
 <label for="tutor-section">当前讨论的小节</label><select id="tutor-section"></select>
 <div class="tutor-actions"><button type="button" id="tutor-capture">引用选中文字</button><button type="button" id="tutor-clear" hidden>清除引用</button></div>
@@ -93,6 +95,7 @@ JS = r"""
       var meta=document.createElement('p');meta.className='hint';
       var title=D.sections.find(function(s){return s.id===t.section;});meta.textContent=(title ? title.title : '本单元')+' · '+(t.at || '');parent.appendChild(meta);
       showTurn(parent,'user',t.q); showTurn(parent,'assistant',t.a);
+      if(window.BudgetUI)window.BudgetUI.append(parent,t.billing);
     });
     document.getElementById('tutor-history-title').textContent='历史对话 · '+(showCurrent ? turns.length-1 : turns.length)+' 轮（可展开）';
     pending=(state.reviews || []).find(function(r){return !(r.attempts || []).length;}) || null;
@@ -157,8 +160,10 @@ JS = r"""
     try{
       var response=await fetch('/api/topic-tutor',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
       var result=await response.json();
+      if(window.BudgetUI&&result.billing)window.BudgetUI.showBudget(result.billing.budget);
       if(!result.ok)throw Error(result.msg || '本次未完成');
       box.value='';retry=null;render(result.state,true);
+      if(window.BudgetUI)window.BudgetUI.append(document.getElementById('tutor-current'),result.billing);
       status.textContent=result.resumed ? '已恢复未完成的题目。' : '已保存；历史对话可展开。';
       box.focus();
     }catch(error){status.textContent='未完成：'+error.message+'；输入已保留。';}

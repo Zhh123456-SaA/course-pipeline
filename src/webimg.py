@@ -793,8 +793,7 @@ def query_from_image(image_path: str, question: str = "", *, ask=None) -> str:
         else:
             import engine  # 局部导入：本模块的纯函数不该依赖引擎
             engine.settings()          # ★ 先取 settings：它把真源目录加进 sys.path
-            from src.vision import VisionClient  # noqa: PLC0415
-            v = VisionClient(engine.settings())
+            v = engine.vision_client()
             if not v.enabled:
                 return ""
             got = v.followup(image_path, prompt)
@@ -891,8 +890,7 @@ def gate_image(path: str, concept: str) -> dict | None:
     try:
         import engine  # 局部导入：本模块的纯函数不该依赖引擎
         engine.settings()          # ★ 先取 settings：它把真源目录加进 sys.path
-        from src.vision import VisionClient  # noqa: PLC0415
-        v = VisionClient(engine.settings())
+        v = engine.vision_client()
         if not v.enabled:
             return None
         got = v.followup(path, gate_question(concept))
@@ -945,7 +943,7 @@ def query_key(query: str) -> str:
 
 def find_images(course_dir: str, course: str, query: str, concept: str = "",
                 *, force: bool = False, sources=None, fetch=None, gate=None,
-                namer=None) -> dict:
+                namer=None, limit=None) -> dict:
     """一条龙：多源找候选 → 白名单过滤 → 下载 → 落盘 → 闸门 → 记账。
 
     ★ 第一个参数是**课程目录**（不是库根）—— 和 `study.*` 的约定一致：
@@ -1011,7 +1009,7 @@ def find_images(course_dir: str, course: str, query: str, concept: str = "",
     dropped: list[dict] = []          # 「为什么只有 1 张」要看得到原因（真跑时最需要这个）
     seen_shas, evaluated, attempted = set(), 0, 0
     for idx, it in enumerate(items):
-        if evaluated >= MAX_CANDIDATES:
+        if evaluated >= (min(MAX_CANDIDATES,max(1,int(limit))) if limit else MAX_CANDIDATES):
             break
         u = str(it.get("url") or "")
         attempted += 1
@@ -1049,7 +1047,7 @@ def find_images(course_dir: str, course: str, query: str, concept: str = "",
     for pos, it in enumerate(scored):
         got, u = it["got"], it["url"]
         meta = it.get("src_item") or {}          # ★ 源条目的许可/作者/原页（别丢）
-        if pos >= MAX_IMAGES:
+        if pos >= (min(MAX_IMAGES,max(1,int(limit))) if limit else MAX_IMAGES):
             # 排在后面没上屏 → 不再引用它（文件同样只在没被别处引用时才删）
             _drop_file(course_dir, cache, got["sha1"], it["name"], keep=True)
             dropped.append({"url": unwrap_proxy(u),

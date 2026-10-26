@@ -28,6 +28,7 @@ import video_materials as M
 import serve as V
 import selfstudy as S
 import engine
+import billing
 from ledger import atomic_write_json, load_json
 
 GUIDE = {'goal': '看清图A的起点和终点',
@@ -123,6 +124,21 @@ class PageGuideTests(unittest.TestCase):
         self.assertEqual(sum(not r['cached'] for r in results), 1)
         self.assertEqual(sum(c[0] == 'vision' for c in self.calls), 1)
         self.assertEqual(sum(c[0] == 'chat' for c in self.calls), 1)
+
+    def test_paid_guide_receipt_survives_read_without_new_spending(self):
+        def charged_chat(*args,**kwargs):
+            op=billing.CURRENT.get()
+            identifier=billing.reserve(self.lib,op.id,'text','deepseek-flash',100_000,op.metadata)
+            billing.settle(self.lib,identifier,{'model':'deepseek-flash',
+                'usage':{'prompt_tokens':100,'completion_tokens':50}},'https://api.deepseek.com')
+            return self.chat(*args,**kwargs)
+        one=G.generate(self.lib,self.ctx,reader=self.reader,chat=charged_chat)
+        before=Path(G.path(self.root)).read_bytes();fee_before=billing.path(self.lib).read_bytes()
+        loaded=G.read(self.lib,self.ctx)
+        self.assertEqual(loaded['billing']['id'],one['billing']['id'])
+        self.assertEqual(loaded['billing']['amount_yuan'],one['billing']['amount_yuan'])
+        self.assertEqual(before,Path(G.path(self.root)).read_bytes())
+        self.assertEqual(fee_before,billing.path(self.lib).read_bytes())
 
     def test_failed_image_is_visible_and_no_figure_claims_saved(self):
         result = G.generate(self.lib, self.ctx, reader=lambda *a, **k: {'ok': False, 'msg': 'vision unavailable'}, chat=self.chat)

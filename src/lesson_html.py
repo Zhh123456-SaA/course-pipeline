@@ -774,10 +774,10 @@ _NET_JS = """
           + (j.saved === false ? " · 对话保存失败，请复制保留回答" : "");
         if (wait.parentNode) wait.parentNode.insertBefore(d, wait.nextSibling);
       }
-      // ★ 自动配图（判据 .ai-memory/web-images-req.md）：
-      //   模型在回答末尾自报 `【图】<检索词>`（服务端已把它从正文里剥掉，你不会看到那行），
-      //   这里只对那些"概念/结构类"的轮去联网找图；图存进你自己的库，断网也看得见。
-      if (j && j.ok && j.img_query) findImages(wait, j.img_query, q, tid, ctx.page, j.answer_key || "");
+      var costNode;
+      if (window.BudgetUI && j && wait.parentNode) costNode = window.BudgetUI.append(wait.parentNode,j.billing);
+      // 辅助图由用户主动请求；回答后不自动检索或生图。
+      if (j && j.ok) offerImageTools(costNode || wait, j.img_query || q, q, tid, ctx.page, j.answer_key || "", (j.billing || {}).id || "");
       if (flow.dataset.tid === tid) scroller.scrollTop = scroller.scrollHeight;
       // 当前正文已显示，历史列表仍按用户要求保持默认折叠。
       if (j && j.ok && j.tid && window.__curTid === tid){
@@ -854,13 +854,89 @@ _NET_JS = """
   function appendTurnFigures(parent, images){
     if (!(images || []).length) return;
     var box = document.createElement("div"); box.className = "turn figs";
-    images.forEach(function(it){ box.appendChild(figureOf(it)); });
+    var target = box;
+    if (images.length > 1){
+      target = document.createElement("details");
+      var summary = document.createElement("summary"); summary.textContent = "以前保存的 " + images.length + " 张配图 · 按需展开";
+      target.appendChild(summary); box.appendChild(target);
+    }
+    images.forEach(function(it){ target.appendChild(figureOf(it)); });
     parent.appendChild(box);
   }
-  function findImages(anchor, query, question, tid, page, answerKey){
-    var box = document.createElement("div");
+  function offerImageTools(anchor, query, question, tid, page, answerKey, billingId){
+    if (!anchor.parentNode) return;
+    var actions = document.createElement("div"); actions.className = "image-actions";
+    var hint = document.createElement("small"); hint.textContent = "仍需看图时，再准备一张。GPT用订阅；找图与简图的API费用计入本题。"; actions.appendChild(hint);
+    var slot = document.createElement("div"), buttons = [];
+    function payload(mode){ return {
+      course: window.__COURSE__ || "", lesson: document.body.dataset.lesson || "",
+      page: page || 0, tid: tid || "", query: query, concept: question || "",
+      answer_key: answerKey || "", manual: true, mode: mode, billing_parent: billingId || ""
+    }; }
+    function enable(){ buttons.forEach(function(b){ b.disabled = false; }); }
+    function subscription(){
+      slot.className = "subscription-handoff"; slot.textContent = "正在准备当前题的画图内容…";
+      var sent = srvPost("/api/find-image",payload("subscription"),function(j){
+        enable(); slot.textContent = "";
+        if (!j || !j.ok){ slot.textContent = (j && j.msg) || "画图内容暂未准备好"; return; }
+        var instructions = document.createElement("p"); instructions.textContent = j.msg; slot.appendChild(instructions);
+        var prompt = document.createElement("textarea"); prompt.readOnly = true; prompt.value = j.prompt || "";
+        prompt.setAttribute("aria-label","复制到订阅会话的画图内容"); slot.appendChild(prompt);
+        var copy = document.createElement("button"); copy.textContent = "复制画图内容";
+        var status = document.createElement("p"); status.setAttribute("role","status");
+        copy.onclick = async function(){
+          try { await navigator.clipboard.writeText(prompt.value); status.textContent = "已复制。粘贴到已有订阅的ChatGPT/Codex，用内置生图发送。"; }
+          catch(e){ prompt.focus(); prompt.select(); status.textContent = "请按Ctrl+C复制，再粘贴到订阅会话。"; }
+        }; slot.appendChild(copy);
+        var link = document.createElement("a"); link.textContent = "打开ChatGPT"; link.href = "https://chatgpt.com/";
+        link.target = "_blank"; link.rel = "noopener noreferrer"; slot.appendChild(link);
+        var quota = document.createElement("p"); quota.textContent = (j.quota_note || "") + " 额度不足就停止，不切换API或额外付费额度。";
+        slot.appendChild(quota);
+        var label = document.createElement("label"); label.textContent = "生成后，将一张图片导回本题（PNG / JPEG / WebP，16MB以内）";
+        var upload = document.createElement("input"); upload.type = "file"; upload.accept = "image/png,image/jpeg,image/webp";
+        upload.setAttribute("aria-label","导入订阅生成的图片"); label.appendChild(upload); slot.appendChild(label);
+        slot.appendChild(status);
+        var result = document.createElement("div"); result.className = "subscription-result turn figs"; slot.appendChild(result);
+        upload.onchange = function(){
+          var file = upload.files && upload.files[0]; if (!file) return;
+          if (file.size > 16*1024*1024){ status.textContent = "图片超过16MB，请选择较小文件。"; return; }
+          upload.disabled = true; status.textContent = "正在导入本题…";
+          var reader = new FileReader();
+          reader.onerror = function(){ upload.disabled = false; status.textContent = "图片未读出，请重新选择。"; };
+          reader.onload = function(){
+            var data = payload("import-subscription"); data.data_url = reader.result;
+            var sent = srvPost("/api/find-image",data,function(got){
+              upload.disabled = false; status.textContent = (got && got.msg) || "导入失败，请重试。";
+              if (!got || !got.ok) return;
+              result.textContent = ""; (got.images || []).slice(0,1).forEach(function(it){ result.appendChild(figureOf(it)); });
+              if (window.BudgetUI) window.BudgetUI.update(got.billing);
+              if (window.__reloadLadder) window.__reloadLadder();
+            });
+            if (!sent){ upload.disabled = false; status.textContent = "本地服务未连接，图片尚未导入。"; }
+          }; reader.readAsDataURL(file);
+        };
+        if (window.BudgetUI) window.BudgetUI.update(j.billing);
+      });
+      if (!sent){ enable(); slot.textContent = "本地服务未连接，请打开学习库后重试。"; }
+    }
+    [["subscription", "GPT订阅画图"], ["search", "找一张辅助图"], ["diagram", "简图（省钱）"]].forEach(function(option){
+      var button = document.createElement("button"); button.textContent = option[1]; buttons.push(button);
+      if (option[0] === "subscription") button.title = "准备当前题内容，在已有订阅的ChatGPT/Codex内置生图，再导回本题";
+      button.onclick = function(){
+        buttons.forEach(function(b){ b.disabled = true; });
+        if (option[0] === "subscription"){ subscription(); return; }
+        findImages(anchor,query,question,tid,page,answerKey,billingId,option[0],slot,
+          enable);
+      };
+      actions.appendChild(button);
+    });
+    anchor.parentNode.insertBefore(actions,anchor.nextSibling);
+    actions.appendChild(slot);
+  }
+  function findImages(anchor, query, question, tid, page, answerKey, billingId, mode, existing, done){
+    var box = existing || document.createElement("div");
     box.className = "turn figs";
-    if (anchor.parentNode) anchor.parentNode.insertBefore(box, anchor.nextSibling);
+    if (!existing && anchor.parentNode) anchor.parentNode.insertBefore(box, anchor.nextSibling);
     function retryTools(j){
       var btn = document.createElement("button");
       btn.textContent = "重新找图";
@@ -881,18 +957,23 @@ _NET_JS = """
       course: window.__COURSE__ || "", lesson: document.body.dataset.lesson || "",
       page: page || 0, tid: tid || "", query: query, concept: question || "", force: force === true,
       answer_key: answerKey || ""
+      ,manual: true, mode: mode || "search", billing_parent: billingId || ""
     }, function(j){
       box.textContent = "";
+      if (done) done();
+      function showCost(){ if (window.BudgetUI && j && !window.BudgetUI.update(j.billing)) window.BudgetUI.append(box,j.billing); }
       if (j && j.query) query = j.query;
       if (!j || !j.ok){
         box.textContent = "（没找成图：" + ((j && j.msg) || "未知错误") + "）";
         retryTools(j);
+        showCost();
         return;
       }
       var imgs = j.images || [];
       if (!imgs.length){
         box.textContent = "（这次没找到能用的图 —— 候选被白名单 / 可达性 / 核对挡掉了）";
         retryTools(j);
+        showCost();
         return;
       }
       for (var i = 0; i < imgs.length; i++) box.appendChild(figureOf(imgs[i]));
@@ -907,9 +988,10 @@ _NET_JS = """
         note.textContent = "（原图已保留；编号和注解为 AI 辅助标注，请结合原件核对）";
       if (j.visual_error) note.textContent += " · " + j.visual_error;
       box.appendChild(note);
+      showCost();
       if (window.__reloadLadder) window.__reloadLadder();
     });
-      if (!ok) box.textContent = "（没连上本地服务：配图要在「启动学习库.bat」的服务在跑时才可用）";
+      if (!ok){ if (done) done(); box.textContent = "（没连上本地服务：配图要在「启动学习库.bat」的服务在跑时才可用）"; }
     }
     request(false);
     return box;   // 返回它：测试要真跑一遍看里面长什么样
@@ -1450,6 +1532,7 @@ _SURVEY_JS = """
         a.innerHTML = '<span class="who">AI</span>' + esc(x.a);
         body.appendChild(a);
       }
+      if (window.BudgetUI) window.BudgetUI.append(body,x.billing);
       if ((x.images || []).length) appendTurnFigures(body, x.images);
     });
     var bar = document.createElement("div");
@@ -1553,7 +1636,12 @@ _SURVEY_JS = """
           a.className = "turn ai"; a.textContent = x.a;
           flow.appendChild(a);
         }
+        if (window.BudgetUI) window.BudgetUI.append(flow,x.billing);
         if ((x.images || []).length) appendTurnFigures(flow, x.images);
+        if (x.a && typeof offerImageTools === "function"){
+          var last = flow.children[flow.children.length - 1];
+          offerImageTools(last,x.q || "",x.q || "",tid,th.page || 1,"",(x.billing || {}).id || "");
+        }
       });
       var scroller = document.getElementById("explain-scroll") || flow;
       scroller.scrollTop = scroller.scrollHeight;
@@ -2051,6 +2139,7 @@ def build_survey(course_label: str, chapter: dict, pages: list[dict],
     import selfstudy_ui
     import page_guide_ui
     import reader_display
+    import billing_ui
     plist = [{"n": p["no"], "src": p["src"], "t": (p.get("text") or "")[:1200],
               "w": p.get("width", 0), "h": p.get("height", 0)}
              for p in pages if p.get("src")]
@@ -2064,7 +2153,7 @@ def build_survey(course_label: str, chapter: dict, pages: list[dict],
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>过课件 · {esc(outline.get('title') or chapter.get('label') or course_label)}</title>
-<style>{_SURVEY_CSS}{page_guide_ui.CSS}{reader_display.CSS}{mathtext.CSS}</style>
+<style>{_SURVEY_CSS}{page_guide_ui.CSS}{reader_display.CSS}{billing_ui.CSS}{mathtext.CSS}</style>
 </head>
 <body data-lesson="{esc(lesson_id)}" data-mode="survey" data-course="{esc(course_label)}">
 
@@ -2106,6 +2195,7 @@ def build_survey(course_label: str, chapter: dict, pages: list[dict],
       </div>
     </div>
     <div class="composer">
+      {billing_ui.HTML}
       <div class="composer-tools"><label for="q-mode">回答方式</label><select id="q-mode"><option value="explain">直接讲清楚</option><option value="practice">先给提示，让我试试</option></select></div>
       <div class="lrow">
         <textarea id="qbox" rows="2" maxlength="4000" aria-label="向 AI 提问" placeholder="这里哪里没看懂？Enter 发送，Shift+Enter 换行"></textarea>
@@ -2134,6 +2224,7 @@ def build_survey(course_label: str, chapter: dict, pages: list[dict],
 <script>window.__PAGES__ = {_json.dumps(plist, ensure_ascii=False).replace('<', chr(92) + 'u003c')};
 window.__COURSE__ = {_json.dumps(course_label, ensure_ascii=False).replace('<', chr(92) + 'u003c')};</script>
 <script>{_NET_JS}</script>
+<script>{billing_ui.JS}</script>
 <script>{_SURVEY_JS}</script>
 <script>{selfstudy_ui.NOTES_JS}</script>
 <script>{page_guide_ui.JS}</script>

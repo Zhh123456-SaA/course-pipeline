@@ -124,15 +124,15 @@ def plan_diagram(question, answer):
 
 def annotate_image(path, question, answer):
     import engine
-    engine.settings()
-    from src.vision import VisionClient
-    vision = VisionClient(engine.settings())
+    vision = engine.vision_client()
     if not vision.enabled:
         return None
     got = vision.followup(path,
         "为这轮讲解给原图添加辅助标注。只有看得清并与回答直接相关的结构才标。"
         "坐标按整张输入原图归一化；可以给细胞器轮廓、边界、箭头和编号。"
         "不改画原图，不标看不清或原图不存在的结构。原图不适合这轮讲解则 ok=false。"
+        "仅主题相同不算相关：必须能对照本轮问题和回答中的具体位置、方向、变量或因果步骤。"
+        "物理图的边界条件与变量含义必须一致，图上不存在的力、速度或坐标不能补画。"
         "不要输出 shapes，它仅用于另画示意图。\n" + PLAN_RULES + "\n" + _context(question, answer))
     return engine.parse_json(got.get("explanation") or "")
 
@@ -224,6 +224,8 @@ def rebuild_asset(course_dir, sha):
     """历史页请求丢失的派生图时，从账本规则恢复；不调用模型。"""
     if not re.fullmatch(r"[a-f0-9]{40}", sha):
         return False
+    import subscription_images
+    if subscription_images.rebuild(course_dir,sha):return True
     entries = webimg.load_ledger(course_dir).get("presentations") or {}
     for entry in entries.values():
         for recipe, image in zip(entry.get("recipes") or [], (entry.get("result") or {}).get("images") or []):
@@ -236,14 +238,14 @@ def rebuild_asset(course_dir, sha):
 
 
 def find_for_answer(course_dir, course, query, question, answer, *, force=False,
-                    finder=None, planner=None, annotator=None):
-    """找图后至多标注两张；没有适合的图则规划一张示意图。缓存绑定当前回答。"""
+                    finder=None, planner=None, annotator=None, mode='auto'):
+    """缓存绑定当前回答；search只核对一张，diagram只画图，auto兼容旧调用。"""
     finder, planner, annotator = finder or webimg.find_images, planner or plan_diagram, annotator or annotate_image
     answer = str(answer or "").strip()
     # 老调用没有当前回答时维持兼容；不能凭空宣称图文已匹配。
     if not answer:
         return finder(course_dir, course, query, concept=question, force=force)
-    key = hashlib.sha1(json.dumps([VERSION, query, question, answer], ensure_ascii=False).encode("utf-8")).hexdigest()
+    key = hashlib.sha1(json.dumps([VERSION, query, question, answer]+([] if mode=='auto' else [mode]), ensure_ascii=False).encode("utf-8")).hexdigest()
     ledger = webimg.load_ledger(course_dir)
     cached = (ledger.get("presentations") or {}).get(key)
     if cached and not force:
@@ -255,7 +257,7 @@ def find_for_answer(course_dir, course, query, question, answer, *, force=False,
         except (OSError, ValueError, KeyError):
             pass
 
-    base = finder(course_dir, course, query, concept=question, force=force)
+    base = finder(course_dir, course, query, concept=question, force=force) if mode!='diagram' else {'images':[]}
     pictures, recipes, issues = [], [], []
 
     def keep(plan, kind, original=None):
@@ -275,7 +277,7 @@ def find_for_answer(course_dir, course, query, question, answer, *, force=False,
             meta.update(url="", domain="", license="", author="AI 教学示意图")
         pictures.append(meta); recipes.append(recipe)
 
-    for original in (base.get("images") or [])[:2]:
+    for original in (base.get("images") or [])[:(1 if mode=='search' else 2)]:
         try:
             if re.search(r"\bnd\b|no.?deriv", original.get("license") or "", re.I):
                 continue
@@ -285,7 +287,7 @@ def find_for_answer(course_dir, course, query, question, answer, *, force=False,
                 keep(plan, "annotated", original)
         except Exception as exc:
             issues.append(type(exc).__name__)
-    if not pictures:
+    if not pictures and mode!='search':
         try:
             plan = normalize_plan(planner(question, answer), answer, "generated")
             if plan["shapes"] and plan["annotations"]:
@@ -295,7 +297,14 @@ def find_for_answer(course_dir, course, query, question, answer, *, force=False,
         except Exception as exc:
             issues.append(type(exc).__name__)
     if not pictures:
-        return {**base, "visual_error": "配图注解暂未生成" + ("：" + ", ".join(issues) if issues else "")}
+        result={**base,'ok':False,'images':[],'query':query,'search_links':webimg.manual_search_links(question or query),
+            'msg':'没有找到能对应本轮疑问的辅助图；可继续看原课件，或主动选择画示意图。',
+            "visual_error": "配图注解暂未生成" + ("：" + ", ".join(issues) if issues else "")}
+        if mode=='auto':return {**base,'visual_error':result['visual_error']}
+        ledger=webimg.load_ledger(course_dir)
+        ledger.setdefault('presentations',{})[key]={'recipes':[],'result':result}
+        webimg.save_ledger(course_dir,ledger)
+        return result
     result = {**base, "ok": True, "cached": False, "images": pictures, "query": query,
               "msg": "", "search_links": webimg.manual_search_links(question or query)}
     # finder 可能刚写过检索缓存，必须现读后合并，不能覆盖它。

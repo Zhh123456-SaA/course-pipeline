@@ -5,6 +5,7 @@ import threading
 from pathlib import Path
 
 import engine
+import billing
 from ledger import atomic_write_json, content_hash, load_json, sha256_file
 import selfstudy
 import video_materials
@@ -69,6 +70,7 @@ def read(lib, payload):
         if thread.get('tid') == f'guide:p{page}':
             conversation = [{'q': t.get('q') or '', 'a': t.get('a') or ''} for t in thread.get('turns', [])]
     return {'ok': True, 'page': page, 'guide': public(stored), 'stale': stale,
+            'billing': billing.receipts(lib).get(stored.get('billing_id')) if stored else None,
             'answer': answer, 'reference': stored['check_reference'] if answer and stored else '',
             'clips': video_materials.page_clips(lib, payload), 'conversation': conversation}
 
@@ -110,6 +112,7 @@ def _normalize(raw, visual_ok):
     return out
 
 
+@billing.tracked('本页导读')
 def generate(lib, payload, *, reader=None, chat=None):
     # 同一页相同材料重复点击直接返回已有稿；模型失败不写入，也不自动重试。
     with LOCK:
@@ -144,6 +147,7 @@ def generate(lib, payload, *, reader=None, chat=None):
         if evidence(lib, payload)[4] != fingerprint:
             raise ValueError('生成期间材料发生变化，请重新生成；本次没有保存')
         data = _load(root)
+        if billing.receipts(lib).get(billing.current_id()):result['billing_id']=billing.current_id()
         data['guides'][key] = result
         atomic_write_json(path(root), data)
     return {**read(lib, payload), 'cached': False}

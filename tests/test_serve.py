@@ -436,8 +436,8 @@ check("没有骨架的课返回空表、不炸", V.kcs_flat(KCSDIR, "没有这�
 #   **必须先调一次 engine.settings()** —— 是它把真源目录加进 sys.path 的。
 #   顺序反了会 ModuleNotFoundError，整条"读框"静默失败，AI 又只能拿整页瞎问。
 _src = __import__("inspect").getsource(V.read_region)
-check("★ read_region：先取 settings（顺带把真源加进 sys.path）再 import 视觉类",
-      _src.index("engine.settings()") < _src.index("from src.vision import"),
+check("★ read_region：先取 settings，再通过带预算计量的视觉工厂调用",
+      _src.index("engine.settings()") < _src.index("engine.vision_client(settings)"),
       "顺序反了会 ModuleNotFoundError")
 check("★ read_region：没有 rect 时明确拒绝、不炸", not V.read_region(ROOT, "x", 1, None, "", "").get("ok"))
 check("★ read_region：rect 长度不对也拒绝", not V.read_region(ROOT, "x", 1, [1, 2], "", "").get("ok"))

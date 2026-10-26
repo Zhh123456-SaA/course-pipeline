@@ -69,6 +69,8 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import engine
+import billing
+import visual_cache
 import catalog
 import design
 import design_ui
@@ -84,6 +86,7 @@ import topic_tutor
 import ui
 import webimg
 import illustrations
+import subscription_images
 import workbench
 import selfstudy
 import selfstudy_ui
@@ -383,7 +386,8 @@ def read_region(library_root: str, course: str, page: int, rect: list,
         tmp_dir = os.path.join(library_root, course, "study", "crops")
         os.makedirs(tmp_dir, exist_ok=True)
         import hashlib
-        source_tag = hashlib.sha256(full.encode('utf-8')).hexdigest()[:16]
+        from ledger import sha256_file
+        source_tag = sha256_file(full)[:16]
         cp = os.path.join(tmp_dir, f"{source_tag}_p{page}_{box[0]}_{box[1]}_{box[2]}_{box[3]}.png")
         if not os.path.isfile(cp):
             crop.save(cp)
@@ -396,19 +400,22 @@ def read_region(library_root: str, course: str, page: int, rect: list,
         #   反过来先 import `src.vision` 会 ModuleNotFoundError（实测踩到：
         #   "读框里内容"整条静默失败，AI 只能拿整页文字瞎问）。
         settings = engine.settings()
-        from src.vision import VisionClient        # noqa: PLC0415
-        vc = VisionClient(settings)
+        vc = engine.vision_client(settings)
         if single_attempt:
             from dataclasses import replace
             vc._llm.settings = replace(vc._llm.settings, llm_retries=0)
         if not vc.enabled:
             return {"ok": False, "msg": "没有配置视觉后端（读不了框里的内容）"}
-        r = vc.explain_region(cp, page_text=page_text[:1500],
-                              question=question or "这里在讲什么？", page_no=page)
-        return {"ok": True, "crop": cp,
+        def load():
+            r = vc.explain_region(cp, page_text=page_text[:1500],
+                question="只转写可见文字、公式和标记，描述箭头、方向与位置；具体学习问题由下一步回答。", page_no=page)
+            return {"ok": True,
                 "transcript": (r.get("transcript") or "").strip(),
                 "latex": (r.get("latex") or "").strip(),
                 "explanation": (r.get("explanation") or "").strip()}
+        result=visual_cache.read(os.path.join(library_root,course),full,box,
+            settings.vision.model if hasattr(settings,'vision') else 'fixture',page_text[:1500],load)
+        return {**result,'crop':cp}
     except Exception as e:  # noqa: BLE001
         traceback.print_exc()
         return {"ok": False, "msg": f"{type(e).__name__}: {e}"}
@@ -439,6 +446,7 @@ def seed_hist(library_root: str, lesson: str, tid: str) -> list[dict]:
     return out
 
 
+@billing.tracked('问答')
 def ask_once(library_root: str, payload: dict) -> dict:
     """一次追问。返回 `{ok, text, stalls, gave_answer, tid}`。
 
@@ -484,6 +492,12 @@ def ask_once(library_root: str, payload: dict) -> dict:
     # 子对话编号：客户端给（同一个框 = 同一段对话）；没给就按"节+页"兜底，
     # 这样旧版页面照样能用，只是粒度粗一点。
     tid = str(payload.get("tid") or "").strip() or f"{sid}:p{page}"
+    active_bill=billing.CURRENT.get()
+    if active_bill:
+        active_bill.metadata.update(lesson=lesson,tid=tid,page=page)
+        previous=next((r for r in reversed(study.ladder_of(cdir,lesson))
+            if r.get('tid')==tid and r.get('p')==page and r.get('q')==question and r.get('billing_id')),None)
+        if previous:active_bill.reuse(previous['billing_id'])
 
     with _LOCK:
         sess = _SESSIONS.get(sid)
@@ -562,8 +576,7 @@ def ask_once(library_root: str, payload: dict) -> dict:
         return {"ok": False, "msg": f"{type(e).__name__}: {e}"}
 
     text = engine.strip_think(text or "").strip()
-    # ★ 自动配图：模型自报的 `【图】<检索词>` 从正文里**剥出来**（正文/账本都不留它），
-    #   检索词回给页面，由页面去 /api/find-image 找图（判据 .ai-memory/web-images-req.md）。
+    # 只保留模型建议的检索词；页面必须主动请求后才能找图。
     text, img_query = webimg.hint_of(text)
     stalls = sum(1 for h in hist if h.get("role") == "user" and h.get("stall"))
     # ★ 有没有"真的讲了"**看文本**，不看"这一轮是不是被强制要求讲" ——
@@ -598,6 +611,43 @@ def ask_once(library_root: str, payload: dict) -> dict:
                                "page": page, "scope": "page" if rect == [0, 0, 100, 100] else "selection"},
             "saved": persisted,
             "answer_key": hashlib.sha1(text.encode("utf-8")).hexdigest()}
+
+
+_IMAGE_REQUEST_LOCK = threading.RLock()
+
+
+@billing.tracked('辅助图搜索')
+def find_question_image(library_root,payload):
+    # 同时点两次时，后一次复用前一次结果，避免重复视觉费及覆盖图片账本。
+    with _IMAGE_REQUEST_LOCK:
+        return _find_question_image(library_root,payload)
+
+
+def _find_question_image(library_root,payload):
+    if payload.get('manual') is not True:
+        return {'ok':False,'deferred':True,'images':[],'msg':'辅助图已改为按需准备，请主动选择找图或画示意图。'}
+    course=str(payload.get('course') or '')
+    root=str(selfstudy.course_dir(library_root,course))
+    lesson=str(payload.get('lesson') or '');page=int(payload.get('page') or 0)
+    tid=str(payload.get('tid') or '');question=str(payload.get('concept') or '')
+    query=str(payload.get('query') or question).strip()[:200]
+    answer=illustrations.answer_of(root,lesson,page,tid,question,str(payload.get('answer_key') or ''))
+    if not answer:return {'ok':False,'images':[],'msg':'请先保存当前回答，再为这一轮准备辅助图。'}
+    mode=payload.get('mode') or 'search'
+    if mode=='subscription':return subscription_images.prepare(question,answer,course,page)
+    if mode=='import-subscription':
+        got=subscription_images.import_image(root,question,answer,payload.get('data_url'))
+        images=[webimg.image_payload(course,it) for it in got['images']]
+        study.append_images(root,lesson,page,tid,query,images)
+        return {**got,'images':images,'msg':'订阅图片已导入本题；本次本地导入不调用付费模型。'}
+    if mode not in ('search','diagram'):return {'ok':False,'images':[],'msg':'GPT已改为订阅内置生图，请使用订阅入口；不会调用OpenAI API。'}
+    if mode=='diagram' and billing.CURRENT.get():billing.CURRENT.get().label='生成示意图'
+    def finder(cdir,cname,term,**kwargs):
+        return webimg.find_images(cdir,cname,term,**kwargs,limit=1,gate=lambda *_:None)
+    got=illustrations.find_for_answer(root,course,query,question,answer,force=payload.get('force') is True,finder=finder,mode=mode)
+    images=[webimg.image_payload(course,it) for it in got.get('images',[])[:1]]
+    if got.get('ok') and images:study.append_images(root,lesson,page,tid,query,images)
+    return {**got,'images':images}
 
 
 # ---------------------------------------------------------------- 账本写入
@@ -681,7 +731,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"ok": False, "msg": "非法路径"}, 400)
         p = os.path.join(root, *rel.split("/"))
         if not os.path.isfile(p):
-            generated = re.fullmatch(r"([^/]+)/assets/web/([a-f0-9]{40})\.svg", rel)
+            generated = re.fullmatch(r"([^/]+)/assets/web/([a-f0-9]{40})\.(?:svg|png|jpg|webp)", rel)
             if generated:
                 illustrations.rebuild_asset(os.path.join(root, generated.group(1)), generated.group(2))
         if not os.path.isfile(p):
@@ -953,6 +1003,8 @@ class Handler(BaseHTTPRequestHandler):
                                    "marks": study.marks_of(root4, lesson4)})
             # 子对话：用户原话「我希望制作成**子对话**的形式……可以之后再调出来读」。
             # 同一段对话的来回拼回一起，连标题（第一个问题）和轮数一起给出去。
+            if path == '/api/budget':
+                return self._json({'ok':True,'budget':billing.status(self.library_root)})
             if path == "/api/threads":
                 q = urllib.parse.parse_qs(parsed.query)
                 course3 = (q.get("course") or [self.course or ""])[0]
@@ -960,8 +1012,10 @@ class Handler(BaseHTTPRequestHandler):
                 root3 = os.path.join(self.library_root, course3) if course3 \
                     else self.library_root
                 threads3 = study.threads_of(root3, lesson3)
+                costs=billing.receipts(self.library_root)
                 for thread3 in threads3:
                     for turn3 in thread3["turns"]:
+                        turn3['billing']=costs.get(turn3.get('billing_id') or '')
                         turn3["images"] = [webimg.image_payload((thread3.get("lesson") or "").split(":")[0], it)
                                            for it in turn3.get("images") or []]
                 return self._json({"ok": True, "threads": threads3})
@@ -1019,11 +1073,18 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:  # noqa: N802
         path = urllib.parse.urlparse(self.path).path
+        if path=='/api/find-image' and int(self.headers.get('Content-Length') or 0)>23*1024*1024:
+            return self._json({'ok':False,'msg':'图片或请求超过大小限制'},413)
         if path.startswith('/api/study-'):
             return self._selfstudy_post(path)
         payload = self._body()
         course = str(payload.get("course") or self.course or "")
         try:
+            if path=='/api/budget-opening':
+                origin=self.headers.get('Origin')
+                if origin and urllib.parse.urlparse(origin).netloc!=self.headers.get('Host'):
+                    return self._json({'ok':False,'msg':'请从学习库页面操作'},403)
+                return self._json(billing.set_opening(self.library_root,payload))
             if path == "/api/mark":
                 return self._json(record(path, "mark", payload,
                                          os.path.join(self.library_root, course)))
@@ -1062,33 +1123,7 @@ class Handler(BaseHTTPRequestHandler):
             #   搜 → 白名单 → 真下载 → 内容寻址落盘 → 视觉闸门 → 记账本。
             #   图存进**用户自己的库**（<课程>/assets/web/），所以断网也看得见。
             if path == "/api/find-image":
-                root9 = os.path.join(self.library_root, course) if course \
-                    else self.library_root
-                lesson9 = str(payload.get("lesson") or "")
-                page9 = int(payload.get("page") or 0)
-                tid9 = str(payload.get("tid") or "")
-                q9 = str(payload.get("query") or "").strip()
-                concept9 = str(payload.get("concept") or "").strip()
-                # ★ 看图写检索词（判据 §7.3 第 4 条）：有那一页的页图时，让多模态看一眼，
-                #   它写的词**优先于**文本模型猜的词（真跑证明纯文本猜词容易偏题）。
-                #   页图没有/判不了 → 照样用原来的词，不让这一环把功能拖死。
-                page_img = page_image(self.library_root, course, page9, stem=study.stem_of(lesson9)) \
-                    if (course and page9) else ""
-                retry9 = payload.get("force") is True
-                answer9 = illustrations.answer_of(root9, lesson9, page9, tid9, concept9,
-                                                  str(payload.get("answer_key") or ""))
-                def find9(cdir, cname, query, **kwargs):
-                    if page_img and not (retry9 and query):
-                        query = webimg.query_from_image(page_img, concept9 or query) or query
-                    return webimg.find_images(cdir, cname, query, **kwargs)
-                got9 = illustrations.find_for_answer(root9, course, q9, concept9, answer9,
-                                                      force=retry9, finder=find9)
-                imgs = [webimg.image_payload(course, it) for it in got9.get("images") or []]
-                # 挂进账本：页面、Obsidian 笔记、Anki 卡片**三处读同一份**
-                if got9.get("ok") and imgs and lesson9:
-                    study.append_images(root9, lesson9, page9, tid9,
-                                        got9.get("query") or "", imgs)
-                return self._json({**got9, "images": imgs})
+                return self._json(find_question_image(self.library_root,payload))
             # 🧪 跑靶子的一条检查（**只跑 targets.py 里白名单的命令**，跑完比对目录指纹）。
             #    带上 course 是为了让 library_root 一致；靶子目录从 <库>\.targets.json 解析。
             if path == "/api/check":
@@ -1120,7 +1155,7 @@ class Handler(BaseHTTPRequestHandler):
                         return self._json({"ok": False, "msg": "请从学习库页面操作"}, 403)
                     return self._json(topic_tutor.respond(self.library_root, payload))
                 except ValueError as exc:
-                    return self._json({"ok": False, "msg": str(exc)})
+                    return self._json({"ok": False, "msg": str(exc),'billing':getattr(exc,'billing',None)})
             if path == "/api/ask":
                 # ★ 给 ask_once 的是**库根**（不是 <库>/<课程>）：页图那条路要它。
                 #   账本目录由 ask_once 自己按 course 算（见它的说明）。
@@ -1183,7 +1218,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"ok": False, "msg": "未知接口"}, 404)
         except Exception as exc:  # noqa: BLE001
             traceback.print_exc()
-            return self._json({"ok": False, "msg": f"{type(exc).__name__}: {exc}"}, 500)
+            return self._json({"ok": False, "msg": f"{type(exc).__name__}: {exc}",'billing':getattr(exc,'billing',None)}, 500)
 
     def _selfstudy_post(self, path: str) -> None:
         try:
@@ -1217,7 +1252,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({'ok': False, 'msg': '未知接口'}, 404)
             return self._json(result, 409 if result.get('conflict') else 200)
         except (ValueError, TypeError, OSError) as exc:
-            return self._json({'ok': False, 'msg': str(exc)}, 400)
+            return self._json({'ok': False, 'msg': str(exc),'billing':getattr(exc,'billing',None)}, 400)
         except Exception:
             return self._json({'ok': False, 'msg': '操作未完成，请检查文件、模型配置或稍后重试'}, 500)
 

@@ -233,6 +233,7 @@ class Illustrations(unittest.TestCase):
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
         base = f"http://127.0.0.1:{server.server_address[1]}"
         payload = {"course": "sandbox", "lesson": lesson, "page": 3, "tid": "thread",
+                   "manual": True, "mode": "diagram",
                    "query": "cell", "concept": QUESTION, "answer_key": hashlib.sha1(ANSWER.encode()).hexdigest()}
         try:
             with patch.object(webimg, "find_images", side_effect=self.empty), \

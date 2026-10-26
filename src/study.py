@@ -296,12 +296,20 @@ def append_ladder(library_root: str, lesson: str, page: int, question: str,
            (answer or "").strip())
     for x in lst:
         if (x.get("p"), x.get("tid") or "", x.get("q"), x.get("a")) == key:
+            import billing
+            op=billing.CURRENT.get()
+            # 旧问答重复得到相同答案时，只补关联本次实际调用费用，保留原回答。
+            if op and not x.get('billing_id') and billing.receipts(op.lib).get(op.id):
+                x['billing_id']=op.id
+                save_study(library_root,data)
             return
     one = {"p": int(page or 0), "tid": (tid or "").strip(),
            "q": question.strip(), "a": (answer or "").strip(),
            "stalls": int(stalls or 0), "gave_answer": bool(gave_answer),
            "stall": bool(stall), "sel": (sel or "").strip()[:2000],
            "at": _now()}
+    import billing
+    if billing.current_id():one['billing_id']=billing.current_id()
     if backfill:
         one["backfill"] = True
     lst.append(one)
@@ -413,7 +421,7 @@ def append_images(library_root: str, lesson: str, page: int, tid: str, query: st
                     "gate": it.get("gate"),
                     "at": str(it.get("at") or _now()),
                     **{k: str(it[k])[:600] for k in ("license", "author", "source_page", "kind", "guide",
-                                                      "original_sha1", "original_ext", "question", "answer_key") if it.get(k)},
+                                                      "original_sha1", "original_ext", "question", "answer_key", "origin") if it.get(k)},
                     "notes": [{k: str(note.get(k) or "")[:240] for k in ("label", "explanation", "quote")}
                               for note in (it.get("notes") or [])[:6] if isinstance(note, dict)]})
         n += 1
@@ -526,6 +534,7 @@ def threads_of(root: str, lesson: str = "") -> list[dict]:
                   "backfill": bool(x.get("backfill")),
                   "gave_answer": bool(x.get("gave_answer"))} for x in g]
         for index, (turn, row) in enumerate(zip(turns, g)):
+            if row.get('billing_id'):turn['billing_id']=row['billing_id']
             turn["images"] = [pic for pic in pictures
                               if pic.get("lesson") == key[0] and int(pic.get("p") or 0) == int(row.get("p") or 0)
                               and (pic.get("tid") or f"@p{pic.get('p') or 0}") == key[1]

@@ -7,6 +7,7 @@ import re
 import threading
 
 import engine
+import billing
 import generate
 import kcs
 import selfstudy
@@ -73,7 +74,7 @@ def _state(root, lesson):
     state["turns"] = [{"id": r["tutor_request"], "kind": r.get("tutor_kind", "ask"),
                        "section": r.get("tutor_section", "unit"), "target": r.get("tutor_target", ""),
                        "review_id": r.get("tutor_review", ""), "selection": r.get("sel", ""),
-                       "q": r["q"], "a": r["a"], "at": r.get("at", "")}
+                       "q": r["q"], "a": r["a"], "at": r.get("at", ""),'billing_id':r.get('billing_id','')}
                       for r in rec.get("ladder", []) if r.get("tutor_request")]
     return state
 
@@ -88,8 +89,10 @@ def public_state(state):
 
 def initial(lib, course, uid):
     root, lesson, chapter = scope(lib, course, uid)
+    state=public_state(_state(root,lesson));costs=billing.receipts(lib)
+    for turn in state['turns']:turn['billing']=costs.get(turn.get('billing_id') or '')
     return {"course": course, "unit": uid, "sections": sections(chapter),
-            "state": public_state(_state(root, lesson))}
+            "state":state}
 
 
 def _save_state(root, lesson, state):
@@ -102,6 +105,8 @@ def _save_state(root, lesson, state):
 def _model(chat, prompt):
     try:
         text, _ = chat(SYSTEM, prompt, max_tokens=1800)
+    except billing.BudgetError:
+        raise
     except Exception as exc:
         raise ValueError("导师请求未完成，请稍后重试；本次未写入反馈") from exc
     try:
@@ -110,6 +115,7 @@ def _model(chat, prompt):
         raise ValueError("导师回复格式不完整，本次未记入反馈；可以重试") from exc
 
 
+@billing.tracked('专题答疑')
 def respond(lib, payload, *, chat=None):
     if not isinstance(payload, dict):
         raise ValueError("请求必须是对象")
@@ -236,6 +242,8 @@ def respond(lib, payload, *, chat=None):
             turn = {"id": rid, "kind": "attempt", "section": section, "q": q, "a": a,
                     "target": review["target"], "at": now, "review_id": review["id"]}
         turns.append(turn)
+        turn['billing_id']=billing.current_id()
+        turn['billing']=billing.receipts(lib).get(billing.current_id())
         state.setdefault("operations", {})[rid] = {"signature": signature}
         # 网络请求后重新读最新账本，只替换本模块作用域，保留期间的笔记/设计写入。
         data = study.load_study(root)
@@ -246,6 +254,6 @@ def respond(lib, payload, *, chat=None):
             "tid": f"tutor-{uid}-{section}", "q": q, "a": a, "at": now,
             "sel": selection, "stalls": 0, "gave_answer": action != "review" and len(a) >= 30,
             "tutor_request": rid, "tutor_kind": action, "tutor_section": section,
-            "tutor_target": turn["target"], "tutor_review": turn.get("review_id", "")})
+            "tutor_target": turn["target"], "tutor_review": turn.get("review_id", ""),'billing_id':billing.current_id()})
         study.save_study(root, data)
         return {"ok": True, "state": public_state(state)}

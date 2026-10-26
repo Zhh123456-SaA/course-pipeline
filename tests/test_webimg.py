@@ -805,13 +805,13 @@ _src_run = open(os.path.join(PROJ, "run.py"), encoding="utf-8").read()
 _me = open(os.path.join(PROJ, "src", "webimg.py"), encoding="utf-8").read()
 check("★ 服务端有 /api/find-image（找图 + 挂账本）",
       '"/api/find-image"' in _src_serve and "webimg.find_images(" in _src_serve)
-check("★ 服务端**先用页图写检索词**，再拿它去搜（看图写词优先于文本猜词）",
-      "webimg.query_from_image(" in _src_serve and _src_serve.index(
-          "webimg.query_from_image(") < _src_serve.index("webimg.find_images("))
+check("★ 预算模式不为检索词再付费读图；候选处理限制一张",
+      "webimg.query_from_image(" not in _src_serve and "limit=1,gate=lambda *_:None" in _src_serve)
 check("★ 找到的图会挂进账本（笔记与卡片才有得读）",
       "study.append_images(" in _src_serve)
-check("★ 页面会自动去要图（不用你点按钮）",
-      "/api/find-image" in _src_les and "findImages(" in _src_les)
+check("★ 页面只提供主动配图入口，默认不为每个回答自动找图",
+      "/api/find-image" in _src_les and "offerImageTools(costNode || wait" in _src_les
+      and 'manual: true' in _src_les)
 check("★ 图一律 createElement/textContent（模型给的东西永不当代码）",
       "figureOf" in _src_les and "im.src = it.src" in _src_les
       and "innerHTML" not in _src_les.split("function figureOf")[1][:700])

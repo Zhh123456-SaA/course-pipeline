@@ -52,7 +52,21 @@ def settings():
 def client():
     _ensure_path()
     from src.llm import LLMClient  # noqa: PLC0415
-    return LLMClient(settings())
+    import billing
+    import libroot
+    return billing.attach(LLMClient(settings()), 'text', libroot.resolve(os.path.dirname(HERE)))
+
+
+def vision_client(settings_value=None):
+    """视觉调用也经同一预算闸门，沿用现有传输与模型配置。"""
+    import billing
+    import libroot
+    configured=settings_value or settings()
+    _ensure_path()
+    from src.vision import VisionClient
+    result=VisionClient(configured)
+    result._llm=billing.attach(result._llm,'vision',libroot.resolve(os.path.dirname(HERE)))
+    return result
 
 
 def model_name() -> str:
@@ -90,6 +104,7 @@ def chat(system: str, user: str, *, max_tokens: int = 4096,
     meta = {
         "model": res.model or model_name(),
         "tokens": int((res.usage or {}).get("total_tokens") or 0),
+        "usage": dict(res.usage or {}),
         "finish_reason": res.finish_reason,
         "truncated": res.truncated,
         "elapsed_s": round(res.elapsed_s, 1),

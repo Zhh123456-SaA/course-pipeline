@@ -17,7 +17,10 @@ const threads=[{tid:'m1-10_20_30_40',page:1,title:marks[0].q,n:1,turns:[{q:marks
   {tid:'m1-55_20_25_30',page:1,title:marks[1].q,n:1,turns:[{q:marks[1].q,a:'这是另一段独立对话。'}]},
   {tid:'guide:p1',page:1,title:'本页整体怎么理解？',n:1,turns:[{q:'本页整体怎么理解？',a:'先定位结构，再看各自作用。'}]}];
 const errors=[],calls=[],pending=[];
-let failed=false;
+const budget={month:'2026-10',limit_yuan:20,used_yuan:1.2,remaining_yuan:18.8,notice:'隔离验收材料，费用为模拟数据'};
+const receipt={id:'fixture-bill',amount_yuan:.0123,new_amount_yuan:.0123,calls:2,uncertain_calls:0,
+  components:[{kind:'text',amount_yuan:.0023},{kind:'vision',amount_yuan:.01}],budget};
+let failed=false,questionNumber=0;
 try {
  const context=await browser.newContext({viewport:{width:1440,height:1000}});
  const page=await context.newPage();
@@ -28,6 +31,7 @@ try {
   calls.push({path:u.pathname,body});
   const json=data=>route.fulfill({json:{ok:true,...data}});
   if(u.pathname==='/api/ping')return json({engine:true});
+  if(u.pathname==='/api/budget')return json({budget});
   if(u.pathname==='/api/marks')return json({marks});
   if(u.pathname==='/api/threads')return json({threads});
   if(u.pathname==='/api/ladder')return json({ladder:[]});
@@ -35,16 +39,33 @@ try {
   if(u.pathname==='/api/study-note-read')return json({note:null});
   if(u.pathname==='/api/ask'){
    if(failed)return json({ok:false,msg:'模拟失败，保留草稿'});
+   const bill={...receipt,id:'fixture-bill-'+(++questionNumber)};
    pending.push(async()=>{
-    const th=threads.find(t=>t.tid===body.tid);if(th){th.turns.push({q:body.question,a:'稍晚到达的整页回答'});th.n=th.turns.length;}
-    await json({tid:body.tid,text:'稍晚到达的整页回答',saved:true,visual_context:{ok:true}});
+    const th=threads.find(t=>t.tid===body.tid);if(th){th.turns.push({q:body.question,a:'稍晚到达的整页回答',billing:bill});th.n=th.turns.length;}
+    await json({tid:body.tid,text:'稍晚到达的整页回答',saved:true,visual_context:{ok:true},img_query:'cell nucleus',billing:bill});
    });return;
+  }
+  if(u.pathname==='/api/find-image'){
+   assert.equal(body.manual,true);assert.ok(['search','subscription','import-subscription'].includes(body.mode));
+   const kept={...receipt,id:body.billing_parent,amount_yuan:.0323,new_amount_yuan:0,
+    components:[...receipt.components,{kind:'image',amount_yuan:.02}]};
+   const turn=threads.find(t=>t.tid===body.tid)?.turns.at(-1);if(turn)turn.billing=kept;
+   if(body.mode==='subscription')return json({subscription:true,images:[],prompt:'只生成当前问题的教学示意图。使用已有订阅额度，额度不足就停止，禁止API。',
+    msg:'已准备，尚未生成图片。复制到订阅会话，再导回本题。',quota_note:'订阅额度以ChatGPT/Codex显示为准。',billing:kept});
+   if(body.mode==='import-subscription'){
+    assert.match(body.data_url,/^data:image\/png;base64,/);
+    if(turn)turn.images=[image];
+    return json({subscription:true,images:[image],msg:'订阅图片已导入本题；此次新增API费用0元。',billing:kept});
+   }
+   return json({images:[image],billing:{...kept,new_amount_yuan:.02,
+    components:[...receipt.components,{kind:'image',amount_yuan:.02}]}});
   }
   return json({note:null,ladder:[],kcs:[]});
  });
  await page.goto(url);await page.waitForFunction(()=>window.__threads?.length===3);
  assert.equal(await page.locator('.tabs button').count(),4);
  assert.equal(await page.locator('#qbox').count(),1);
+ assert.match(await page.locator('#budget-summary').innerText(),/1.2000.*20/);
  assert.match(await page.locator('#qctx').innerText(),/整页/);
  assert.equal(calls.filter(c=>c.path==='/api/ask'||c.path==='/api/study-guide-generate').length,0);
  assert.match(await page.locator('#ladderflow').innerText(),/先定位结构/,'opening restores the existing page conversation');
@@ -97,6 +118,42 @@ try {
  failed=true;await page.locator('#qsend').click();
  await page.waitForFunction(()=>document.querySelector('#ladderflow').textContent.includes('模拟失败'));
  assert.equal(await page.locator('#qbox').inputValue(),'另一段的新草稿','failed request restores the input');
+ failed=false;
+ await page.locator('#qbox').fill('只解释这个变量的方向');await page.locator('#qsend').click();
+ await page.waitForFunction(()=>document.querySelector('#qsend').disabled);
+ await pending.shift()();await page.waitForFunction(()=>!Object.keys(window.__pendingTids||{}).length);
+ assert.equal(calls.filter(c=>c.path==='/api/find-image').length,0,'answers must never automatically search for images');
+ assert.match(await page.locator('#ladderflow').innerText(),/本题API累计估算.*0.0123/);
+ await page.getByRole('button',{name:'找一张辅助图',exact:true}).last().click();
+ try { await page.waitForFunction(()=>document.querySelector('#ladderflow').textContent.includes('0.0323'),{},{timeout:5000}); }
+ catch(e){ await page.screenshot({path:path.join(output,'cost-failure.png')});console.error(JSON.stringify({errors,calls:calls.slice(-5),flow:await page.locator('#ladderflow').innerText()}));throw e; }
+ assert.equal(calls.filter(c=>c.path==='/api/find-image').length,1,'one explicit click creates one image request');
+ await page.getByRole('button',{name:'GPT订阅画图',exact:true}).last().click();
+ await page.waitForFunction(()=>!document.querySelector('#ladderflow .image-actions button:disabled'));
+ assert.equal(calls.filter(c=>c.path==='/api/find-image').at(-1).body.mode,'subscription');
+ assert.match(await page.getByLabel('复制到订阅会话的画图内容').last().inputValue(),/已有订阅/);
+ assert.equal(await page.getByLabel('复制到订阅会话的画图内容').last().getAttribute('readonly'),'');
+ const handoff=page.locator('#ladderflow .subscription-handoff').last();
+ assert.match(await handoff.innerText(),/尚未生成.*导回/s);
+ assert.equal(await handoff.getByRole('link',{name:'打开ChatGPT'}).getAttribute('href'),'https://chatgpt.com/');
+ const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aF2kAAAAASUVORK5CYII=','base64');
+ await page.getByLabel('导入订阅生成的图片').last().setInputFiles({name:'subscription.png',mimeType:'image/png',buffer:png});
+ await page.waitForFunction(()=>document.querySelector('.subscription-result img'));
+ assert.equal(calls.filter(c=>c.path==='/api/find-image').at(-1).body.mode,'import-subscription');
+ assert.match(await page.locator('#ladderflow [data-billing-id]').last().innerText(),/0.0323.*此次新增 ￥0.0000/);
+ await handoff.scrollIntoViewIfNeeded();
+ await page.screenshot({path:path.join(output,'subscription-handoff.png')});
+ await page.setViewportSize({width:390,height:844});
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'subscription handoff fits a narrow reader');
+ assert.ok(await page.evaluate(()=>{const side=document.getElementById('side').getBoundingClientRect();return !!document.elementFromPoint(40,side.top+75)?.closest('#side');}),'original pages cannot paint over the explanation panel');
+ await page.locator('#reader-width').click();await handoff.scrollIntoViewIfNeeded();
+ await page.screenshot({path:path.join(output,'subscription-mobile.png')});
+ await page.locator('#reader-width').click();
+ await page.setViewportSize({width:1440,height:1000});
+ await page.locator('#ladderflow [data-billing-id]').last().scrollIntoViewIfNeeded();
+ await page.screenshot({path:path.join(output,'cost-panel.png')});
+ await page.reload();await page.waitForFunction(()=>window.__threads?.length===3);
+ assert.match(await page.locator('#ladderflow').innerText(),/本题API累计估算.*0.0323/,'fees survive history recovery');
  await page.setViewportSize({width:390,height:844});
  await page.locator('[data-mkidx="0"]').click();
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'narrow reader has no horizontal overflow');

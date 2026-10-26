@@ -1,6 +1,7 @@
 """原件阅读器的阅读布局与大图窗；不保存内容，不调用模型。"""
 
 CSS = r'''
+main#main{min-height:0;overflow:hidden}
 aside#side{width:clamp(390px,36vw,540px);flex:0 0 clamp(390px,36vw,540px)}
 body.reader-wide aside#side{width:min(66vw,960px);flex-basis:min(66vw,960px)}
 .reader-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;border-bottom:1px solid #30363e}
@@ -47,6 +48,7 @@ dialog#figure-reader{width:calc(100vw - 32px);max-width:1680px;height:calc(100dv
 @media(max-width:760px){
  .wrap{flex-direction:column;height:100dvh}
  main#main{height:40%;min-height:150px;flex:none}
+ main#main .scroller{min-height:0;padding:12px 12px 24px}
  aside#side,body.reader-wide aside#side{width:100%;flex:1;min-height:0;border-left:0;border-top:1px solid #424d58}
  body.reader-wide main#main{display:none}
  .reader-heading{padding:7px 12px}.reader-heading strong{font-size:14px}
