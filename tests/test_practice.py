@@ -233,6 +233,31 @@ class PracticeTests(unittest.TestCase):
         self.assertFalse(P.authorized(self.lib, 'Bearer 非法口令'))
         self.assertTrue(P.authorized(self.lib, 'Bearer ' + P.token(self.lib)))
 
+    def test_unbound_answer_or_question_number_cannot_start_review(self):
+        service = P.Service(str(self.lib), lambda *args: self.fail('no question must not call model'))
+        data = dict(payload(), question='  ', title='第 5 题', source={})
+        with self.assertRaisesRegex(ValueError, '原题'):
+            service.submit(data)
+        self.assertFalse((self.lib / '物理/.ledger/practice.json').exists())
+
+    def test_imported_pdf_page_binds_original_without_retyping_question(self):
+        service = P.Service(str(self.lib), lambda *args: RESULT)
+        data = dict(payload(), question='', source={'file': '附件/题集.pdf', 'page': 3})
+        row = self.wait(service, service.submit(data))
+        self.assertEqual(row['source'], data['source'])
+        self.assertEqual(row['state'], 'done')
+        for page in (0, -1, True, '3'):
+            bad = dict(data, source={'file': '附件/题集.pdf', 'page': page})
+            with self.subTest(page=page), self.assertRaisesRegex(ValueError, '原题'):
+                service.submit(bad)
+
+    def test_separate_question_image_binds_original_without_retyping(self):
+        service = P.Service(str(self.lib), lambda *args: RESULT)
+        data = dict(payload(), question='', source={}, question_image=png())
+        row = self.wait(service, service.submit(data))
+        self.assertEqual(row['state'], 'done')
+        self.assertTrue((self.lib / '物理' / row['snapshot'] / 'question.png').is_file())
+
     def test_render_escapes_untrusted_titles_and_keeps_pending_as_pending(self):
         service = P.Service(str(self.lib), lambda *args: RESULT)
         data = payload(); data['title'] = '<script>alert(1)</script>'

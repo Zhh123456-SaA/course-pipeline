@@ -96,8 +96,39 @@ test('a delayed older response cannot replace feedback for a newer submission of
 });
 
 test('failed capture cannot upload or leave the submit action locked', async () => {
-  const { p } = setup('failed');
-  p.context = async () => ({ course: 'physics' }); p.paint = () => {};
+  const { p, calls } = setup('failed');
+  p.context = async () => ({ course: 'physics', question: 'Solve 2x=4' }); p.paint = () => {};
   p.request = async () => assert.fail('failed save must not upload');
-  await p.submit(); assert.equal(p.sending, false);
+  await p.submit(); assert.equal(p.sending, false); assert.deepEqual(calls, ['save']);
+});
+
+test('a question number alone cannot stand in for the original question', () => {
+  const { p } = setup();
+  assert.equal(p.questionReady({ title: 'Question 5', question: ' ', source: {} }), false);
+  assert.equal(p.questionReady({ source: { file: 'set.pdf', page: 2 } }), true);
+  assert.equal(p.questionReady({ source: { file: 'set.pdf', page: true } }), false);
+  assert.equal(p.questionReady({ question: 'Solve 2x=4' }), true);
+  assert.equal(p.questionReady({ questionImage: 'question.png' }), true);
+});
+
+test('an unbound page opens question settings without exporting or uploading', async () => {
+  const { p } = setup(); let prompted = false;
+  p.context = async () => ({ course: 'physics', title: 'Question 5' }); p.paint = () => {};
+  p.settings = async () => { prompted = true; };
+  p.capture = async () => assert.fail('must bind question before capturing');
+  p.request = async () => assert.fail('must not send an unbound answer');
+  await p.submit(); assert.equal(prompted, true); assert.equal(p.sending, false);
+});
+
+test('a PDF question page is sent with its source page without opening settings', async () => {
+  const { p, view } = setup(); let sent;
+  const source = { file: 'attachments/set.pdf', page: 3 };
+  p.context = async () => ({ course: 'physics', title: 'Question 5', question: '', source });
+  p.paint = () => {}; p.show = () => {}; p.watch = () => {};
+  p.settings = async () => assert.fail('PDF original is already bound');
+  p.keepSnapshot = async () => 'snapshot';
+  p.request = async (path, data) => { sent = data; return { job: { id: 'job', course: 'physics' } }; };
+  await p.submit();
+  assert.deepEqual(sent.source, source); assert.equal(sent.page_file, view.file.path);
+  assert.equal(Buffer.from(sent.answer, 'base64').toString(), 'latest png');
 });

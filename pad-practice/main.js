@@ -25,15 +25,18 @@ class QuestionModal extends Modal {
   onOpen() {
     const root = this.contentEl; root.empty(); root.classList.add('practice-question');
     element(root, 'h2', '这页要校对哪道题');
-    element(root, 'p', '首次填写后会记住；题面和答案写在同一页时，无需另选题图。');
+    const pdf = this.initial.source;
+    element(root, 'p', pdf?.file && Number.isInteger(pdf.page)
+      ? '已关联题集第 ' + pdf.page + ' 页。一页多题时，请在题号中注明当前要校对哪题。'
+      : '先关联原题，再校对手写。导入 PDF 题页会自动关联；独立手写页可填原题或选择题图，保存后会记住。');
     const field = (label, value, tag = 'input') => {
       const node = element(element(root, 'label', label), tag); node.value = value || '';
       node.setAttribute('aria-label', label); return node;
     };
     const course = field('学科', this.initial.course), title = field('题号或名称', this.initial.title);
-    const question = field('题目或补充条件（可留空）', this.initial.question, 'textarea'); question.rows = 4;
+    const question = field('原题文字（没有 PDF 底稿或题图时必填）', this.initial.question, 'textarea'); question.rows = 4;
     const select = element(element(root, 'label', '题图'), 'select'); select.setAttribute('aria-label', '题图');
-    const same = element(select, 'option', '题目就在当前手写页'); same.value = '';
+    const same = element(select, 'option', '不另选题图（PDF 底稿会自动关联）'); same.value = '';
     for (const file of this.app.vault.getFiles().filter(x => x.extension === 'png' && !x.path.startsWith(ROOT + '/')).slice(0, 300)) {
       const option = element(select, 'option', file.path); option.value = file.path;
     }
@@ -41,9 +44,10 @@ class QuestionModal extends Modal {
     button(root, '保存题目设置', () => {
       void this.plugin.guard(async () => {
         if (!course.value.trim() || !title.value.trim()) throw Error('请填写学科和题号');
-        this.plugin.data.pages[this.file] = { course: course.value.trim(), title: title.value.trim(),
-          question: question.value.trim(), questionImage: select.value };
-        await this.plugin.persist(); this.close(); new Notice('已记住，这页写完后点“校对”即可');
+        const values = { course: course.value.trim(), title: title.value.trim(), question: question.value.trim(), questionImage: select.value };
+        if (!this.plugin.questionReady({ ...values, source: this.initial.source })) throw Error('请先填写原题文字或选择题图，题号本身不能代替原题');
+        this.plugin.data.pages[this.file] = values;
+        await this.plugin.persist(); this.close(); this.plugin.refresh(); new Notice('已记住，这页写完后点“校对”即可');
       });
     });
   }
@@ -70,6 +74,10 @@ module.exports = class Practice extends Plugin {
   active() { const view = this.app.workspace.activeLeaf?.view; return view?.getViewType?.() === 'excalidraw' ? view : null; }
   async guard(action) { try { return await action(); } catch (error) { new Notice(error.message, 9000); } }
   persist() { this.writes = (this.writes || Promise.resolve()).catch(() => {}).then(() => this.saveData(this.data)); return this.writes; }
+  questionReady(meta) {
+    return !!(meta.question?.trim() || meta.questionImage ||
+      (typeof meta.source?.file === 'string' && /\.pdf$/i.test(meta.source.file) && Number.isInteger(meta.source.page) && meta.source.page > 0));
+  }
   async context(view) {
     const notebook = this.app.plugins.plugins['learning-pad-notebook'];
     const snapshot = (await notebook?.store.context(view.file.path))?.snapshot;
@@ -129,6 +137,10 @@ module.exports = class Practice extends Plugin {
       file = view.file.path;
       const meta = await this.context(view);
       if (view.file.path !== file) throw Error('提交前已切换页面，请回到题页重新点校对');
+      if (!this.questionReady(meta)) {
+        this.paint('还未关联原题。请先在题目设置中关联题集或题图，再校对手写。');
+        await this.settings(); return;
+      }
       this.paint('正在保存并提交…');
       const snapshot = await this.capture(view);
       await this.keepSnapshot(snapshot);
@@ -198,6 +210,7 @@ module.exports = class Practice extends Plugin {
     this.panel.hidden = false; this.panel.replaceChildren();
     button(this.panel, '收起反馈', () => { this.panel.hidden = true; });
     element(this.panel, 'strong', row ? LABELS[row.result.verdict] : failed ? '未完成校对' : '校对进度');
+    if (row) element(this.panel, 'p', '校对题目：' + row.title, 'practice-result-question');
     element(this.panel, 'p', message);
     if (row) {
       element(this.panel, 'small', '对应这次提交的快照；之后新写的内容尚未校对。AI 建议需核对。');
@@ -229,7 +242,15 @@ module.exports = class Practice extends Plugin {
           else new Notice('这页还没有提交校对');
         }
       });
+      this.binding = button(this.root, '正在读取关联题目…', () => { void this.settings(); });
+      this.binding.className = 'practice-binding';
       this.panel = element(this.root, 'section', undefined, 'practice-feedback'); this.panel.hidden = true;
     }
+    const label = this.binding, file = view.file.path;
+    void this.context(view).then(meta => {
+      if (!label.isConnected || this.owner !== view || view.file.path !== file) return;
+      label.textContent = this.questionReady(meta) ? '当前题目：' + meta.title : '未关联原题 · 点此设置';
+      label.title = label.textContent;
+    }).catch(() => { if (label.isConnected) label.textContent = '题目关联待核对 · 点此设置'; });
   }
 };
