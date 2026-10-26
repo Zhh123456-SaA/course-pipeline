@@ -308,7 +308,7 @@ _JS = """
     if (e.target.closest && e.target.closest("#askpop")) return;
     setTimeout(function(){
       var sel = window.getSelection();
-      var t = sel ? String(sel.toString() || "").replace(/\\s+/g, " ").trim() : "";
+      var t = sel ? String((window.MathText ? window.MathText.selectionSource(sel) : sel.toString()) || "").replace(/\\s+/g, " ").trim() : "";
       if (!t || t.length < 2 || t.length > 300) { hidePop(); return; }
       var node = sel.anchorNode;
       var el = node && node.nodeType === 1 ? node : (node && node.parentElement);

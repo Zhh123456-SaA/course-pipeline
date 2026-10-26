@@ -7,7 +7,7 @@ CSS = '''
 #p-guide .guide-box{border:1px solid #526476;border-radius:9px;padding:12px;margin:10px 0}
 #p-guide .guide-label{font-size:12px;color:#c0cbd6}#p-guide textarea,#p-guide input,#p-guide select{box-sizing:border-box;max-width:100%;padding:7px;background:#161b20;color:#e8e6e3;border:1px solid #526476;border-radius:6px;font:inherit}
 #p-guide textarea{width:100%;resize:vertical}#p-guide video,#p-guide img{width:100%;max-height:280px;object-fit:contain}
-#p-guide button{margin:5px 3px 5px 0}#p-guide pre{white-space:pre-wrap;font:inherit}
+#p-guide button{margin:5px 3px 5px 0}#p-guide .guide-reference{white-space:pre-wrap;font:inherit}
 #p-guide .guide-warning{color:#ffc98c}#p-guide .guide-transcript{max-height:220px;overflow:auto;font-size:13px}
 #p-guide details{margin:12px 0}#p-guide summary{cursor:pointer}#p-guide .guide-times{display:flex;gap:8px}#p-guide .guide-times label{flex:1;min-width:0}
 #guide-video-details label{display:block}#guide-status:empty{display:none}
@@ -93,7 +93,7 @@ JS = r'''
       input.value=saved(c,'answer');input.addEventListener('input',()=>save(c,'answer',input.value));
       const button=node('button','保留本次作答并查看核对要点',check);button.disabled=j.stale;
       const result=node('div',undefined,check);
-      const showAnswer=r=>{result.replaceChildren();node('p','首次作答：'+r.answer.first,result);node('p','已保留 '+r.answer.attempts.length+' 次不同作答；不会覆盖首次回答。',result).className='guide-label';node('pre','AI核对要点（待核实）：'+r.reference,result);node('p','这份记录不代表已经掌握，可隔一段时间再独立作答。',result).className='guide-label';};
+      const showAnswer=r=>{result.replaceChildren();node('p','首次作答：'+r.answer.first,result);node('p','已保留 '+r.answer.attempts.length+' 次不同作答；不会覆盖首次回答。',result).className='guide-label';node('div','AI核对要点（待核实）：'+r.reference,result).className='guide-reference';node('p','这份记录不代表已经掌握，可隔一段时间再独立作答。',result).className='guide-label';};
       if(j.answer)showAnswer(j);
       button.addEventListener('click',()=>action(async captured=>{
         if(!same(c)||key(captured)!==key(c))throw Error('页面已改变，请读取当前页后再作答');

@@ -135,7 +135,7 @@ JS = r"""
   document.addEventListener('selectionchange',function(){
     var sel=window.getSelection(), node=sel && sel.anchorNode;
     var parent=node && (node.nodeType===1 ? node : node.parentElement);
-    if(parent && parent.closest('.topic-layout>.wrap'))cachedSelection=sel.toString().trim().slice(0,1600);
+    if(parent && parent.closest('.topic-layout>.wrap'))cachedSelection=(window.MathText ? window.MathText.selectionSource(sel) : sel.toString()).trim().slice(0,1600);
   });
   document.getElementById('tutor-capture').addEventListener('click',function(){
     if(!cachedSelection){status.textContent='先在课程正文中选中一段文字。';return;}

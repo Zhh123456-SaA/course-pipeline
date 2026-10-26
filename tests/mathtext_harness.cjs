@@ -67,6 +67,7 @@ async function main() {
   const summary = textBox('a', 'F⃗·dr⃗', thread);
   let observer, observers = 0;
   const document = { body, readyState: 'complete',
+    addEventListener() {},
     createElement: tag => new Node(1, tag),
     createTextNode: text => new Node(3, '', text),
     createDocumentFragment: () => new Node(11),

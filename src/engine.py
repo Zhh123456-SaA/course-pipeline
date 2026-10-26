@@ -100,7 +100,8 @@ def chat(system: str, user: str, *, max_tokens: int = 4096,
     if retries is not None:
         # Per-request client only; do not mutate the user's shared configuration.
         caller.settings = replace(caller.settings, llm_retries=max(0, int(retries)))
-    res = caller.chat(system, user, max_tokens=max_tokens)
+    from mathtext import FORMAT_RULES
+    res = caller.chat(system + '\n' + FORMAT_RULES, user, max_tokens=max_tokens)
     meta = {
         "model": res.model or model_name(),
         "tokens": int((res.usage or {}).get("total_tokens") or 0),

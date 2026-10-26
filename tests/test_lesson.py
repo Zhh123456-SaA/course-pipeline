@@ -92,7 +92,8 @@ check("依赖指向不存在的 id 时照常返回", len(L.topo_order(miss)) == 
 one = [kc(1, "带 <标签> 与 & 符号"), kc(2, "引号\"测试")]
 html = L.build_lesson("测试课", ch, "P", one, lambda k: ("../assets/s/p001.jpg", 1))
 check("标签被转义（不会破页）", "<标签>" not in html and "&lt;标签&gt;" in html)
-check("没有未替换的占位符", "{ANSWER}" not in html and "{{" not in html)
+markup = lambda s: re.sub(r'<(script|style)\b[^>]*>.*?</\1>', '', s, flags=re.S | re.I)
+check("没有未替换的占位符", "{ANSWER}" not in markup(html) and "{{" not in markup(html))
 check("题目数量与知识点一致",
       len(re.findall(r'class="q" data-q', html)) == len(one))
 check("答案默认是隐藏的（检索练习的关键）",
@@ -133,7 +134,7 @@ check("知识点没有自测题时不炸、且给出替代指引",
 
 # 图片缺失时不该输出 <img>
 check("没有页图时不输出破图标签",
-      "<img src=" not in h2)
+      "<img src=" not in markup(h2))
 
 # ---------------------------------------------------------------- 3b 两种课型
 

@@ -761,6 +761,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(200, body.encode('utf-8'), ctype)
                 except (ValueError, OSError):
                     pass
+            import mathtext
+            raw = mathtext.upgrade_generated_page(text).encode('utf-8')
         self._send(200, raw, ctype)
 
     def _home(self) -> None:
