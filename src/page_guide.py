@@ -123,18 +123,29 @@ def generate(lib, payload, *, reader=None, chat=None):
         old = data['guides'].get(key)
         if old and old['fingerprint'] == fingerprint:
             return {**read(lib, payload), 'cached': True}
+        backend = engine.backend_of(payload)
         img = image(lib, payload)
         region = {'ok': False, 'msg': '没有可读取的原图'}
-        if img:
+        pictures = []
+        if img and backend == 'codex':
+            # 订阅通道：整页原图直接附给模型，不再先跑一次视觉转写。
+            pictures = [str(img)]
+            region = {'ok': True, 'msg': '本轮已附整页原图'}
+        elif img:
             if reader is None:
                 from serve import read_region
                 reader = read_region
             region = reader(lib, payload['course'], page, [0, 0, 100, 100], basis['text'],
                             '请对照原图分别说明：图中参与者、位置、图例及每条主要箭头。不要把正文结论套给不相干的图。', stem=stem, single_attempt=True)
-        visual_ok = bool(region.get('ok') and any(region.get(k) for k in ['transcript', 'latex', 'explanation']))
-        visual = '\n'.join(str(region.get(k) or '') for k in ['transcript', 'latex', 'explanation'])[:16000]
+        visual_ok = bool(region.get('ok') and (pictures or any(region.get(k) for k in ['transcript', 'latex', 'explanation'])))
+        visual = ('（本轮已把整页原图直接交给订阅模型；自动读图结果仍需核对）' if pictures
+                  else '\n'.join(str(region.get(k) or '') for k in ['transcript', 'latex', 'explanation'])[:16000])
         prompt = f"课件：{stem}；第{page}页。\n【原页文字】\n{basis['text'][:14000]}\n【原图读取状态】{visual_ok}\n【视觉模型读图，待核对】\n{visual}\n【已关联视频字幕，匹配待核实】\n{basis['video']}"
-        text, meta = (chat or engine.chat)(SYSTEM, prompt, max_tokens=3600, retries=0)
+        if chat is not None:
+            text, meta = chat(SYSTEM, prompt, max_tokens=3600, retries=0)
+        else:
+            text, meta = engine.chat(SYSTEM, prompt, max_tokens=3600, retries=0,
+                                     backend=backend, images=pictures)
         if meta.get('truncated'):
             raise ValueError('AI讲解被截断，本次没有保存或自动重试')
         try:
@@ -142,7 +153,9 @@ def generate(lib, payload, *, reader=None, chat=None):
         except (KeyError, TypeError, AttributeError) as exc:
             raise ValueError('AI讲解格式不完整，本次没有保存') from exc
         result.update(fingerprint=fingerprint, revision=content_hash({'basis': fingerprint, 'guide': result}),
-                      image_read=visual_ok, visual_status='已读取原页图，自动读图仍需核对' if visual_ok else str(region.get('msg') or '原图未读出'),
+                      image_read=visual_ok,
+                      visual_status=('已随本轮附上原页图；自动读图结果仍需核对' if pictures
+                                     else ('已读取原页图，自动读图仍需核对' if visual_ok else str(region.get('msg') or '原图未读出'))),
                       origin='ai_supplement_unverified', model=str(meta.get('model') or ''),
                       image_sha256=basis['image_sha256'])
         # 模型请求期间材料可能被其他操作更改，不能把旧材料的讲解标为当前稿。

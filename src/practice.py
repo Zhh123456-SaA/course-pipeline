@@ -1,4 +1,4 @@
-"""USB handwriting snapshots; ordinary Chat handoff is the default review path."""
+"""USB handwriting snapshots; automatic review through the ChatGPT subscription (Codex)."""
 from __future__ import annotations
 
 import base64
@@ -17,6 +17,7 @@ import tempfile
 import threading
 from urllib.parse import quote
 
+from codex_cli import configured_model, find_executable as find_codex, subscription_env
 from ledger import atomic_write_json, load_json
 from selfstudy import course_dir
 
@@ -92,41 +93,15 @@ def authorized(lib, header):
     return hmac.compare_digest(str(header or '').encode('utf-8'), ('Bearer ' + token(lib)).encode('ascii'))
 
 
-def subscription_env(source=None):
-    env = dict(os.environ if source is None else source)
-    for key in list(env):
-        if key.upper() in {'OPENAI_API_KEY', 'CODEX_API_KEY', 'OPENAI_BASE_URL',
-                           'OPENAI_ORG_ID', 'OPENAI_ORGANIZATION', 'OPENAI_PROJECT_ID'}:
-            del env[key]
-    return env
+
 
 
 def ensure_subscription(executable):
-    result = subprocess.run([executable, 'login', 'status'], capture_output=True,
-                            text=True, encoding='utf-8', errors='replace', timeout=20,
-                            env=subscription_env(), creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
-    if result.returncode or 'logged in using chatgpt' not in (result.stdout + result.stderr).lower():
-        raise RuntimeError('请先在电脑 Codex 中使用 ChatGPT 登录；刷题校对只走订阅额度，不使用 API')
-
-
-def find_codex():
-    installed = shutil.which('codex')
-    if installed:
-        return installed
-    base = Path(os.environ.get('LOCALAPPDATA', '')) / 'OpenAI' / 'Codex' / 'bin'
-    versions = sorted((p for p in base.glob('*/codex.exe') if p.is_file()),
-                      key=lambda path: path.stat().st_mtime, reverse=True)
-    return str(versions[0]) if versions else None
-
-
-def configured_model():
-    try:
-        import tomllib
-        home = Path(os.environ.get('CODEX_HOME') or Path.home() / '.codex')
-        value = tomllib.loads((home / 'config.toml').read_text('utf-8')).get('model')
-        return value if isinstance(value, str) and re.fullmatch(r'[a-zA-Z0-9_.-]{1,100}', value) else None
-    except (OSError, ValueError):
-        return None
+    """确认电脑 Codex 用的是 ChatGPT 登录；只走订阅额度，不使用 API。"""
+    import codex_cli
+    ok, why = codex_cli.status(refresh=True)
+    if not ok:
+        raise RuntimeError(why)
 
 
 def codex_command(executable, directory, output, model=None):
@@ -467,7 +442,7 @@ def service(lib):
     key = str(Path(lib).resolve())
     with _services_lock:
         if key not in _services:
-            _services[key] = Service(key)
+            _services[key] = Service(key, reviewer=codex_review)
         return _services[key]
 
 
@@ -485,7 +460,7 @@ def render_page(lib, selected_id=''):
     rows.sort(key=lambda row: row.get('at', ''), reverse=True)
     parts = ['<h1>计算题刷题</h1><p class="lead">你写计算过程，电脑逐步核对思路。</p>',
              '<div class="card"><p>在 Pad 打开已准备的计算题单，写完后点“上传”。本页会自动显示新提交与校对结果，原始作答会保留。</p>',
-             '<p>上传后等待你在电脑准备材料，复制到 Plus 的普通 Chat，再导回结果；不会自动启动 Codex 或 API。AI 建议仍需核对，不是掌握证明。</p></div>']
+             '<p>写完点“上传”，电脑会用 ChatGPT 订阅逐题核对步骤；额度不足会明确提示，不自动改用付费 API。AI 建议仍需核对，不是掌握证明。</p></div>']
     questions.sort(key=lambda q: (q['course'], q['qid']))
     selected = next((q for q in questions if q['id'] == selected_id), None) if selected_id else (questions[0] if questions else None)
     if questions:
@@ -569,7 +544,7 @@ def route(handler, method, path, query=None):
             handler._json({'ok': False, 'msg': '请用电脑启动USB刷题，重新连接平板'}, 403)
             return True
         if method == 'GET' and path == '/api/practice-status':
-            handler._json({'ok': True, 'library_id': library_id(handler.library_root), 'channel': 'chatgpt-chat-user-handoff'})
+            handler._json({'ok': True, 'library_id': library_id(handler.library_root), 'channel': 'codex-chatgpt-subscription'})
         elif method == 'GET' and path == '/api/practice-job':
             row = service(handler.library_root).get((query.get('course') or [''])[0], (query.get('id') or [''])[0])
             handler._json({'ok': True, 'job': row})

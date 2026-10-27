@@ -104,11 +104,12 @@ def backfill_one(course_dir: str, th: dict, dry_run: bool = False) -> dict:
         return {"ok": False, "tid": tid, "msg": "已经补过了（幂等跳过）"}
     if dry_run:
         return {"ok": False, "tid": tid, "msg": "dry-run：只看要不要补，不调模型"}
-    ok, why = engine.available()
+    ok, why = engine.available('api')
     if not ok:
         return {"ok": False, "tid": tid, "msg": f"引擎不可用：{why}"}
     try:
-        text, _meta = engine.chat(SYSTEM, build_prompt(th), max_tokens=1600)
+        # 批量补讲不是「自动回复」，继续走原 API；订阅额度留给阅读器。
+        text, _meta = engine.chat(SYSTEM, build_prompt(th), max_tokens=1600, backend='api')
     except Exception as e:  # noqa: BLE001 - 一段补失败不该让整批断掉
         return {"ok": False, "tid": tid, "msg": f"{type(e).__name__}: {e}"}
     text = engine.strip_think(text or "").strip()

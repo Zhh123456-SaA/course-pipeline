@@ -66,7 +66,7 @@ def main():
     response=SimpleNamespace(text='fixture',model='fixture',usage={},finish_reason='stop',truncated=False,elapsed_s=0)
     with patch('engine.client') as client:
         client.return_value.chat.return_value=response
-        engine.chat('original instructions', 'question')
+        engine.chat('original instructions', 'question', backend='api')
         sent=client.return_value.chat.call_args.args[0]
         assert sent.startswith('original instructions') and mathtext.FORMAT_RULES in sent
     target=debug/'fixture.html';target.write_text(first,'utf-8')

@@ -357,6 +357,42 @@ def frame_of(library_root: str, lesson: str, page: int,
     return course, None
 
 
+def crop_region(library_root: str, course: str, page: int, rect: list,
+                stem: str = "") -> tuple:
+    """把当前页/选区裁成一张本地 PNG，供订阅模型直接看图。
+
+    返回 ``(裁图路径, 原页路径, box, 说明)``；失败时路径为空、说明可读。
+    API 通道仍走 read_region 的视觉转写，这里只负责裁图（不调模型）。
+    """
+    if not (isinstance(rect, list) and len(rect) == 4) or not page:
+        return "", "", None, "没有框选区域"
+    full = page_image(library_root, course, page, stem)
+    if not full:
+        return "", "", None, "找不到这一页的页图"
+    try:
+        from PIL import Image                      # noqa: PLC0415
+        im = Image.open(full)
+        w, h = im.size
+        x, y, bw, bh = [float(v) for v in rect]
+        box = (max(0, int(x / 100 * w)), max(0, int(y / 100 * h)),
+               min(w, int((x + bw) / 100 * w)), min(h, int((y + bh) / 100 * h)))
+        if box[2] - box[0] < 8 or box[3] - box[1] < 8:
+            return "", full, None, "框太小了"
+        crop = im.crop(box)
+        tmp_dir = os.path.join(library_root, course, "study", "crops")
+        os.makedirs(tmp_dir, exist_ok=True)
+        import hashlib
+        from ledger import sha256_file
+        source_tag = sha256_file(full)[:16]
+        cp = os.path.join(tmp_dir, f"{source_tag}_p{page}_{box[0]}_{box[1]}_{box[2]}_{box[3]}.png")
+        if not os.path.isfile(cp):
+            crop.save(cp)
+        return cp, full, box, ""
+    except Exception as e:  # noqa: BLE001
+        traceback.print_exc()
+        return "", full, None, f"裁剪失败：{type(e).__name__}: {e}"
+
+
 def read_region(library_root: str, course: str, page: int, rect: list,
                 page_text: str, question: str, stem: str = "", single_attempt: bool = False) -> dict:
     """**把框里那一小块裁出来，交给视觉模型读**。
@@ -370,32 +406,9 @@ def read_region(library_root: str, course: str, page: int, rect: list,
 
     失败一律返回 `{"ok": False, ...}` —— 读不出来不该让追问整条断掉。
     """
-    if not (isinstance(rect, list) and len(rect) == 4) or not page:
-        return {"ok": False, "msg": "没有框选区域"}
-    full = page_image(library_root, course, page, stem)
-    if not full:
-        return {"ok": False, "msg": "找不到这一页的页图"}
-    try:
-        from PIL import Image                      # noqa: PLC0415
-        im = Image.open(full)
-        w, h = im.size
-        x, y, bw, bh = [float(v) for v in rect]
-        box = (max(0, int(x / 100 * w)), max(0, int(y / 100 * h)),
-               min(w, int((x + bw) / 100 * w)), min(h, int((y + bh) / 100 * h)))
-        if box[2] - box[0] < 8 or box[3] - box[1] < 8:
-            return {"ok": False, "msg": "框太小了"}
-        crop = im.crop(box)
-        tmp_dir = os.path.join(library_root, course, "study", "crops")
-        os.makedirs(tmp_dir, exist_ok=True)
-        import hashlib
-        from ledger import sha256_file
-        source_tag = sha256_file(full)[:16]
-        cp = os.path.join(tmp_dir, f"{source_tag}_p{page}_{box[0]}_{box[1]}_{box[2]}_{box[3]}.png")
-        if not os.path.isfile(cp):
-            crop.save(cp)
-    except Exception as e:  # noqa: BLE001
-        traceback.print_exc()
-        return {"ok": False, "msg": f"裁剪失败：{type(e).__name__}: {e}"}
+    cp, full, box, why = crop_region(library_root, course, page, rect, stem)
+    if not cp:
+        return {"ok": False, "msg": why}
 
     try:
         # ★ 必须**先**拿 settings —— 这一步会把真源 ppt-deepreader 加进 sys.path。
@@ -518,14 +531,18 @@ def ask_once(library_root: str, payload: dict) -> dict:
     if not question and hist:
         return {"ok": False, "msg": "空回复"}
 
-    ok, why = engine.available()
+    backend = engine.backend_of(payload)
+    ok, why = engine.available(backend)
     if not ok:
-        return {"ok": False, "code": "ai_config", "msg": f"AI 配置暂不可用：{why}"}
+        label = 'GPT 订阅' if backend == 'codex' else '原 AI 接口'
+        return {"ok": False, "code": "ai_config", "channel": backend,
+                "msg": f"{label}暂不可用：{why}"}
 
     # ★ 他画了框 → **先把框里那一小块读出来**，再拿它去追问。
     #   不做这一步，AI 只能拿整页文字瞎问 ——
     #   用户原话：「问的确实很好，**但你的问题和我的划线没关系啊**」。
     region = {}
+    page_picture = ''
     # ★ 框从哪来：客户端带了就用它；**没带 → 回账本把这一页的框捞回来**（见 frame_of）。
     #   实测事故：rect 没送到服务端 → read_region 压根没跑 → AI 只看得到整页文字。
     #   两个基准各归各位：账本用 cdir，页图用 library_root（混了就会恒找不到页图）。
@@ -533,7 +550,22 @@ def ask_once(library_root: str, payload: dict) -> dict:
                                          payload.get("rect"), course)
     if rect is None and page and course:
         rect = [0, 0, 100, 100]  # 未框选时读取当前整页；不会沿用另一页的图。
-    if rect and page and course:
+    if rect and page and course and backend == 'codex':
+        # 订阅通道：直接把裁图附给模型，省掉一次付费视觉调用，模型也能看到版面关系。
+        page_picture, _full, _box, why_crop = crop_region(
+            library_root, course, page, rect, stem=study.stem_of(lesson))
+        if page_picture:
+            region = {"ok": True, "msg": "本轮已附原页/选区图"}
+            how = ("**本轮已把这一块原图直接附给模型** —— 请对照图片回答；"
+                   "看不清或图上没有的内容要明说，不要装看得见")
+        else:
+            region = {"ok": False, "msg": why_crop}
+            how = (f"**这块原图没有附上**（{why_crop}）—— 你看不到那张图，别装作看得见；"
+                   f"要依据只在整页文字里找，并在回答里如实告诉他")
+        with _LOCK:
+            hist.append({"role": "user", "text":
+                         f"[框选区域] 第 {page} 页 rect={rect}：{how}"})
+    elif rect and page and course:
         region = read_region(library_root, course, page, rect,
                              page_text, question, stem=study.stem_of(lesson),
                              single_attempt=payload.get("learning_mode") in ("explain", "practice"))
@@ -570,10 +602,13 @@ def ask_once(library_root: str, payload: dict) -> dict:
             system += '\n【本次讲解范围：选区】只解释当前框内与本次问题有关的内容；整页原文与已有导读仅供背景，不重讲整页。'
         else:
             system += '\n【本次讲解范围：整页】针对用户具体卡住的部分补充；已有导读或历史讲过的背景不要重复，除非用户要求重新系统讲解。'
+        pictures = [page_picture] if page_picture else []
         if payload.get('learning_mode') in ('explain', 'practice'):
-            text, _meta = engine.chat(system, prompt, max_tokens=1600, retries=0)
+            text, _meta = engine.chat(system, prompt, max_tokens=1600, retries=0,
+                                      backend=backend, images=pictures)
         else:
-            text, _meta = engine.chat(system, prompt, max_tokens=1600)
+            text, _meta = engine.chat(system, prompt, max_tokens=1600,
+                                      backend=backend, images=pictures)
     except Exception as e:  # noqa: BLE001
         return engine.error_report(e, stage='text')
 
@@ -611,6 +646,7 @@ def ask_once(library_root: str, payload: dict) -> dict:
             "asks": asks, "forced": bool(forced), "kind": classify_question(question),
             # ★ 有值 = 模型说"这一问值得配张图"，页面据此去 /api/find-image
             "img_query": img_query,
+            "channel": backend,
             "visual_context": {"ok": bool(region.get("ok")),
                                "msg": region.get("msg") or ("已读取原图，自动识别仍需核对" if region.get("ok") else "未读取原图"),
                                "page": page, "scope": "page" if rect == [0, 0, 100, 100] else "selection"},
@@ -631,7 +667,8 @@ def find_question_image(library_root,payload):
 
 def _find_question_image(library_root,payload):
     if payload.get('manual') is not True:
-        return {'ok':False,'deferred':True,'images':[],'msg':'辅助图已改为按需准备，请主动选择找图或画示意图。'}
+        # 读完全文后不自动生图/搜图：一张图可能吃掉几条订阅额度，必须用户主动点。
+        return {'ok':False,'deferred':True,'images':[],'msg':'辅助图按需准备：请主动点 AI 生图或找参考图。'}
     course=str(payload.get('course') or '')
     root=str(selfstudy.course_dir(library_root,course))
     lesson=str(payload.get('lesson') or '');page=int(payload.get('page') or 0)
@@ -646,10 +683,23 @@ def _find_question_image(library_root,payload):
         images=[webimg.image_payload(course,it) for it in got['images']]
         study.append_images(root,lesson,page,tid,query,images)
         return {**got,'images':images,'msg':'订阅图片已导入本题；本次本地导入不调用付费模型。'}
-    actions={'subscription':'generate','gpt':'generate','generate':'generate','search':'search',
-             'diagram':'diagram','render':'diagram','formula':'formula','page':'page'}
-    if mode not in actions:return {'ok':False,'images':[],'msg':'所有图像请求均通过普通 Chat，请选择Chat任务。'}
-    return subscription_images.prepare(question,answer,course,page,actions[mode])
+    if mode in ('formula','page','subscription','gpt'):
+        # 原生位图（公式重排 / 整页重做）只在普通 Chat 里有，仍准备手动交接。
+        action={'formula':'formula','page':'page','subscription':'generate','gpt':'generate'}[mode]
+        return subscription_images.prepare(question,answer,course,page,action)
+    if mode=='render':mode='diagram'
+    if mode=='generate':mode='diagram'
+    if mode not in ('search','diagram'):
+        return {'ok':False,'images':[],'msg':'不认识的图像任务'}
+    backend=engine.backend_of(payload)
+    if mode=='diagram' and billing.CURRENT.get():billing.CURRENT.get().label='生成示意图'
+    def finder(cdir,cname,term,**kwargs):
+        return webimg.find_images(cdir,cname,term,**kwargs,limit=1,gate=lambda *_:None)
+    got=illustrations.find_for_answer(root,course,query,question,answer,force=payload.get('force') is True,
+                                     finder=finder,mode=mode,backend=backend)
+    images=[webimg.image_payload(course,it) for it in got.get('images',[])[:1]]
+    if got.get('ok') and images:study.append_images(root,lesson,page,tid,query,images)
+    return {**got,'images':images}
 
 
 # ---------------------------------------------------------------- 账本写入
@@ -988,6 +1038,8 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/ping":
                 ok, why = engine.available()
                 return self._json({"ok": True, "engine": ok, "why": why,
+                                   "backend": engine.DEFAULT_BACKEND,
+                                   "model": engine.model_name(),
                                    "library": self.library_root})
             # 「我问过 AI 的」—— 用户问「我在哪里查看我和 ai 的交互和反问呢」
             if path == "/api/ladder":

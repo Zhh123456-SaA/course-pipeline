@@ -1,0 +1,150 @@
+# -*- coding: utf-8 -*-
+"""Codex 订阅传输层：全部用假 runner，不发起真实模型调用。"""
+import os
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+PROJ = Path(__file__).resolve().parents[1]
+sys.path[:0] = [str(PROJ / 'src'), str(PROJ / 'vendor')]
+import codex_cli
+import engine
+
+
+class Done:
+    def __init__(self, code=0, out=b'', err=b''):
+        self.returncode, self.stdout, self.stderr = code, out, err
+
+
+def fake(output_text='答案', code=0, out=b'', err=b'', seen=None):
+    def run(args, prompt, env, timeout):
+        if seen is not None:
+            seen.append({'args': list(args), 'prompt': prompt, 'env': dict(env)})
+        target = Path(args[args.index('--output-last-message') + 1])
+        if code == 0:
+            target.write_text(output_text, 'utf-8')
+        return Done(code, out, err)
+    return run
+
+
+class CodexTransportTests(unittest.TestCase):
+    def setUp(self):
+        self.env = patch.dict(os.environ, {'COURSE_CODEX_EXE': __file__}, clear=False)
+        self.env.start()
+
+    def tearDown(self):
+        self.env.stop()
+
+    def test_returns_last_message_and_meta(self):
+        seen = []
+        with patch.object(codex_cli, '_execute', fake('第一行\n第二行', seen=seen)):
+            text, meta = codex_cli.run('系统', '问题', max_tokens=1200)
+        self.assertEqual(text, '第一行\n第二行')
+        self.assertEqual(meta['model'], codex_cli.model_name())
+        self.assertEqual(meta['channel'], 'chatgpt_subscription')
+        self.assertFalse(meta['truncated'])
+        args = seen[0]['args']
+        self.assertIn('exec', args)
+        self.assertIn('--ephemeral', args)
+        self.assertIn('forced_login_method="chatgpt"', args)
+        self.assertIn('model_max_output_tokens=1200', args)
+        self.assertNotIn('OPENAI_API_KEY', seen[0]['env'])
+        self.assertIn('系统', seen[0]['prompt'].decode('utf-8'))
+        self.assertIn('问题', seen[0]['prompt'].decode('utf-8'))
+
+    def test_attaches_images(self):
+        paths = []
+        def run(args, prompt, env, timeout):
+            for index, value in enumerate(args):
+                if value == '--image':
+                    path = Path(args[index + 1])
+                    self.assertTrue(path.is_file())
+                    paths.append(path.read_bytes())
+            Path(args[args.index('--output-last-message') + 1]).write_text('看图了', 'utf-8')
+            return Done()
+        with patch.object(codex_cli, '_execute', run):
+            text, _ = codex_cli.run('系统', '问题', images=(b'\x89PNG-fake',))
+        self.assertEqual(text, '看图了')
+        self.assertEqual(paths, [b'\x89PNG-fake'])
+
+    def test_quota_and_login_failures_are_readable(self):
+        with patch.object(codex_cli, '_execute',
+                          fake(code=1, err=b'usage limit reached')):
+            with self.assertRaises(codex_cli.SubscriptionLimitError):
+                codex_cli.run('系统', '问题')
+        with patch.object(codex_cli, '_execute',
+                          fake(code=1, err=b'not logged in')):
+            with self.assertRaises(codex_cli.SubscriptionLoginError):
+                codex_cli.run('系统', '问题')
+        with patch.object(codex_cli, '_execute',
+                          fake(code=1, err=b'something else')):
+            with self.assertRaises(codex_cli.SubscriptionError):
+                codex_cli.run('系统', '问题')
+
+    def test_timeout_is_timeout_error(self):
+        def slow(*_args, **_kwargs):
+            raise subprocess.TimeoutExpired('codex.exe', 1)
+        with patch.object(codex_cli, '_execute', slow):
+            with self.assertRaises(TimeoutError):
+                codex_cli.run('系统', '问题')
+
+    def test_calls_are_serialized(self):
+        state = {'now': 0, 'max': 0}
+        lock = threading.Lock()
+        def run(args, prompt, env, timeout):
+            with lock:
+                state['now'] += 1
+                state['max'] = max(state['max'], state['now'])
+            time.sleep(0.05)
+            with lock:
+                state['now'] -= 1
+            Path(args[args.index('--output-last-message') + 1]).write_text('好', 'utf-8')
+            return Done()
+        with patch.object(codex_cli, '_execute', run):
+            threads = [threading.Thread(target=lambda: codex_cli.run('系统', '问题')) for _ in range(3)]
+            for thread in threads:
+                thread.start()
+            for thread in threads:
+                thread.join()
+        self.assertEqual(state['max'], 1)
+
+    def test_empty_output_is_an_error(self):
+        with patch.object(codex_cli, '_execute', fake('   ')):
+            with self.assertRaises(codex_cli.SubscriptionError):
+                codex_cli.run('系统', '问题')
+
+    def test_engine_backend_routing_and_status(self):
+        self.assertEqual(engine.backend_of({}), 'codex')
+        self.assertEqual(engine.backend_of({'channel': 'codex'}), 'codex')
+        self.assertEqual(engine.backend_of({'channel': 'chatgpt'}), 'codex')
+        self.assertEqual(engine.backend_of({'channel': 'api'}), 'api')
+        with patch.object(codex_cli, 'status', return_value=(True, 'ok')),              patch.object(codex_cli, '_execute', fake('答案')):
+            self.assertEqual(engine.available(), (True, 'ok'))
+            text, meta = engine.chat('系统', '问题', backend='codex')
+        self.assertEqual(text, '答案')
+        self.assertEqual(meta['channel'], 'chatgpt_subscription')
+
+    def test_login_status_reads_cli_output(self):
+        fake_exe = Path(tempfile.gettempdir()) / 'fake-codex.exe'
+        fake_exe.write_bytes(b'')
+        done = subprocess.CompletedProcess([], 0, 'Logged in using ChatGPT\n', '')
+        with patch.object(codex_cli, 'find_executable', return_value=str(fake_exe)), \
+             patch.object(codex_cli.subprocess, 'run', return_value=done):
+            ok, why = codex_cli.status(refresh=True)
+        self.assertTrue(ok)
+        self.assertIn('ChatGPT', why)
+        done = subprocess.CompletedProcess([], 1, 'not logged in', '')
+        with patch.object(codex_cli, 'find_executable', return_value=str(fake_exe)), \
+             patch.object(codex_cli.subprocess, 'run', return_value=done):
+            ok, why = codex_cli.status(refresh=True)
+        self.assertFalse(ok)
+        self.assertIn('登录', why)
+
+
+if __name__ == '__main__':
+    unittest.main(verbosity=2)

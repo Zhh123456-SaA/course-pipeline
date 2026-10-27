@@ -242,7 +242,8 @@ class Reliability(unittest.TestCase):
         handler.path, handler.course, handler.library_root = "/api/find-image", "sandbox", self.tmp.name
         handler.headers = {}
         payload = {"course": "sandbox", "lesson": "sandbox:lecture:lecture:survey", "page": 3,
-                   "tid": "original-thread", "query": "Venturi tube", "concept": "为什么", "force": True,"manual":True}
+                   "tid": "original-thread", "query": "Venturi tube", "concept": "为什么", "force": True,
+                   "manual": True, "mode": "page"}
         serve.study.append_ladder(self.course,payload['lesson'],3,'为什么','速度差来自截面变化',tid='original-thread')
         handler._body = lambda: payload
         handler._json = lambda data, *a: data
@@ -254,7 +255,7 @@ class Reliability(unittest.TestCase):
             got = handler.do_POST()
         self.assertTrue(got["ok"])
         self.assertTrue(got['handoff'])
-        self.assertEqual(got['action'], 'search')
+        self.assertEqual(got['action'], 'page')
         self.assertIn('为什么', got['prompt'])
         self.assertEqual(got['billing']['calls'], 0)
         append.assert_not_called()

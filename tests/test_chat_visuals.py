@@ -52,19 +52,35 @@ class ChatVisualTests(unittest.TestCase):
         formula = self.prepare('formula', rect=[25, 25, 50, 50])
         self.assertEqual(formula['target']['rect'], [25, 25, 50, 50])
 
-    def test_legacy_image_modes_are_handoffs_even_for_api_answers(self):
+    def test_native_bitmap_modes_still_use_handoff(self):
         question, answer = 'An existing question', 'An existing answer.'
         study.append_ladder(str(self.root), self.ctx['lesson'], 1, question, answer, tid='legacy')
-        with patch.object(webimg, 'find_images', side_effect=AssertionError('no image search API')), \
-             patch.object(illustrations, 'plan_diagram', side_effect=AssertionError('no text model SVG planning')), \
-             patch.object(illustrations, 'annotate_image', side_effect=AssertionError('no paid annotation')):
-            for mode in ('search', 'diagram', 'subscription', 'render', 'formula', 'page', 'gpt'):
+        for mode in ('subscription', 'gpt', 'formula', 'page'):
+            with self.subTest(mode=mode):
                 reply = serve.find_question_image(str(self.lib), {'course': 'physics', 'lesson': self.ctx['lesson'],
                     'page': 1, 'tid': 'legacy', 'concept': question, 'manual': True, 'mode': mode})
                 self.assertTrue(reply['handoff'])
                 self.assertEqual(reply['images'], [])
                 self.assertEqual(reply['billing']['calls'], 0)
                 self.assertIn('普通 Chat', reply['prompt'])
+
+    def test_search_and_diagram_are_automatic(self):
+        question, answer = 'An existing question', 'An existing answer.'
+        study.append_ladder(str(self.root), self.ctx['lesson'], 1, question, answer, tid='legacy')
+        with patch.object(webimg, 'find_images', return_value={'ok':True,'images':[]}):
+            search = serve.find_question_image(str(self.lib), {'course': 'physics', 'lesson': self.ctx['lesson'],
+                'page': 1, 'tid': 'legacy', 'concept': question, 'manual': True, 'mode': 'search'})
+        self.assertFalse(search.get('handoff'))
+        plan = {"ok": True, "title": "示意", "summary": "对照本轮回答",
+                "shapes": [{"shape": "ellipse", "box": [.1, .1, .5, .5], "color": "blue"}],
+                "annotations": [{"shape": "rect", "box": [.2, .2, .2, .2], "label": "答案",
+                                 "explanation": "对照本轮回答", "quote": "An existing answer",
+                                 "confidence": .9}]}
+        with patch.object(illustrations, 'plan_diagram', return_value=plan):
+            diagram = serve.find_question_image(str(self.lib), {'course': 'physics', 'lesson': self.ctx['lesson'],
+                'page': 1, 'tid': 'legacy', 'concept': question, 'manual': True, 'mode': 'diagram'})
+        self.assertFalse(diagram.get('handoff'))
+        self.assertEqual(diagram['images'][0]['kind'], 'generated')
 
     def test_image_can_arrive_before_text_without_fabricating_an_answer(self):
         job = self.prepare('page')

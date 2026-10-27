@@ -801,13 +801,17 @@ _NET_JS = """
         d.className = "turn ctx";
         var visual = j.visual_context || {};
         d.textContent = (j.chatgpt_chat ? "普通 Chat 用户导入 · " + visual.msg :
-          (visual.ok ? "已读取本次原图，自动识别仍需核对" : "本次原图未读出：" + (visual.msg || "不能据此判断图中标记")))
+          (j.channel === "codex"
+            ? (visual.ok ? "GPT 订阅本轮已收到原图；自动识别仍需核对" : "本次没能附上原图：" + (visual.msg || "只依据文字回答"))
+            : (visual.ok ? "已读取本次原图，自动识别仍需核对" : "本次原图未读出：" + (visual.msg || "不能据此判断图中标记"))))
           + (j.saved === false ? " · 对话保存失败，请复制保留回答"
               + (j.save_diagnostic_id ? " · 诊断编号：" + j.save_diagnostic_id : "") : "");
         if (wait.parentNode) wait.parentNode.insertBefore(d, wait.nextSibling);
       }
       var costNode;
-      if (window.BudgetUI && j && wait.parentNode) costNode = window.BudgetUI.append(wait.parentNode,j.billing);
+      // GPT 订阅回答不产生 API 费用，不显示「￥0」的收费行；原接口才记费用。
+      if (window.BudgetUI && j && wait.parentNode && j.channel !== "codex")
+        costNode = window.BudgetUI.append(wait.parentNode,j.billing);
       // 辅助图由用户主动请求；回答后不自动检索或生图。
       if (j && j.ok) offerImageTools(costNode || wait, j.img_query || q, j.question || q, tid, ctx.page, j.answer_key || "", (j.billing || {}).id || "", !!j.chatgpt_chat);
       if (flow.dataset.tid === tid) scroller.scrollTop = scroller.scrollHeight;
@@ -820,7 +824,9 @@ _NET_JS = """
       if (window.__reloadLadder) window.__reloadLadder();
     }
     var chat = window.ChatGPTChat;
-    var useChat = (document.getElementById("q-channel") || {}).value !== "api";
+    var channel = (document.getElementById("q-channel") || {}).value || "codex";
+    var useChat = channel === "chatgpt";
+    request.channel = channel;
     if (useChat) request.kind = (document.getElementById("q-chat-task") || {}).value || "explain";
     var sent = useChat ? (chat ? chat.run(request, finish) : false) : srvPost("/api/ask", request, finish);
     if (!sent){
@@ -909,10 +915,18 @@ _NET_JS = """
   function offerImageTools(anchor, query, question, tid, page, answerKey, billingId, chatOnly){
     if (!anchor.parentNode) return;
     var actions = document.createElement("div"); actions.className = "image-actions";
-    var hint = document.createElement("small"); hint.textContent = "生图、找图、图表、公式与课件页重做全部交给普通 Chat。"; actions.appendChild(hint);
-    [["generate", "Chat 生图"], ["search", "Chat 找图"], ["diagram", "Chat 画图表"], ["formula", "Chat 重排公式"], ["page", "Chat 重做本页"]].forEach(function(option){
+    var hint = document.createElement("small");
+    hint.textContent = "生图/找图/画图表由 GPT 订阅自动出图；公式重排与整页重做仍交给普通 Chat。";
+    actions.appendChild(hint);
+    [["generate", "AI 生图", "auto"], ["search", "找参考图", "auto"],
+     ["diagram", "AI 画图表", "auto"], ["formula", "重排公式", "chat"],
+     ["page", "重做本页", "chat"]].forEach(function(option){
       var button = document.createElement("button"); button.textContent = option[1];
       button.onclick = function(){
+        if (option[2] === "auto"){
+          findImages(anchor, query, question, tid, page, answerKey, billingId, option[0]);
+          return;
+        }
         if (!window.ChatGPTChat){ hint.textContent = "请重新打开学习库以载入普通 Chat 交接。"; return; }
         var context = window.__chatVisualContext ? window.__chatVisualContext(page, tid) : {
           course:window.__COURSE__ || "",lesson:document.body.dataset.lesson || "",page:page,tid:tid,rect:[0,0,100,100]};
@@ -941,12 +955,14 @@ _NET_JS = """
       }
     }
     function request(force){
-      box.textContent = "🖼 正在找图…";
+      box.textContent = (mode || "search") === "search"
+        ? "🖼 正在找图…" : "🖼 正在用 GPT 画示意图…（约 20–40 秒）";
       var ok = srvPost("/api/find-image", {
       course: window.__COURSE__ || "", lesson: document.body.dataset.lesson || "",
       page: page || 0, tid: tid || "", query: query, concept: question || "", force: force === true,
       answer_key: answerKey || ""
-      ,manual: true, mode: mode || "search", billing_parent: billingId || ""
+      ,manual: true, mode: mode || "search", billing_parent: billingId || "",
+      channel: (document.getElementById("q-channel") || {}).value || "codex"
     }, function(j){
       box.textContent = "";
       if (done) done();
@@ -2036,12 +2052,15 @@ _SURVEY_JS = """
     var send = document.getElementById("qsend");
     var tid = window.__curTid || (m ? "m" + m.p + "-" + m.r.map(Math.round).join("_") : "page:p" + curPage);
     var pending = !!(window.__pendingTids || {})[tid];
-    var usingChat = (document.getElementById("q-channel") || {}).value !== "api";
+    var channel = (document.getElementById("q-channel") || {}).value || "codex";
+    var usingChat = channel === "chatgpt";
     var taskChoice = document.getElementById("q-chat-task");
-    if (taskChoice) taskChoice.disabled = !usingChat;
-    if (send){ send.disabled = pending; send.textContent = pending ? (usingChat ? "准备中…" : "回答中…") : (usingChat ? "准备 Chat 材料" : "发送到原接口"); }
+    if (taskChoice) { taskChoice.disabled = !usingChat; taskChoice.hidden = !usingChat; }
+    var resume = document.getElementById("chatgpt-resume");
+    if (resume) resume.hidden = !usingChat;
+    if (send){ send.disabled = pending; send.textContent = pending ? (usingChat ? "准备中…" : "回答中…") : (usingChat ? "准备 Chat 材料" : "发送"); }
     var status = document.getElementById("question-status");
-    if (status) status.textContent = pending ? (usingChat ? "正在准备第 " + page + " 页的本地材料…" : "正在对照第 " + page + " 页原图回答…") : "";
+    if (status) status.textContent = pending ? (usingChat ? "正在准备第 " + page + " 页的本地材料…" : "GPT 订阅正在对照第 " + page + " 页原图回答…（约 20–40 秒）") : "";
   }
   window.__updateReaderContext = updateCtx;
   window.__chatVisualContext = function(page, tid){
@@ -2234,12 +2253,12 @@ def build_survey(course_label: str, chapter: dict, pages: list[dict],
     <div class="composer">
       {billing_ui.HTML}
       <div class="composer-tools"><label for="q-mode">回答方式</label><select id="q-mode"><option value="explain">直接讲清楚</option><option value="practice">先给提示，让我试试</option></select></div>
-      <div class="composer-tools"><label for="q-channel">AI 来源</label><select id="q-channel"><option value="chatgpt">Plus 普通 Chat（手动导回）</option><option value="api">原 AI 接口（可能收费）</option></select>
-        <select id="q-chat-task" aria-label="普通Chat任务"><option value="explain">讲解与追问</option><option value="quiz">出一道自测题</option><option value="note">整理笔记草稿</option></select>
-        <button id="chatgpt-resume" type="button">继续上次交接</button></div>
+      <div class="composer-tools"><label for="q-channel">AI 来源</label><select id="q-channel"><option value="codex">GPT 订阅（自动）</option><option value="api">原 AI 接口（收费）</option><option value="chatgpt">Plus 普通 Chat（手动导回）</option></select>
+        <select id="q-chat-task" aria-label="普通Chat任务" hidden><option value="explain">讲解与追问</option><option value="quiz">出一道自测题</option><option value="note">整理笔记草稿</option></select>
+        <button id="chatgpt-resume" type="button" hidden>继续上次交接</button></div>
       <div class="lrow">
         <textarea id="qbox" rows="2" maxlength="4000" aria-label="向 AI 提问" placeholder="这里哪里没看懂？Enter 发送，Shift+Enter 换行"></textarea>
-        <button id="qsend" class="primary">准备 Chat 材料</button>
+        <button id="qsend" class="primary">发送</button>
       </div>
       <div id="question-status" role="status" aria-live="polite"></div>
     </div>

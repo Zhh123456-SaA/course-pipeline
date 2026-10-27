@@ -61,7 +61,9 @@ class PageGuideTests(unittest.TestCase):
             atomic_write_json(str(self.root / '.ledger' / 'pages' / (stem + '.json')),
                               {'pages': [{'no': 1, 'text': text, 'image': 'p001.png'}]})
         atomic_write_json(str(self.root / '.ledger' / 'source.json'), {'sources': self.manifest})
-        self.ctx = {'course': 'biology', 'lesson': 'biology:membrane:membrane:survey', 'page': 1}
+        # 这一组测原 API 通道的两步流程；codex 通道另测，不看图也能跑。
+        self.ctx = {'course': 'biology', 'lesson': 'biology:membrane:membrane:survey', 'page': 1,
+                    'channel': 'api'}
         self.calls = []
         self.parse = patch('engine.parse_json', side_effect=json.loads); self.parse.start()
         # Tests must fail rather than contact any paid model by accident.
@@ -272,6 +274,20 @@ class PageGuideTests(unittest.TestCase):
         self.assertIn('不重讲整页', chat.call_args.args[0])
         self.assertIn('已有AI辅助稿，未核实', chat.call_args.args[1])
 
+    def test_codex_guide_attaches_page_image_without_paid_vision(self):
+        captured = {}
+        def fake_chat(system, prompt, **kw):
+            captured.update(kw); captured['prompt'] = prompt
+            return json.dumps(GUIDE, ensure_ascii=False), {'model': 'gpt-fixture'}
+        with patch('serve.read_region', side_effect=AssertionError('codex must not use paid vision')), \
+             patch('engine.chat', side_effect=fake_chat):
+            result = G.generate(self.lib, dict(self.ctx, channel='codex'))
+        self.assertTrue(result['guide']['image_read'])
+        self.assertIn('已随本轮附上原页图', result['guide']['visual_status'])
+        self.assertEqual(captured.get('backend'), 'codex')
+        self.assertEqual(len(captured.get('images') or []), 1)
+        self.assertTrue(str(captured['images'][0]).endswith('p001.png'))
+
     def test_text_single_attempt_does_not_change_shared_settings(self):
         @dataclass
         class Settings:
@@ -283,7 +299,7 @@ class PageGuideTests(unittest.TestCase):
         self.no_chat.stop()
         try:
             with patch('engine.client', return_value=client):
-                engine.chat('system', 'user', retries=0)
+                engine.chat('system', 'user', retries=0, backend='api')
         finally:
             self.no_chat.start()
         self.assertEqual(client.settings.llm_retries, 0)

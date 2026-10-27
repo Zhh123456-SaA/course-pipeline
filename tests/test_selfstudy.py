@@ -110,7 +110,8 @@ class SelfStudyTests(unittest.TestCase):
                 patch('engine.available', return_value=(True, '')), \
                 patch('engine.chat', return_value=('细胞膜是由磷脂与蛋白构成的结构。' * 5, {})), \
                 patch('engine.strip_think', side_effect=lambda t:t):
-            V.ask_once(self.lib, dict(self.context('核糖体'), question='是什么', rect=[0,0,30,30], session='image-test'))
+            V.ask_once(self.lib, dict(self.context('核糖体'), question='是什么', rect=[0,0,30,30],
+                                      channel='api', session='image-test'))
             self.assertEqual(region.call_args.kwargs['stem'], '核糖体')
 
     def test_reader_and_workbench_entry(self):

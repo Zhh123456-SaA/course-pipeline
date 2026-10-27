@@ -22,6 +22,8 @@ from datetime import datetime
 from typing import Any
 from urllib.error import HTTPError, URLError
 
+import codex_cli
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEEPREADER = os.path.abspath(os.path.join(HERE, "..", "..", "ppt-deepreader"))
 
@@ -43,6 +45,10 @@ def error_report(error: Exception, *, stage: str) -> dict:
         status = int(match[1]) if match else None
     if stage == 'save':
         code, message = 'answer_save_failed', '回答已生成，但保存失败，请先复制保留回答。'
+    elif any(type(e).__name__ == 'SubscriptionLimitError' for e in chain):
+        code, message = 'ai_quota', 'GPT 订阅额度暂不可用；问题已保留，稍后主动重试，不会自动改用付费 API。'
+    elif any(type(e).__name__ == 'SubscriptionLoginError' for e in chain):
+        code, message = 'ai_auth', '电脑上的 Codex 没有用 ChatGPT 登录；请先在 Codex 里登录再试。'
     elif any(type(e).__name__ == 'BudgetError' for e in chain):
         code, message = 'ai_budget', '预算或费用记录检查未通过，请查看费用记录；本次不会自动重发。'
     elif status in (401, 403):
@@ -74,8 +80,20 @@ def _ensure_path() -> None:
     _imported = True
 
 
-def available() -> tuple[bool, str]:
-    """探测引擎是否可用。返回 ``(可用, 说明)``。不联网。"""
+#: 学习库的交互式回答默认走本机 Codex（ChatGPT 订阅）；原 API 只在用户主动选择时使用。
+DEFAULT_BACKEND = 'codex'
+BACKENDS = ('codex', 'api')
+
+
+def backend_of(payload) -> str:
+    """前端来源 -> 后台。没给或不认识的一律按默认（codex），不静默回退付费 API。"""
+    return 'api' if str((payload or {}).get('channel') or '') == 'api' else DEFAULT_BACKEND
+
+
+def available(backend: str | None = None) -> tuple[bool, str]:
+    """探测指定后端是否可用。返回 ``(可用, 说明)``。不联网。"""
+    if (backend or DEFAULT_BACKEND) == 'codex':
+        return codex_cli.status()
     if not os.path.isdir(os.path.join(DEEPREADER, "src")):
         return False, f"找不到真源引擎目录：{DEEPREADER}"
     try:
@@ -113,7 +131,9 @@ def vision_client(settings_value=None):
     return result
 
 
-def model_name() -> str:
+def model_name(backend: str | None = None) -> str:
+    if (backend or DEFAULT_BACKEND) == 'codex':
+        return codex_cli.model_name()
     try:
         return getattr(settings(), "llm_model", "") or "?"
     except Exception:  # noqa: BLE001
@@ -134,12 +154,19 @@ def parse_json(text: str) -> Any:
 
 
 def chat(system: str, user: str, *, max_tokens: int = 4096,
-         retries: int | None = None) -> tuple[str, dict[str, Any]]:
+         retries: int | None = None, backend: str | None = None,
+         images: tuple | list = ()) -> tuple[str, dict[str, Any]]:
     """发一轮对话，返回 ``(文本, 元信息)``。元信息含真实模型名与 token 用量。
 
+    backend='codex'（默认）走本机 Codex 的 ChatGPT 订阅，不产生 API 费用；
+    backend='api' 走原有的 DeepSeek/方舟接口（批量流程与用户主动选择时使用）。
     注意：**必须读响应里的 model 字段**才知道真实使用的模型 ——
     网关会把某些 id 静默改写（deepreader 实测踩过）。
     """
+    if (backend or DEFAULT_BACKEND) == 'codex':
+        from mathtext import FORMAT_RULES  # noqa: PLC0415
+        return codex_cli.run(system + '\n' + FORMAT_RULES, user,
+                             images=tuple(images or ()), max_tokens=max_tokens)
     caller = client()
     if retries is not None:
         # Per-request client only; do not mutate the user's shared configuration.
@@ -158,7 +185,8 @@ def chat(system: str, user: str, *, max_tokens: int = 4096,
 
 
 def chat_json(system: str, user: str, *, max_tokens: int = 4096,
-              cap: int = 32000) -> tuple[Any, dict[str, Any]]:
+              cap: int = 32000, backend: str | None = None,
+              images: tuple | list = ()) -> tuple[Any, dict[str, Any]]:
     """发一轮对话并解析 JSON。
 
     **截断时逐级 ×2 抬升重试** —— 这是 deepreader 用真金白银换来的结论：
@@ -167,11 +195,17 @@ def chat_json(system: str, user: str, *, max_tokens: int = 4096,
 
     抬到上限还不够就**明确报错**，并区分「上限不够」与「模型写不对」。
     """
+    if (backend or DEFAULT_BACKEND) == 'codex':
+        # 订阅调用没有 token 用量可读，也没有截断标记；只解析一轮，失败交给调用方处理。
+        text, meta = chat(system, user, max_tokens=max_tokens, backend='codex', images=images)
+        meta.update(attempts=1, tokens_escalation=[], max_tokens_used=max_tokens)
+        return parse_json(text), meta
     mt = max_tokens
     ladder: list[int] = []
     last_meta: dict[str, Any] = {}
     while True:
-        text, meta = chat(system, user, max_tokens=mt)
+        # 这一支只跑原 API：必须显式传 backend，否则会掉回默认的 codex。
+        text, meta = chat(system, user, max_tokens=mt, backend='api')
         last_meta = meta
         if not meta.get("truncated"):
             obj = parse_json(text)

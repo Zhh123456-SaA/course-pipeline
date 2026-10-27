@@ -202,7 +202,8 @@ def extract_outline(pages_by_no: dict[int, dict], nos: list[int],
     user = (f"【导览页 / 学习目标页】\n{outline_text(pages_by_no, nos)}\n\n"
             f"【全讲每一页的头一行（速览，帮你判断组织）】\n"
             f"{page_headlines(all_pages)}\n\n请输出 JSON。")
-    obj, meta = engine.chat_json(OUTLINE_SYSTEM, user, max_tokens=8000)
+    # 批量知识点提取走原 API；订阅额度留给阅读器。
+    obj, meta = engine.chat_json(OUTLINE_SYSTEM, user, max_tokens=8000, backend='api')
     if not isinstance(obj, dict):
         return {}, meta
     parts = []
@@ -232,7 +233,7 @@ def extract_outline(pages_by_no: dict[int, dict], nos: list[int],
 def extract_links(outline: dict, kcs: list[dict]) -> tuple[dict, dict]:
     """收口：把全部知识点串起来 —— 归属部分 + 直接前置依赖 + 枢纽判定 + 学习顺序。"""
     user = links_payload(outline, kcs)
-    got, meta = engine.chat_json(LINK_SYSTEM, user, max_tokens=12000)
+    got, meta = engine.chat_json(LINK_SYSTEM, user, max_tokens=12000, backend='api')
     return (got if isinstance(got, dict) else {}), meta
 
 
@@ -682,7 +683,7 @@ def extract_window(text: str, questions: str, known_labels: list[str],
                  + "\n".join(f"- {x}" for x in known_labels))
     user += "\n\n请输出 JSON。"
 
-    obj, meta = engine.chat_json(SYSTEM, user, max_tokens=8000)
+    obj, meta = engine.chat_json(SYSTEM, user, max_tokens=8000, backend='api')
     if isinstance(obj, dict):
         raw = obj.get("kcs") or []
     elif isinstance(obj, list):

@@ -123,7 +123,7 @@ check("  普通轮次**原始账本条目**里不带那个键（只在为 True �
 before = _bytes()
 _chat0, _avail0 = B.engine.chat, B.engine.available
 B.engine.chat = _explode          # dry-run 要是敢调模型，这里就会炸
-B.engine.available = lambda: (True, "ok")
+B.engine.available = lambda *a, **k: (True, "ok")
 try:
     dry = B.backfill(LIB, dry_run=True)
 finally:
@@ -144,7 +144,7 @@ ANSWER = ("整合膜蛋白和膜之间没有共价键。把它按在膜里的是
 _prompts: list[str] = []
 _systems: list[str] = []
 _chat, _avail, _strip = B.engine.chat, B.engine.available, B.engine.strip_think
-B.engine.available = lambda: (True, "ok")
+B.engine.available = lambda *a, **k: (True, "ok")
 B.engine.strip_think = lambda s: (s or "").strip()
 B.engine.chat = (lambda system, prompt, **kw:
                  (_systems.append(system), _prompts.append(prompt), (ANSWER, {}))[2])
@@ -188,7 +188,7 @@ after_first = _bytes()
 
 # ---------------------------------------------------------------- 4 幂等：重跑不再补
 B.engine.chat = _explode          # 重跑要是还敢调模型，这里就炸
-B.engine.available = lambda: (True, "ok")
+B.engine.available = lambda *a, **k: (True, "ok")
 try:
     again = B.backfill(LIB)
 finally:
@@ -201,7 +201,7 @@ check("  那段仍然是 4 轮（没冒出新的一轮）", _th(A_TID).get("n") 
 # ---------------------------------------------------------------- 5 质量闸门：反问不当答案
 S.append_ladder(LIB, L1, 50, "第五段的第一问", "你先说说？", tid="m50-e")
 S.append_ladder(LIB, L1, 50, "嗯", "再想想？", tid="m50-e")
-B.engine.available = lambda: (True, "ok")
+B.engine.available = lambda *a, **k: (True, "ok")
 B.engine.strip_think = lambda s: (s or "").strip()
 B.engine.chat = lambda system, prompt, **kw: ("那你觉得呢？", {})
 try:

@@ -17,6 +17,7 @@ import os
 import shutil
 import sys
 import tempfile
+from unittest.mock import patch
 
 try:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -241,7 +242,7 @@ check("  空 tid → 空表（不去扫整个库）", V.seed_hist(LIB, LES, "") 
 # 服务端必须把**那一段**的来回从账本捞回来喂给 AI，而不是张冠李戴。
 _chat, _avail, _strip = V.engine.chat, V.engine.available, V.engine.strip_think
 _prompts: list[str] = []
-V.engine.available = lambda: (True, "ok")
+V.engine.available = lambda *a, **k: (True, "ok")
 V.engine.strip_think = lambda s: (s or "").strip()
 
 
@@ -547,7 +548,7 @@ check("  出现「反向验证」这种收尾标记也算（老判据保留）",
 # ---- 真调 ask_once（引擎换掉，不联网）：事实题必须被记成「真的讲了」
 _chat2, _avail2, _strip2 = V.engine.chat, V.engine.available, V.engine.strip_think
 _p2: list[str] = []
-V.engine.available = lambda: (True, "ok")
+V.engine.available = lambda *a, **k: (True, "ok")
 V.engine.strip_think = lambda s: (s or "").strip()
 ANS = ("整合膜蛋白和膜之间没有共价键。把它按在膜里的是疏水效应："
        "水分子之间的氢键网络被疏水侧链打断，体系为了少损失熵，把蛋白挤进膜内。")
@@ -590,7 +591,7 @@ finally:
 # 为什么要钉：不剥干净的话，「【图】cell membrane diagram」这行会出现在
 # 你的聊天正文和 Obsidian 笔记里（模型给程序看的东西漏给人看）。
 _chat3, _avail3, _strip3 = V.engine.chat, V.engine.available, V.engine.strip_think
-V.engine.available = lambda: (True, "ok")
+V.engine.available = lambda *a, **k: (True, "ok")
 V.engine.strip_think = lambda s: (s or "").strip()
 LES3 = "某课:讲次:节3:survey"
 try:
@@ -622,13 +623,13 @@ check("★ 系统提示里要求「要配图就自报检索词」（否则模型
 
 _src_serve = open(os.path.join(PROJ, "src", "serve.py"), encoding="utf-8").read()
 _src_les = open(os.path.join(PROJ, "src", "lesson_html.py"), encoding="utf-8").read()
-check("★ 旧配图入口转普通Chat，禁止服务端自动找图",
+check("★ 图像任务：示意图/找图自动出图，公式/整页仍走普通 Chat",
       '"/api/find-image"' in _src_serve and "subscription_images.prepare(" in _src_serve
-      and "webimg.find_images(" not in _src_serve)
+      and "illustrations.find_for_answer(" in _src_serve)
 check("★ 找到的图会挂进账本（笔记与卡片才有得读）",
       "study.append_images(" in _src_serve)
-check("★ 页面提供主动Chat图像任务",
-      'kind:"visual"' in _src_les and 'Chat 重做本页' in _src_les)
+check("★ 页面提供自动生图与手动图像任务",
+      'kind:"visual"' in _src_les and '重做本页' in _src_les and 'findImages(' in _src_les)
 check("★ 图一律 createElement/textContent（模型给的东西永不当代码）",
       "figureOf" in _src_les and "im.src = it.src" in _src_les
       and "innerHTML" not in _src_les.split("function figureOf")[1][:700],
@@ -651,7 +652,7 @@ check("  这一页根本没框 → 不硬塞（返回 None，行为与改之前�
       V.frame_of(LIB, LES, 999, None, "某课")[1] is None)
 
 _chat6, _avail6, _strip6 = V.engine.chat, V.engine.available, V.engine.strip_think
-V.engine.available = lambda: (True, "ok")
+V.engine.available = lambda *a, **k: (True, "ok")
 V.engine.strip_think = lambda s: (s or "").strip()
 
 
@@ -663,6 +664,7 @@ def _fake_chat6(system, prompt, **kw):
 V.engine.chat = _fake_chat6
 try:
     V.ask_once(ROOT, {"session": "norect", "lesson": LES, "page": 27,
+                     "channel": "api",
                      "question": "这个图在说什么", "tid": "m27-norect"})
     _p6 = _prompts[-1]
     check("★ 不带 rect 提问时，框的坐标仍然进了给模型的上下文（图不再丢）",
@@ -712,7 +714,7 @@ check("★ /api/ask 给 ask_once 的是库根，不是 os.path.join(library_root
 # settings 打桩拦住视觉调用（裁剪发生在它**之前**）→ 这条不联网、不花钱。
 _c8, _a8, _s8, _st8 = (V.engine.chat, V.engine.available,
                        V.engine.strip_think, V.engine.settings)
-V.engine.available = lambda: (True, "ok")
+V.engine.available = lambda *a, **k: (True, "ok")
 V.engine.strip_think = lambda s: (s or "").strip()
 V.engine.chat = lambda system, prompt, **kw: (_prompts.append(prompt) or ("嗯", {}))
 
@@ -734,6 +736,21 @@ try:
     _made = os.listdir(_crops) if os.path.isdir(_crops) else []
     check("★ 传库根时，框里那一块真的被裁出来了（框那条路是通的）",
           any("_p27_" in x for x in _made), str(_made))
+    # GPT 订阅通道：裁图直接附给模型，不再先跑一次付费视觉转写。
+    _seen = {}
+    def _capture(system, prompt, **kw):
+        _seen.update(kw); _seen['prompt'] = prompt
+        return ("图上画的是加速度方向。", {})
+    V.engine.chat = _capture
+    with patch.object(V, 'read_region', side_effect=AssertionError('codex must not call paid vision')):
+        V.ask_once(ROOT, {"session": "codex", "lesson": "某课:某讲:节:survey", "course": "某课",
+                          "page": 27, "question": "框里是什么", "channel": "codex",
+                          "rect": [10.0, 20.0, 60.0, 80.0], "tid": "m27-codex"})
+    check("★ GPT 订阅：裁图随问题一起附给模型",
+          bool(_seen.get("images")) and str(_seen["images"][0]).endswith(".png"),
+          str(_seen.get("images"))[:120])
+    check("★ GPT 订阅：backend=codex，并在上下文说明原图已附",
+          _seen.get("backend") == "codex" and "原图直接附给模型" in _seen.get("prompt", ""))
 finally:
     V.engine.chat, V.engine.available = _c8, _a8
     V.engine.strip_think, V.engine.settings = _s8, _st8

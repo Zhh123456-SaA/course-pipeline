@@ -112,18 +112,30 @@ def _context(question, answer):
     return f"问题：{_text(question, 300)}\n这轮已保存回答：\n{_text(answer, 6000)}"
 
 
-def plan_diagram(question, answer):
+def plan_diagram(question, answer, *, backend='codex'):
     import engine
     obj, _meta = engine.chat_json(
         "你是教学示意图规划助手。依据给定回答画一张服务于解释的简化示意图。"
         "可以用椭圆和轮廓画细胞、细胞器，用线和箭头画过程。不要只写一张文字海报。"
         "示意图不必按真实比例，不能冒充显微照片。\n" + PLAN_RULES,
-        _context(question, answer), max_tokens=4000, cap=4000)
+        _context(question, answer), max_tokens=4000, cap=4000, backend=backend)
     return obj
 
 
-def annotate_image(path, question, answer):
+def annotate_image(path, question, answer, *, backend='codex'):
     import engine
+    if backend == 'codex':
+        # 订阅通道：把原页图直接附给模型，一次调用同时看图与给标注规则。
+        obj, _meta = engine.chat_json(
+            "为这轮讲解给附上的原图添加辅助标注。只有看得清并与回答直接相关的结构才标。"
+            "坐标按整张输入原图归一化；可以给细胞器轮廓、边界、箭头和编号。"
+            "不改画原图，不标看不清或原图不存在的结构。原图不适合这轮讲解则 ok=false。"
+            "仅主题相同不算相关：必须能对照本轮问题和回答中的具体位置、方向、变量或因果步骤。"
+            "物理图的边界条件与变量含义必须一致，图上不存在的力、速度或坐标不能补画。"
+            "不要输出 shapes，它仅用于另画示意图。\n" + PLAN_RULES,
+            _context(question, answer) + "\n只输出 JSON，不要解释。",
+            max_tokens=3000, backend='codex', images=[str(path)])
+        return obj
     vision = engine.vision_client()
     if not vision.enabled:
         return None
@@ -238,9 +250,11 @@ def rebuild_asset(course_dir, sha):
 
 
 def find_for_answer(course_dir, course, query, question, answer, *, force=False,
-                    finder=None, planner=None, annotator=None, mode='auto'):
+                    finder=None, planner=None, annotator=None, mode='auto', backend='codex'):
     """缓存绑定当前回答；search只核对一张，diagram只画图，auto兼容旧调用。"""
-    finder, planner, annotator = finder or webimg.find_images, planner or plan_diagram, annotator or annotate_image
+    finder = finder or webimg.find_images
+    planner = planner or (lambda q, a: plan_diagram(q, a, backend=backend))
+    annotator = annotator or (lambda path, q, a: annotate_image(path, q, a, backend=backend))
     answer = str(answer or "").strip()
     # 老调用没有当前回答时维持兼容；不能凭空宣称图文已匹配。
     if not answer:

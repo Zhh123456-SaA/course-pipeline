@@ -14,7 +14,8 @@ try{
   page.on('request',r=>{if(r.method()==='POST')calls.push({path:new URL(r.url()).pathname,body:r.postDataJSON()});});
   await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
   await page.goto(origin+'/_study/physics/motion',{waitUntil:'networkidle'});
-  assert.equal(await page.locator('#q-channel').inputValue(),'chatgpt');
+  assert.equal(await page.locator('#q-channel').inputValue(),'codex');
+  await page.locator('#q-channel').selectOption('chatgpt');
   await page.locator('#qbox').fill('Explain the red part');
   await page.locator('#qsend').click();
   await page.waitForFunction(()=>document.querySelector('#chatgpt-prompt').value.includes('SOURCE-PAGE-ONE'));

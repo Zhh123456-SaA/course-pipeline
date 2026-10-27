@@ -233,7 +233,7 @@ class Illustrations(unittest.TestCase):
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
         base = f"http://127.0.0.1:{server.server_address[1]}"
         payload = {"course": "sandbox", "lesson": lesson, "page": 3, "tid": "thread",
-                   "manual": True, "mode": "diagram",
+                   "manual": True, "mode": "page",
                    "query": "cell", "concept": QUESTION, "answer_key": hashlib.sha1(ANSWER.encode()).hexdigest()}
         try:
             with patch.object(webimg, "find_images", side_effect=AssertionError('no automatic search')), \
@@ -245,7 +245,7 @@ class Illustrations(unittest.TestCase):
                 first, second = post(), post()
                 self.assertTrue(first["ok"])
                 self.assertTrue(first['handoff'])
-                self.assertEqual(first['action'], 'diagram')
+                self.assertEqual(first['action'], 'page')
                 self.assertEqual(first['images'], [])
                 self.assertEqual(second['prompt'], first['prompt'])
                 self.assertEqual(first['billing']['calls'], 0)

@@ -48,6 +48,19 @@ class ReaderLayoutTests(unittest.TestCase):
                         'figure-close', 'figure-notes', 'reader-width']:
             self.assertIn(f'id="{control}"', html)
 
+    def test_reader_defaults_to_gpt_subscription(self):
+        html = page()
+        self.assertIn('<option value="codex">GPT 订阅（自动）</option>', html)
+        self.assertIn('<option value="api">原 AI 接口（收费）</option>', html)
+        self.assertIn('<option value="chatgpt">Plus 普通 Chat（手动导回）</option>', html)
+        self.assertIn('id="qsend" class="primary">发送</button>', html)
+        self.assertIn('id="q-chat-task" aria-label="普通Chat任务" hidden', html)
+        self.assertIn('id="chatgpt-resume" type="button" hidden', html)
+        self.assertIn('AI 生图', html)
+        self.assertIn('找参考图', html)
+        self.assertIn('重排公式', html)
+        self.assertIn('重做本页', html)
+
     def test_render_is_byte_identical(self):
         self.assertEqual(page().encode('utf-8'), page().encode('utf-8'))
 

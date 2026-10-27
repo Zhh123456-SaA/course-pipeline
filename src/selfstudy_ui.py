@@ -93,7 +93,7 @@ NOTES_PANEL = '''
   <label>我的理解 <textarea id="study-note-text" rows="8" maxlength="40000" disabled
     placeholder="用自己的话写：是什么、与其他知识点的联系、仍不理解的地方。"
     style="width:100%%;box-sizing:border-box"></textarea></label>
-  <button id="study-note-draft">用普通 Chat 整理本页草稿</button>
+  <button id="study-note-draft">用 GPT 整理本页草稿</button>
   <div id="study-note-draft-box" hidden><p class="hint">以下是 AI 草稿，可能有误。核对后可追加到笔记继续修改。</p>
     <pre id="study-note-draft-text" style="white-space:pre-wrap"></pre>
     <button id="study-note-append">追加草稿到笔记</button></div>
@@ -109,7 +109,8 @@ NOTES_JS = r"""
   const text=el('study-note-text'), title=el('study-note-title'), status=el('study-note-status');
   let ctx=null, revision='', dirty=false, busy=false, draft='';
   const message=t=>{status.textContent=t;};
-  const label=()=>{el('study-note-draft').textContent=(el('q-channel')||{}).value==='api'?'原接口整理本页（可能收费）':'用普通 Chat 整理本页草稿';};
+  const channel=()=>((el('q-channel')||{}).value||'codex');
+  const label=()=>{el('study-note-draft').textContent=channel()==='api'?'原接口整理本页（可能收费）':channel()==='chatgpt'?'用普通 Chat 整理本页草稿':'用 GPT 整理本页草稿';};
   if(el('q-channel'))el('q-channel').addEventListener('change',label);label();
   const post=async(path,p)=>{
     const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(p)});
@@ -144,7 +145,7 @@ NOTES_JS = r"""
   }));
   el('study-note-draft').addEventListener('click',()=>run(async()=>{
     if(!ctx)throw Error('请先读取当前页笔记');
-    if((el('q-channel')||{}).value!=='api'){
+    if((el('q-channel')||{}).value==='chatgpt'){
       if(!window.ChatGPTChat)throw Error('普通 Chat 交接模块未载入，请刷新页面');
       const captured=ctx;
       window.ChatGPTChat.run({...ctx,kind:'note',question:'整理本页为AI笔记草稿',tid:'note:p'+ctx.page},j=>{
@@ -155,7 +156,7 @@ NOTES_JS = r"""
       return;
     }
     message('AI 正在整理第 '+ctx.page+' 页，原笔记已保留…');
-    const j=await post('/api/study-note-draft',ctx);
+    const j=await post('/api/study-note-draft',{...ctx,channel:(el('q-channel')||{}).value||'codex'});
     draft=j.text;el('study-note-draft-text').textContent=draft;
     el('study-note-draft-box').hidden=false;message('草稿已生成，请核对原课件后使用');
   }));

@@ -115,7 +115,7 @@ class BillingTests(unittest.TestCase):
         response={'model':'deepseek-flash','choices':[{'finish_reason':'stop','message':{'content':'方向由坐标定义。'}}],
             'usage':{'prompt_tokens':1000,'prompt_cache_hit_tokens':200,'completion_tokens':100,'total_tokens':1100}}
         with patch.object(engine,'settings',return_value=configuration),patch('src.llm.LLMClient._post',return_value=response) as transport:
-            with B.operation(self.lib,'问答',{}) as op:text,meta=engine.chat('system','question',max_tokens=100)
+            with B.operation(self.lib,'问答',{}) as op:text,meta=engine.chat('system','question',max_tokens=100,backend='api')
         self.assertIn('方向',text);self.assertEqual(meta['usage'],response['usage'])
         self.assertEqual(transport.call_count,1);self.assertAlmostEqual(op.receipt()['amount_yuan'],.002408)
 
