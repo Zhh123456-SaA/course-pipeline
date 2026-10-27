@@ -163,8 +163,8 @@ def main():
         server = serve.make_server(lib, host='127.0.0.1', port=args.port)
         threading.Thread(target=server.serve_forever, daemon=True).start()
     pad.reverse(args.port)
-    print('USB 刷题已连接。Pad 打开题页，写完后点“校对”。')
-    print(f'电脑记录：http://127.0.0.1:{args.port}/_practice')
+    print('USB 刷题已连接。Pad 打开计算题页，写完后点“上传”。')
+    print(f'电脑查看逐步校对与答案：http://127.0.0.1:{args.port}/_practice')
     print('使用现有 GPT 订阅额度；请保持电脑和此窗口打开。关闭窗口即结束 USB 辅助连接。')
     if changed:
         print('首次安装或更新后，请先保存笔迹，再重开一次 Obsidian。')
@@ -175,7 +175,7 @@ def main():
             try:
                 pad.reverse(args.port)
                 if not connected:
-                    print('USB 已重新连接。可在 Pad 点“上次反馈”查看结果。')
+                    print('USB 已重新连接。Pad 可继续上传，逐步校对在电脑查看。')
                 connected = True
             except (RuntimeError, subprocess.SubprocessError):
                 if connected:

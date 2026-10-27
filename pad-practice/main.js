@@ -56,16 +56,16 @@ class QuestionModal extends Modal {
 
 module.exports = class Practice extends Plugin {
   async onload() {
-    this.data = { pages: {}, pending: {}, results: {}, latest: {}, ...await this.loadData() };
+    this.data = { pages: {}, pending: {}, results: {}, latest: {}, uploaded: {}, inputOnly: true, ...await this.loadData() };
     this.polling = new Set(); this.sending = false; this.unloaded = false;
-    this.addCommand({ id: 'review-page', name: '校对当前手写页（GPT 订阅）', callback: () => { void this.submit(); } });
-    this.addCommand({ id: 'question-settings', name: '设置当前页题目', callback: () => { void this.settings(); } });
+    this.addCommand({ id: 'review-page', name: this.data.inputOnly ? '上传当前作答' : '校对当前手写页（GPT 订阅）', callback: () => { void this.submit(); } });
+    if (!this.data.inputOnly) this.addCommand({ id: 'question-settings', name: '设置当前页题目', callback: () => { void this.settings(); } });
     for (const event of ['active-leaf-change', 'file-open', 'layout-change']) {
       this.registerEvent(this.app.workspace.on(event, () => this.refresh()));
     }
     this.app.workspace.onLayoutReady(() => this.refresh());
-    for (const [file, row] of Object.entries(this.data.pending)) void this.watch(row, file);
-    this.registerInterval(setInterval(() => {
+    if (!this.data.inputOnly) for (const [file, row] of Object.entries(this.data.pending)) void this.watch(row, file);
+    if (!this.data.inputOnly) this.registerInterval(setInterval(() => {
       const file = this.active()?.file.path, row = this.data.pending[file];
       if (row) void this.watch(row, file);
     }, 5000));
@@ -75,6 +75,7 @@ module.exports = class Practice extends Plugin {
   async guard(action) { try { return await action(); } catch (error) { new Notice(error.message, 9000); } }
   persist() { this.writes = (this.writes || Promise.resolve()).catch(() => {}).then(() => this.saveData(this.data)); return this.writes; }
   questionReady(meta) {
+    if (this.data.inputOnly && !meta.question_id) return false;
     return !!(meta.question?.trim() || meta.questionImage ||
       (typeof meta.source?.file === 'string' && /\.pdf$/i.test(meta.source.file) && Number.isInteger(meta.source.page) && meta.source.page > 0));
   }
@@ -86,6 +87,7 @@ module.exports = class Practice extends Plugin {
       question: '', source: page?.source || {}, ...this.data.pages[view.file.path] };
   }
   async settings() {
+    if (this.data.inputOnly) { this.setUploadStatus('未选题'); return; }
     await this.guard(async () => {
       const view = this.active(); if (!view) throw Error('请先打开一道题的手写页');
       this.modal?.close(); this.modal = new QuestionModal(this, view, await this.context(view)); this.modal.open();
@@ -138,14 +140,21 @@ module.exports = class Practice extends Plugin {
       const meta = await this.context(view);
       if (view.file.path !== file) throw Error('提交前已切换页面，请回到题页重新点校对');
       if (!this.questionReady(meta)) {
+        if (this.data.inputOnly) { this.setUploadStatus('未选题'); return; }
         this.paint('还未关联原题。请先在题目设置中关联题集或题图，再校对手写。');
         await this.settings(); return;
+      }
+      const elements = view.excalidrawAPI?.getSceneElements();
+      if (this.data.inputOnly && Array.isArray(elements) && !elements.some(x => !x.isDeleted && !x.locked &&
+          !String(x.id).startsWith('pad-paper-') && ['freedraw', 'text', 'line', 'arrow', 'rectangle', 'ellipse', 'diamond'].includes(x.type))) {
+        this.setUploadStatus('未作答'); return;
       }
       this.paint('正在保存并提交…');
       const snapshot = await this.capture(view);
       await this.keepSnapshot(snapshot);
       const payload = { ...snapshot, course: meta.course, title: meta.title,
-        question: meta.question, source: meta.source, retry };
+        question: meta.question, source: meta.source, retry: this.data.inputOnly || retry };
+      if (meta.question_id) Object.assign(payload, { question_id: meta.question_id, worksheet_sha256: meta.worksheet_sha256 });
       if (meta.questionImage) {
         const question = this.app.vault.getAbstractFileByPath(meta.questionImage);
         if (!question) throw Error('绑定的题图已不存在，请打开“题目设置”重新选择');
@@ -153,15 +162,23 @@ module.exports = class Practice extends Plugin {
         payload.source = { ...payload.source, question_image: meta.questionImage };
       }
       const { job } = await this.request('/api/practice-submit', payload);
+      if (this.data.inputOnly) {
+        (this.data.uploaded ||= {})[file] = { course: job.course, id: job.id };
+        (this.data.latest ||= {})[file] = job.id;
+        await this.persist();
+        if (this.active()?.file.path === file) this.setUploadStatus('已上传');
+        return;
+      }
       this.data.pending[file] = { course: job.course, id: job.id };
       (this.data.latest ||= {})[file] = job.id;
       await this.persist(); this.show(job, file); void this.watch(job, file);
     } catch (error) {
       if (!file || this.active()?.file.path === file) this.paint(error.message, true);
-      new Notice(error.message, 9000);
+      new Notice(this.data.inputOnly ? '上传未完成' : error.message, this.data.inputOnly ? 3000 : 9000);
     } finally { this.sending = false; }
   }
   async watch(row, file) {
+    if (this.data.inputOnly) return;
     const key = row.course + ':' + row.id;
     if (this.polling.has(key) || this.unloaded) return;
     this.polling.add(key);
@@ -201,11 +218,13 @@ module.exports = class Practice extends Plugin {
   }
   show(row, file) {
     if (this.active()?.file.path !== file) return;
+    if (this.data.inputOnly) { this.setUploadStatus('已上传'); return; }
     if (row.state === 'running') return this.paint('正在用 GPT 校对…可以继续写，结果针对刚才提交的快照。');
     if (row.state === 'failed') return this.paint(row.error || '校对未完成，原稿已保存', true);
     this.paint(row.result?.summary || '', false, row);
   }
   paint(message, failed = false, row) {
+    if (this.data.inputOnly) { this.setUploadStatus(failed ? '上传失败' : row ? '已上传' : '上传中…'); return; }
     if (!this.panel) return;
     this.panel.hidden = false; this.panel.replaceChildren();
     button(this.panel, '收起反馈', () => { this.panel.hidden = true; });
@@ -224,6 +243,7 @@ module.exports = class Practice extends Plugin {
     }
     if (failed) button(this.panel, '主动重试校对', () => { void this.submit(true); });
   }
+  setUploadStatus(value) { if (this.uploadButton) this.uploadButton.textContent = value; }
   refresh() {
     const view = this.active();
     if (!view) { this.root?.remove(); this.root = null; return; }
@@ -231,7 +251,8 @@ module.exports = class Practice extends Plugin {
       this.root?.remove(); this.owner = view;
       this.root = element(view.containerEl, 'div', undefined, 'practice-controls');
       const actions = element(this.root, 'div', undefined, 'practice-actions');
-      button(actions, '校对', () => { void this.submit(); });
+      this.uploadButton = button(actions, this.data.inputOnly ? '上传' : '校对', () => { void this.submit(); });
+      if (!this.data.inputOnly) {
       button(actions, '题目设置', () => { void this.settings(); });
       button(actions, '上次反馈', () => {
         const row = this.data.results[view.file.path];
@@ -245,7 +266,9 @@ module.exports = class Practice extends Plugin {
       this.binding = button(this.root, '正在读取关联题目…', () => { void this.settings(); });
       this.binding.className = 'practice-binding';
       this.panel = element(this.root, 'section', undefined, 'practice-feedback'); this.panel.hidden = true;
+      }
     }
+    if (this.data.inputOnly) return;
     const label = this.binding, file = view.file.path;
     void this.context(view).then(meta => {
       if (!label.isConnected || this.owner !== view || view.file.path !== file) return;

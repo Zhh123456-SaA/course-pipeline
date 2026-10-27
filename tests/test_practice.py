@@ -36,7 +36,12 @@ def payload(**kwargs):
 RESULT = dict(verdict='issue', transcript='2x=4, x=3',
               summary='最后一步除法有误', uncertainty='',
               issues=[dict(location='最后一行', observed='x=3',
-                           reason='4 除以 2 不等于 3', hint='重新算一次 4÷2')])
+                           reason='4 除以 2 不等于 3', hint='重新算一次 4÷2')],
+              steps=[dict(number=1, location='第一行', written='2x=4', status='correct',
+                          reason='题设等式保持正确', hint='', depends_on=None),
+                     dict(number=2, location='第二行', written='x=3', status='incorrect',
+                          reason='除法错误', hint='重新计算4÷2', depends_on=None)],
+              first_error_step=2)
 
 
 class PracticeTests(unittest.TestCase):
@@ -257,6 +262,131 @@ class PracticeTests(unittest.TestCase):
         row = self.wait(service, service.submit(data))
         self.assertEqual(row['state'], 'done')
         self.assertTrue((self.lib / '物理' / row['snapshot'] / 'question.png').is_file())
+
+    def calculation(self):
+        return P.register_calculation(str(self.lib), '物理', source_name='题集.html', source_bytes=b'original html',
+            qid='0911-1', title='运动方程', question_text='x=2t, y=2-t^2; 求速度',
+            reference_text='v=(2,-2t), a=(0,-2)', worksheet_sha256='b' * 64)
+
+    def test_calculation_reference_registration_preserves_source_and_is_idempotent(self):
+        row = self.calculation()
+        before = {str(p.relative_to(self.lib)): p.read_bytes() for p in self.lib.rglob('*') if p.is_file()}
+        self.assertEqual(self.calculation(), row)
+        self.assertEqual(before, {str(p.relative_to(self.lib)): p.read_bytes() for p in self.lib.rglob('*') if p.is_file()})
+        self.assertEqual(row['kind'], 'calculation')
+        self.assertEqual((self.lib / '物理' / row['source_copy']).read_bytes(), b'original html')
+
+    def test_registered_question_and_reference_are_frozen_with_submission(self):
+        question = self.calculation()
+        def review(job, directory):
+            self.assertEqual(job['question'], question['question_text'])
+            self.assertEqual(job['reference_answer'], question['reference_text'])
+            return RESULT
+        service = P.Service(str(self.lib), review)
+        row = self.wait(service, service.submit(dict(payload(), question_id=question['id'], worksheet_sha256='b' * 64)))
+        self.assertEqual(row['question_id'], question['id'])
+        self.assertEqual(row['state'], 'done')
+
+    def test_unknown_calculation_or_wrong_worksheet_cannot_call_model(self):
+        question = self.calculation()
+        service = P.Service(str(self.lib), lambda *args: self.fail('must not call model'))
+        for qid, digest in [(question['id'], 'c' * 64), ('unknown', 'b' * 64)]:
+            with self.assertRaises(ValueError):
+                service.submit(dict(payload(), question_id=qid, worksheet_sha256=digest))
+
+    def test_desktop_shows_full_reference_and_refreshes_only_when_data_changes(self):
+        before = P.revision(str(self.lib))
+        question = self.calculation()
+        after = P.revision(str(self.lib))
+        self.assertNotEqual(before, after)
+        self.assertEqual(after, P.revision(str(self.lib)))
+        html = P.render_page(str(self.lib), question['id'])
+        self.assertIn('0911-1', html)
+        self.assertIn('v=(2,-2t), a=(0,-2)', html)
+        self.assertIn('参考答案与步骤', html)
+        self.assertIn('/_practice/version', html)
+        self.assertIn('电脑', html)
+
+    def test_model_receives_only_bound_question_reference(self):
+        work = self.lib / 'work'; work.mkdir()
+        job = dict(id='test', title='计算题', question='求速度', source={}, reference_answer='v=(2,-2t)')
+        def run(args, **kwargs):
+            self.assertIn('v=(2,-2t)', kwargs['input'])
+            for required in ('depends_on_error', 'first_error_step', '等价', '未写'):
+                self.assertIn(required, kwargs['input'])
+            output = Path(args[args.index('--output-last-message') + 1])
+            output.write_text(json.dumps(RESULT), 'utf-8')
+            return subprocess.CompletedProcess(args, 0, '', '')
+        with patch('practice.subprocess.run', side_effect=run), patch('practice.configured_model', return_value=None):
+            self.assertEqual(P._codex_review('codex.exe', job, self.lib, work)['verdict'], 'issue')
+
+    def test_step_review_keeps_correct_steps_and_distinguishes_carried_errors(self):
+        result = json.loads(json.dumps(RESULT))
+        result['steps'].append(dict(number=3, location='第三行', written='2x=6',
+            status='depends_on_error', reason='代入方法正确，数值沿用第2步错误', hint='先改第2步', depends_on=2))
+        checked = P.checked_result(result)
+        self.assertEqual(checked, result)
+        self.assertEqual(checked['steps'][0]['written'], '2x=4')
+        self.assertEqual(checked['first_error_step'], 2)
+
+    def test_step_review_rejects_inconsistent_first_error_and_future_dependencies(self):
+        for change in ('first_error', 'future_dependency', 'no_issue', 'no_steps', 'numbering', 'wrong_dependency'):
+            result = json.loads(json.dumps(RESULT))
+            if change == 'first_error': result['first_error_step'] = 1
+            if change == 'future_dependency':
+                result['steps'][0].update(status='depends_on_error', depends_on=2)
+            if change == 'no_issue': result['verdict'] = 'no_issue'
+            if change == 'no_steps': result.pop('steps')
+            if change == 'numbering': result['steps'][0]['number'] = True
+            if change == 'wrong_dependency':
+                result['steps'].append(dict(number=3, location='第三行', written='2x=6',
+                    status='depends_on_error', reason='沿用前错', hint='', depends_on=1))
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                P.checked_result(result)
+
+    def test_unclear_handwriting_is_not_a_wrong_step(self):
+        result = dict(RESULT, verdict='unclear', issues=[], first_error_step=None,
+            steps=[dict(number=1, location='第一行', written='[看不清]', status='unclear',
+                reason='无法辨认指数', hint='请确认指数', depends_on=None)])
+        self.assertEqual(P.checked_result(result), result)
+        with self.assertRaises(ValueError):
+            P.checked_result(dict(result, verdict='no_issue'))
+
+    def test_partial_correct_work_is_not_marked_wrong_for_unwritten_parts(self):
+        result = dict(RESULT, verdict='no_issue', issues=[], first_error_step=None,
+            steps=RESULT['steps'][:1], summary='已写这一步正确；后续未写，尚未核对')
+        self.assertEqual(P.checked_result(result), result)
+        self.assertEqual(P.checked_result(dict(result, verdict='unclear', steps=[]))['steps'], [])
+
+    def test_student_process_is_shown_before_collapsed_reference_solution(self):
+        question = self.calculation()
+        result = json.loads(json.dumps(RESULT))
+        result['steps'][0]['written'] = '<img src=x onerror=alert(1)>'
+        service = P.Service(str(self.lib), lambda *args: result)
+        self.wait(service, service.submit(dict(payload(), question_id=question['id'], worksheet_sha256='b' * 64)))
+        html = P.render_page(str(self.lib), question['id'])
+        self.assertIn('逐步核对你的过程', html)
+        self.assertIn('正确', html)
+        self.assertIn('先看第 2 步', html)
+        self.assertIn('&lt;img src=x onerror=alert(1)&gt;', html)
+        self.assertNotIn('<img src=x', html)
+        self.assertLess(html.index('逐步核对你的过程'), html.index('参考答案与步骤'))
+        self.assertIn('<details class="practice-reference">', html)
+        self.assertNotIn('class="practice-reference" open', html)
+
+    def test_legacy_feedback_is_preserved_without_inventing_step_judgments(self):
+        service = P.Service(str(self.lib), lambda *args: RESULT)
+        row = self.wait(service, service.submit(payload()))
+        path = service.path(row['course'])
+        data = P.read_ledger(path)
+        data['attempts'][row['id']]['result'].pop('steps')
+        data['attempts'][row['id']]['result'].pop('first_error_step')
+        P.atomic_write_json(str(path), data)
+        before = path.read_bytes()
+        html = P.render_page(str(self.lib))
+        self.assertIn('最后一行', html)
+        self.assertNotIn('逐步核对你的过程', html)
+        self.assertEqual(before, path.read_bytes())
 
     def test_render_escapes_untrusted_titles_and_keeps_pending_as_pending(self):
         service = P.Service(str(self.lib), lambda *args: RESULT)

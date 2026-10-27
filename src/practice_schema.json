@@ -5,6 +5,25 @@
     "transcript": { "type": "string" },
     "summary": { "type": "string" },
     "uncertainty": { "type": "string" },
+    "first_error_step": { "type": ["integer", "null"] },
+    "steps": {
+      "type": "array",
+      "maxItems": 24,
+      "items": {
+        "type": "object",
+        "properties": {
+          "number": { "type": "integer" },
+          "location": { "type": "string" },
+          "written": { "type": "string" },
+          "status": { "type": "string", "enum": ["correct", "incorrect", "depends_on_error", "unclear"] },
+          "reason": { "type": "string" },
+          "hint": { "type": "string" },
+          "depends_on": { "type": ["integer", "null"] }
+        },
+        "required": ["number", "location", "written", "status", "reason", "hint", "depends_on"],
+        "additionalProperties": false
+      }
+    },
     "issues": {
       "type": "array",
       "items": {
@@ -20,6 +39,6 @@
       }
     }
   },
-  "required": ["verdict", "transcript", "summary", "uncertainty", "issues"],
+  "required": ["verdict", "transcript", "summary", "uncertainty", "issues", "steps", "first_error_step"],
   "additionalProperties": false
 }

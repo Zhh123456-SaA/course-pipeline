@@ -9,7 +9,7 @@ function setup(status = 'persisted') {
   const calls = [], files = new Map();
   const view = { file: { path: 'book/page.excalidraw.md' },
     getViewType: () => 'excalidraw',
-    excalidrawAPI: { getSceneElements: () => [{ id: 'ink', version: 7 }] },
+    excalidrawAPI: { getSceneElements: () => [{ id: 'ink', version: 7, type: 'freedraw' }] },
     saveWithOutcome: async () => { calls.push('save'); return { status, requestedRevision: 7, acknowledgedRevision: 7, currentRevision: 7 }; },
     getScene: () => ({ elements: [{ id: 'new ink' }] }),
     png: async scene => { assert.equal(scene.elements[0].id, 'new ink'); calls.push('export'); return new Blob(['latest png']); }
@@ -131,4 +131,61 @@ test('a PDF question page is sent with its source page without opening settings'
   await p.submit();
   assert.deepEqual(sent.source, source); assert.equal(sent.page_file, view.file.path);
   assert.equal(Buffer.from(sent.answer, 'base64').toString(), 'latest png');
+});
+
+test('input-only mode uploads a bound calculation and never fetches or paints feedback', async () => {
+  const { p } = setup(); let sent;
+  p.data.inputOnly = true; p.setUploadStatus = () => {};
+  p.context = async () => ({ course: 'physics', title: '0911-1', question: '',
+    source: { file: 'set.pdf', page: 1 }, question_id: 'calc-123', worksheet_sha256: 'b'.repeat(64) });
+  p.keepSnapshot = async () => 'snapshot';
+  p.request = async (path, body) => { sent = body; return { job: { id: 'job', course: 'physics', state: 'running' } }; };
+  p.show = () => assert.fail('no feedback on Pad'); p.watch = () => assert.fail('no feedback polling on Pad');
+  await p.submit();
+  assert.equal(sent.question_id, 'calc-123'); assert.equal(sent.worksheet_sha256, 'b'.repeat(64));
+  assert.equal(sent.retry, true, 'a manual upload may retry a previously failed review; no background retry');
+  assert.equal(Object.keys(p.data.pending).length, 0);
+  assert.equal(p.data.uploaded[p.active().file.path].id, 'job');
+});
+
+test('input-only mode rejects legacy unregistered pages without opening configuration on Pad', async () => {
+  const { p } = setup(); p.data.inputOnly = true; p.setUploadStatus = () => {};
+  p.context = async () => ({ course: 'physics', question: 'old conceptual question' });
+  p.settings = async () => assert.fail('all setup stays on desktop');
+  p.capture = async () => assert.fail('unbound calculation must not upload');
+  await p.submit(); assert.equal(p.sending, false);
+});
+
+test('a late upload response cannot mark another calculation page as uploaded', async () => {
+  const { p, view } = setup(); const statuses = [];
+  p.data.inputOnly = true; p.setUploadStatus = value => statuses.push(value);
+  p.context = async () => ({ course: 'physics', question_id: 'calc-123', source: { file: 'set.pdf', page: 1 } });
+  p.keepSnapshot = async () => 'snapshot';
+  p.request = async () => {
+    p.active = () => ({ file: { path: 'other-calculation.excalidraw.md' } });
+    return { job: { id: 'old-page-job', course: 'physics', state: 'running' } };
+  };
+  await p.submit();
+  p.show({ state: 'running' }, view.file.path);
+  assert.equal(statuses.includes('已上传'), false);
+  assert.equal(p.data.uploaded[view.file.path].id, 'old-page-job');
+  assert.equal(p.data.uploaded['other-calculation.excalidraw.md'], undefined);
+});
+
+test('input-only mode never renders answer or explanatory text in a feedback panel', () => {
+  const { p } = setup(); p.data.inputOnly = true;
+  const shown = []; p.setUploadStatus = value => shown.push(value);
+  p.panel = { replaceChildren: () => assert.fail('no explanatory panel on Pad') };
+  p.paint('the full solution', false, { state: 'done', result: { summary: 'answer' } });
+  assert.equal(shown.includes('the full solution'), false);
+});
+
+test('a blank calculation sheet cannot spend quota by treating the printed question as an answer', async () => {
+  const { p, view } = setup(); p.data.inputOnly = true; const statuses = [];
+  p.setUploadStatus = value => statuses.push(value);
+  p.context = async () => ({ course: 'physics', question_id: 'calc-123', source: { file: 'set.pdf', page: 1 } });
+  view.excalidrawAPI.getSceneElements = () => [{ id: 'pad-paper-sheet', type: 'rectangle', locked: true }, { id: 'pdf', type: 'image', locked: true }];
+  p.capture = async () => assert.fail('empty sheet must not be exported');
+  p.request = async () => assert.fail('empty sheet must not call model');
+  await p.submit(); assert.equal(statuses.at(-1), '未作答');
 });

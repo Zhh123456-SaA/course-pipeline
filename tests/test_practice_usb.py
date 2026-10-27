@@ -1,5 +1,6 @@
 """USB installation preserves the existing Pad configuration; no real device."""
 import json
+import io
 from pathlib import Path
 import subprocess
 import sys
@@ -27,6 +28,26 @@ class FakePad:
 
 
 class UsbTests(unittest.TestCase):
+    def test_startup_and_reconnection_keep_explanations_on_desktop(self):
+        output = io.StringIO()
+        with patch.object(S, 'Pad') as pad_type, patch.object(S, 'install', return_value=False), \
+             patch.object(S, 'find_adb', return_value='adb.exe'), \
+             patch.object(S.practice, 'find_codex', return_value='codex.exe'), \
+             patch.object(S.practice, 'ensure_subscription'), patch.object(S.practice, 'token', return_value='pair'), \
+             patch.object(S.libroot, 'resolve', return_value='temporary-library'), \
+             patch.object(S, 'existing_server', return_value=True), \
+             patch.object(S.time, 'sleep', side_effect=[None, None, KeyboardInterrupt]), \
+             patch('sys.argv', ['start_practice.py']), patch('sys.stdout', output):
+            pad = pad_type.return_value
+            pad.reverse.side_effect = [None, RuntimeError('disconnected'), None]
+            with self.assertRaises(KeyboardInterrupt):
+                S.main()
+            pad.run.assert_called_once_with('reverse', '--remove', 'tcp:8021', required=False)
+        self.assertIn('上传', output.getvalue())
+        self.assertIn('电脑', output.getvalue())
+        self.assertNotIn('上次反馈', output.getvalue())
+        self.assertNotIn('点“校对”', output.getvalue())
+
     def test_optional_missing_file_does_not_parse_exec_out_error_as_json(self):
         pad = object.__new__(S.Pad)
         pad.executable, pad.serial = 'adb.exe', 'serial'
