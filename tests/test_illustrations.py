@@ -221,7 +221,7 @@ class Illustrations(unittest.TestCase):
         self.assertIn("<polyline", svg)
         self.assertIn('marker-end="url(#arrow)"', svg)
 
-    def test_http_fallback_asset_and_history_without_real_models(self):
+    def test_http_chat_handoff_preserves_existing_diagram_asset_and_history(self):
         import serve
         import threading
         import urllib.request
@@ -236,18 +236,25 @@ class Illustrations(unittest.TestCase):
                    "manual": True, "mode": "diagram",
                    "query": "cell", "concept": QUESTION, "answer_key": hashlib.sha1(ANSWER.encode()).hexdigest()}
         try:
-            with patch.object(webimg, "find_images", side_effect=self.empty), \
-                 patch.object(I, "plan_diagram", return_value=plan()) as planner:
+            with patch.object(webimg, "find_images", side_effect=AssertionError('no automatic search')), \
+                 patch.object(I, "plan_diagram", side_effect=AssertionError('no automatic planning')) as planner:
                 def post():
                     req = urllib.request.Request(base + "/api/find-image", data=json.dumps(payload).encode(),
                                                  headers={"Content-Type": "application/json"})
                     with opener.open(req, timeout=8) as response: return json.load(response)
                 first, second = post(), post()
                 self.assertTrue(first["ok"])
-                self.assertTrue(second["cached"])
-                self.assertEqual(planner.call_count, 1)
-            src = first["images"][0]["src"]
-            asset = Path(webimg.web_dir(self.cdir)) / (first["images"][0]["sha1"] + ".svg")
+                self.assertTrue(first['handoff'])
+                self.assertEqual(first['action'], 'diagram')
+                self.assertEqual(first['images'], [])
+                self.assertEqual(second['prompt'], first['prompt'])
+                self.assertEqual(first['billing']['calls'], 0)
+                planner.assert_not_called()
+            # Pre-existing local diagrams still restore without a model after migration.
+            existing = self.generate()['images'][0]
+            study.append_images(self.cdir, lesson, 3, 'thread', 'cell', [existing])
+            src = webimg.image_payload('sandbox', existing)['src']
+            asset = Path(webimg.web_dir(self.cdir)) / (existing['sha1'] + '.svg')
             good = asset.read_bytes(); asset.unlink()
             with opener.open(base + src, timeout=8) as response:
                 self.assertEqual(response.headers.get_content_type(), "image/svg+xml")

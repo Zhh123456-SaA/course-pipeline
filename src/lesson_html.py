@@ -850,6 +850,7 @@ _NET_JS = """
     if (it.caption) bits.push(it.caption);
     if (it.kind === "generated") bits.push("AI 教学示意图 · 待核对");
     if (it.kind === "annotated") bits.push("AI 辅助标注 · 待核对");
+    if (it.kind === "reference") bits.push("外部参考图 · 用户导入 · 来源待核实");
     if (it.domain) bits.push("来源：" + it.domain + (it.gate === null ? "（未经核对）" : ""));
     // ★ 许可与作者（Wikimedia API / Openverse 给的）：标出处只是底线，标许可是升级
     if (it.license) bits.push("许可：" + it.license);
@@ -908,72 +909,18 @@ _NET_JS = """
   function offerImageTools(anchor, query, question, tid, page, answerKey, billingId, chatOnly){
     if (!anchor.parentNode) return;
     var actions = document.createElement("div"); actions.className = "image-actions";
-    var hint = document.createElement("small"); hint.textContent = chatOnly ? "需要配图时，在同一普通 Chat 生图，再导回。" : "仍需看图时，再准备一张。普通 Chat 生图需手动发送；找图与简图可能产生API费用。"; actions.appendChild(hint);
-    var slot = document.createElement("div"), buttons = [];
-    function payload(mode){ return {
-      course: window.__COURSE__ || "", lesson: document.body.dataset.lesson || "",
-      page: page || 0, tid: tid || "", query: query, concept: question || "",
-      answer_key: answerKey || "", manual: true, mode: mode, billing_parent: billingId || ""
-    }; }
-    function enable(){ buttons.forEach(function(b){ b.disabled = false; }); }
-    function subscription(){
-      slot.className = "subscription-handoff"; slot.textContent = "正在准备当前题的画图内容…";
-      var sent = srvPost("/api/find-image",payload("subscription"),function(j){
-        enable(); slot.textContent = "";
-        if (!j || !j.ok){ slot.textContent = (j && j.msg) || "画图内容暂未准备好"; return; }
-        var instructions = document.createElement("p"); instructions.textContent = j.msg; slot.appendChild(instructions);
-        var prompt = document.createElement("textarea"); prompt.readOnly = true; prompt.value = j.prompt || "";
-        prompt.setAttribute("aria-label","复制到订阅会话的画图内容"); slot.appendChild(prompt);
-        var copy = document.createElement("button"); copy.textContent = "复制画图内容";
-        var status = document.createElement("p"); status.setAttribute("role","status");
-        copy.onclick = async function(){
-          try { await navigator.clipboard.writeText(prompt.value); status.textContent = "已复制。粘贴到 Plus 的普通 Chat，用原生生图发送。"; }
-          catch(e){ prompt.focus(); prompt.select(); status.textContent = "请按Ctrl+C复制，再粘贴到订阅会话。"; }
-        }; slot.appendChild(copy);
-        var link = document.createElement("a"); link.textContent = "打开ChatGPT"; link.href = "https://chatgpt.com/";
-        link.target = "_blank"; link.rel = "noopener noreferrer"; slot.appendChild(link);
-        var quota = document.createElement("p"); quota.textContent = (j.quota_note || "") + " 额度不足就停止，不切换API或额外付费额度。";
-        slot.appendChild(quota);
-        var label = document.createElement("label"); label.textContent = "生成后，将一张图片导回本题（PNG / JPEG / WebP，16MB以内）";
-        var upload = document.createElement("input"); upload.type = "file"; upload.accept = "image/png,image/jpeg,image/webp";
-        upload.setAttribute("aria-label","导入订阅生成的图片"); label.appendChild(upload); slot.appendChild(label);
-        slot.appendChild(status);
-        var result = document.createElement("div"); result.className = "subscription-result turn figs"; slot.appendChild(result);
-        upload.onchange = function(){
-          var file = upload.files && upload.files[0]; if (!file) return;
-          if (file.size > 16*1024*1024){ status.textContent = "图片超过16MB，请选择较小文件。"; return; }
-          upload.disabled = true; status.textContent = "正在导入本题…";
-          var reader = new FileReader();
-          reader.onerror = function(){ upload.disabled = false; status.textContent = "图片未读出，请重新选择。"; };
-          reader.onload = function(){
-            var data = payload("import-subscription"); data.data_url = reader.result;
-            var sent = srvPost("/api/find-image",data,function(got){
-              upload.disabled = false; status.textContent = (got && got.msg) || "导入失败，请重试。";
-              if (!got || !got.ok) return;
-              result.textContent = ""; (got.images || []).slice(0,1).forEach(function(it){ result.appendChild(figureOf(it)); });
-              if (window.BudgetUI) window.BudgetUI.update(got.billing);
-              if (window.__reloadLadder) window.__reloadLadder();
-            });
-            if (!sent){ upload.disabled = false; status.textContent = "本地服务未连接，图片尚未导入。"; }
-          }; reader.readAsDataURL(file);
-        };
-        if (window.BudgetUI) window.BudgetUI.update(j.billing);
-      });
-      if (!sent){ enable(); slot.textContent = "本地服务未连接，请打开学习库后重试。"; }
-    }
-    [["subscription", "普通 Chat 画图"], ["search", "找一张辅助图"], ["diagram", "简图（省钱）"]].filter(function(option){return !chatOnly || option[0] === "subscription";}).forEach(function(option){
-      var button = document.createElement("button"); button.textContent = option[1]; buttons.push(button);
-      if (option[0] === "subscription") button.title = "准备当前题内容，在 Plus 普通 Chat 原生生图，再导回本题";
+    var hint = document.createElement("small"); hint.textContent = "生图、找图、图表、公式与课件页重做全部交给普通 Chat。"; actions.appendChild(hint);
+    [["generate", "Chat 生图"], ["search", "Chat 找图"], ["diagram", "Chat 画图表"], ["formula", "Chat 重排公式"], ["page", "Chat 重做本页"]].forEach(function(option){
+      var button = document.createElement("button"); button.textContent = option[1];
       button.onclick = function(){
-        buttons.forEach(function(b){ b.disabled = true; });
-        if (option[0] === "subscription"){ subscription(); return; }
-        findImages(anchor,query,question,tid,page,answerKey,billingId,option[0],slot,
-          enable);
+        if (!window.ChatGPTChat){ hint.textContent = "请重新打开学习库以载入普通 Chat 交接。"; return; }
+        var context = window.__chatVisualContext ? window.__chatVisualContext(page, tid) : {
+          course:window.__COURSE__ || "",lesson:document.body.dataset.lesson || "",page:page,tid:tid,rect:[0,0,100,100]};
+        window.ChatGPTChat.run(Object.assign(context,{kind:"visual",action:option[0],question:question || query || "请对照原件处理本题"}));
       };
       actions.appendChild(button);
     });
     anchor.parentNode.insertBefore(actions,anchor.nextSibling);
-    actions.appendChild(slot);
   }
   function findImages(anchor, query, question, tid, page, answerKey, billingId, mode, existing, done){
     var box = existing || document.createElement("div");
@@ -1710,6 +1657,7 @@ _SURVEY_JS = """
   stage.addEventListener("pointerdown", function(e){
     var layer = e.target.closest && e.target.closest(".layer");
     if (!layer || e.target !== layer) return;
+    if (layer.closest('.pg').dataset.chatReplaced === 'true') return;
     var b = layer.getBoundingClientRect();
     drag = { n: parseInt(layer.dataset.layer, 10), el: layer,
              x0: (e.clientX - b.left) / b.width * 100,
@@ -2096,6 +2044,14 @@ _SURVEY_JS = """
     if (status) status.textContent = pending ? (usingChat ? "正在准备第 " + page + " 页的本地材料…" : "正在对照第 " + page + " 页原图回答…") : "";
   }
   window.__updateReaderContext = updateCtx;
+  window.__chatVisualContext = function(page, tid){
+    page = Number(page) || curPage;
+    var rect = tid ? rectOfTid(tid) : null;
+    var selected = marks()[activeMark];
+    if (!tid && selected && selected.p === page) rect = selected.r;
+    return {course:window.__COURSE__ || "",lesson:document.body.dataset.lesson || "",page:page,
+            tid:tid || "visual:p" + page,rect:rect || [0,0,100,100]};
+  };
 
   // ---- 侧栏 AI 常驻输入：上下文 = 当前页 ----
   function sendQ(){
@@ -2218,6 +2174,7 @@ def build_survey(course_label: str, chapter: dict, pages: list[dict],
     import page_guide_ui
     import reader_display
     import chatgpt_chat_ui
+    import chat_visual_ui
     import billing_ui
     plist = [{"n": p["no"], "src": p["src"], "t": (p.get("text") or "")[:1200],
               "w": p.get("width", 0), "h": p.get("height", 0)}
@@ -2232,7 +2189,7 @@ def build_survey(course_label: str, chapter: dict, pages: list[dict],
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>过课件 · {esc(outline.get('title') or chapter.get('label') or course_label)}</title>
-<style>{_SURVEY_CSS}{page_guide_ui.CSS}{reader_display.CSS}{billing_ui.CSS}{chatgpt_chat_ui.CSS}{mathtext.CSS}</style>
+<style>{_SURVEY_CSS}{page_guide_ui.CSS}{reader_display.CSS}{billing_ui.CSS}{chatgpt_chat_ui.CSS}{chat_visual_ui.CSS}{mathtext.CSS}</style>
 </head>
 <body data-lesson="{esc(lesson_id)}" data-mode="survey" data-course="{esc(course_label)}">
 
@@ -2269,6 +2226,7 @@ def build_survey(course_label: str, chapter: dict, pages: list[dict],
     <div class="scope-bar"><div id="qctx" class="qctx" role="status" aria-live="polite"></div><button id="q-page">问当前整页</button></div>
     <div id="explain-scroll">
       {page_guide_ui.PANEL}
+      {chat_visual_ui.PANEL}
       <div id="ladderflow">
         <div class="turn ctx">直接问当前整页；拖框后只问选区。想先了解全貌，可以打开上方“本页导读”。<br>图片点击放大，说明与编号注解一起读。</div>
       </div>
@@ -2313,6 +2271,7 @@ window.__COURSE__ = {_json.dumps(course_label, ensure_ascii=False).replace('<', 
 <script>{selfstudy_ui.NOTES_JS}</script>
 <script>{page_guide_ui.JS}</script>
 <script>{reader_display.JS}</script>
+<script>{chat_visual_ui.JS}</script>
 {mathtext.SCRIPT}
 </body>
 </html>

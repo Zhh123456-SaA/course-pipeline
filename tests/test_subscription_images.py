@@ -89,9 +89,9 @@ class SubscriptionTests(unittest.TestCase):
             with self.assertRaises(ValueError):S.import_image(str(self.root),QUESTION,ANSWER,data)
         self.assertFalse((self.root/'.ledger/webimg.json').exists())
 
-    def test_removed_gpt_api_mode_is_refused_without_spending(self):
+    def test_legacy_gpt_mode_prepares_chat_without_spending(self):
         reply=self.call('gpt')
-        self.assertFalse(reply['ok']);self.assertIn('订阅',reply['msg'])
+        self.assertTrue(reply['ok']);self.assertTrue(reply['handoff']);self.assertIn('普通 Chat',reply['prompt'])
         self.assertEqual(reply['billing']['calls'],0)
         with self.assertRaises(billing.BudgetError):billing.rates('https://api.openai.com/v1','gpt-image-2')
 

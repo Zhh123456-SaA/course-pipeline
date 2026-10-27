@@ -75,6 +75,50 @@ try{
   await page.waitForFunction(()=>document.querySelector('#chatgpt-status').textContent.includes('已导回并保存'));
   await page.locator('#chatgpt-close').click();
 
+  const originalSrc=await page.locator('#p1>img').getAttribute('src');
+  await page.locator('#chat-redo-page').click();
+  await page.waitForFunction(()=>document.querySelector('#chatgpt-prompt').value.includes('任务：图像与重排')&&document.querySelector('#chatgpt-image-action').value==='page');
+  assert.equal(await page.locator('#chatgpt-answer').inputValue(),'');
+  await page.locator('#chatgpt-generated-image').setInputFiles({name:'synthetic-chat-page.png',mimeType:'image/png',buffer:sourcePng});
+  await page.waitForFunction(()=>document.querySelector('#chatgpt-status').textContent.includes('图片已保存'));
+  await page.locator('#chatgpt-close').click();
+  await page.waitForFunction(()=>document.querySelector('#p1').dataset.chatReplaced==='true');
+  assert.equal(await page.locator('#mkbtn').isDisabled(),true);
+  assert.notEqual(await page.locator('#p1>img').getAttribute('src'),originalSrc);
+  await page.screenshot({path:path.join(output,'chat-page-view.png'),fullPage:true});
+  await page.locator('#chat-page-view').selectOption('original');
+  assert.equal(await page.locator('#p1>img').getAttribute('src'),originalSrc);
+  assert.equal(await page.locator('#mkbtn').isDisabled(),false);
+  await page.locator('#chat-redo-formula').click();
+  await page.waitForFunction(()=>document.querySelector('#chatgpt-image-action').value==='formula');
+  await page.locator('#chatgpt-generated-image').setInputFiles({name:'synthetic-chat-formula.png',mimeType:'image/png',buffer:sourcePng});
+  await page.waitForFunction(()=>document.querySelector('#chatgpt-status').textContent.includes('图片已保存'));
+  await page.locator('#chatgpt-close').click();
+  await page.waitForFunction(()=>document.querySelector('#chat-visual-gallery').textContent.includes('Chat重排公式'));
+  await page.locator('#chat-visual-gallery img').last().click();
+  await page.waitForFunction(()=>document.querySelector('#figure-reader').open);
+  await page.screenshot({path:path.join(output,'chat-formula-large.png')});
+  await page.keyboard.press('Escape');
+  await page.locator('#q-channel').selectOption('api');
+  await page.locator('#ladderflow').getByRole('button',{name:'Chat 找图',exact:true}).last().click();
+  await page.waitForFunction(()=>document.querySelector('#chatgpt-image-action').value==='search');
+  await page.locator('#chatgpt-source-page').fill('https://example.org/fixture');
+  await page.locator('#chatgpt-source-author').fill('Synthetic author');
+  await page.locator('#chatgpt-source-license').fill('CC BY 4.0');
+  await page.locator('#chatgpt-generated-image').setInputFiles({name:'synthetic-reference.png',mimeType:'image/png',buffer:sourcePng});
+  await page.waitForFunction(()=>document.querySelector('#chatgpt-imported-images').textContent.includes('外部参考图'));
+  assert.match(await page.locator('#chatgpt-imported-images').innerText(),/Synthetic author.*CC BY 4.0/);
+  await page.locator('#chatgpt-close').click();
+  for(const name of ['Chat 生图','Chat 画图表']){
+    await page.locator('#ladderflow').getByRole('button',{name,exact:true}).last().click();
+    await page.waitForFunction(()=>document.querySelector('#chatgpt-prompt').value.includes('任务：图像与重排'));
+    await page.locator('#chatgpt-close').click();
+  }
+  await page.setViewportSize({width:390,height:844});
+  await page.screenshot({path:path.join(output,'chat-visual-narrow.png'),fullPage:true});
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
+  await page.setViewportSize({width:1400,height:1000});
+
   await page.goto(origin+taskUrl,{waitUntil:'networkidle'});
   await page.waitForFunction(()=>document.querySelector('#chatgpt-answer').readOnly);
   assert.match(await page.locator('#chatgpt-answer').inputValue(),/The red part is on the left/);
@@ -98,7 +142,10 @@ try{
   assert.match(await page.locator('.content').innerText(),/普通 Chat 用户导入/);
   const forbidden=new Set(['/api/ask','/api/study-guide-generate','/api/study-note-draft','/api/generate-course','/api/design-chat','/api/topic-tutor']);
   assert.deepEqual(calls.filter(c=>forbidden.has(c.path)),[]);
-  assert.ok(calls.filter(c=>c.path==='/api/find-image').every(c=>c.body.mode==='import-subscription'));
+  assert.equal(calls.filter(c=>c.path==='/api/find-image').length,0);
+  assert.ok(calls.some(c=>c.path==='/api/chatgpt-import-image'));
+  const visualActions=new Set(calls.filter(c=>c.path==='/api/chatgpt-prepare'&&c.body.kind==='visual').map(c=>c.body.action));
+  for(const action of ['generate','search','diagram','formula','page'])assert.ok(visualActions.has(action));
   assert.deepEqual(errors,[]);
   console.log('PASS real browser: default Chat, scoped evidence, image download, draft recovery, text/image import, immutable notes, restored guide, structured practice, desktop/narrow layout, no model endpoints; '+calls.length+' local POST requests.');
 }finally{await browser.close();}

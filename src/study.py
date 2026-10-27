@@ -400,15 +400,18 @@ def append_images(library_root: str, lesson: str, page: int, tid: str, query: st
     doc = load_study(library_root)
     rec = doc.setdefault("lessons", {}).setdefault(lesson, {})
     lst = rec.setdefault("images", [])
+    def provenance(it):
+        return (it.get('operation') or ('generate' if it.get('kind') == 'generated' else ''),
+                it.get('origin') or '', it.get('source_page') or '')
     seen = {(int(x.get("p") or 0), x.get("tid") or "", str(x.get("sha1") or ""),
-             x.get("question") or "", x.get("answer_key") or "")
+             x.get("question") or "", x.get("answer_key") or "", provenance(x))
             for x in lst if isinstance(x, dict)}
     n = 0
     for it in images:
         if not isinstance(it, dict) or not it.get("sha1"):
             continue
         key = (int(page or 0), (tid or "").strip(), str(it["sha1"]),
-               it.get("question") or "", it.get("answer_key") or "")
+               it.get("question") or "", it.get("answer_key") or "", provenance(it))
         if key in seen:
             continue
         seen.add(key)
@@ -421,7 +424,8 @@ def append_images(library_root: str, lesson: str, page: int, tid: str, query: st
                     "gate": it.get("gate"),
                     "at": str(it.get("at") or _now()),
                     **{k: str(it[k])[:600] for k in ("license", "author", "source_page", "kind", "guide",
-                                                      "original_sha1", "original_ext", "question", "answer_key", "origin") if it.get(k)},
+                                                      "original_sha1", "original_ext", "question", "answer_key", "origin", "operation") if it.get(k)},
+                    **{k: it[k] for k in ('width', 'height') if type(it.get(k)) is int and it[k] > 0},
                     "notes": [{k: str(note.get(k) or "")[:240] for k in ("label", "explanation", "quote")}
                               for note in (it.get("notes") or [])[:6] if isinstance(note, dict)]})
         n += 1

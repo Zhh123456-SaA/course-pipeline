@@ -31,9 +31,15 @@ INNER = '''
  <textarea id="chatgpt-answer" rows="7" maxlength="40000" placeholder="在普通Chat中复制回答，再粘贴到这里。不会自动改写你的笔记或作答。"></textarea>
  <p><button id="chatgpt-import" type="button">保存到这次任务</button> <a id="chatgpt-task-link">这次任务的本地链接</a></p>
 </div>
-<div id="chatgpt-image-tools" class="chatgpt-step" hidden><strong>3 · 按需导回教学图片</strong>
- <p class="chatgpt-hint">需要配图时，在同一普通 Chat 中请它原生生图，下载后选文件。来源记录为用户导入，内容待核对。</p>
- <label>选择 Chat 生成的 PNG / JPEG / WebP <input id="chatgpt-generated-image" type="file" accept="image/png,image/jpeg,image/webp"></label>
+<div id="chatgpt-image-tools" class="chatgpt-step" hidden><strong>导回 Chat 图稿或参考图</strong>
+ <p class="chatgpt-hint">生图、找图、图表、公式与课件页重做均在普通 Chat 中处理。专门的图像任务可以先导回图片，文字说明稍后保存。</p>
+ <label>导回产物类型 <select id="chatgpt-image-action"><option value="generate">AI教学示意图</option><option value="search">Chat找到的外部参考图</option><option value="diagram">Chat绘制的图表</option><option value="formula">Chat重排的公式</option><option value="page">Chat重做的课件页</option></select></label>
+ <div id="chatgpt-source-fields" hidden><p class="chatgpt-hint">仅记录你从 Chat 带回的信息，尚未核实。未说明的字段可留空。</p>
+  <label>来源页 <input id="chatgpt-source-page" type="url" maxlength="1200" style="width:100%"></label>
+  <label>图片链接 <input id="chatgpt-source-image" type="url" maxlength="1200" style="width:100%"></label>
+  <label>作者 <input id="chatgpt-source-author" maxlength="200"></label><label>许可 <input id="chatgpt-source-license" maxlength="200"></label>
+ </div>
+ <label>选择 PNG / JPEG / WebP <input id="chatgpt-generated-image" type="file" accept="image/png,image/jpeg,image/webp"></label>
  <div id="chatgpt-imported-images" class="chatgpt-images"></div>
 </div>
 <p id="chatgpt-status" role="status" aria-live="polite"></p>
@@ -51,33 +57,37 @@ JS = r'''
   const draftKey=j=>'chatgpt:answer:'+j.id;
   const remember=()=>{if(current&&!current.answer)save(draftKey(current),el('chatgpt-answer').value);};
   const open=()=>{root.hidden=false;if(root.showModal&&!root.open)root.showModal();};
-  const locked=v=>{busy=v;el('chatgpt-copy').disabled=v;el('chatgpt-import').disabled=v;el('chatgpt-generated-image').disabled=v;};
+  const locked=v=>{busy=v;el('chatgpt-copy').disabled=v;el('chatgpt-import').disabled=v;el('chatgpt-generated-image').disabled=v;el('chatgpt-image-action').disabled=v||!!(current&&current.target.kind==='visual');};
   const post=async(path,p)=>{const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(p)});const j=await r.json();if(!r.ok||!j.ok)throw Error(j.msg||'操作没有完成');return j;};
   const node=(tag,text,parent)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(parent)parent.appendChild(n);return n;};
   const asset=(j,i)=>'/api/chatgpt-attachment?'+new URLSearchParams({course:j.target.course,id:j.id,index:String(i)});
   function showImages(images){
     const box=el('chatgpt-imported-images');box.replaceChildren();
-    (images||[]).forEach(image=>{const f=node('figure',undefined,box);const link=node('a',undefined,f);link.href=image.src;link.target='_blank';link.rel='noopener';const im=node('img',undefined,link);im.src=image.src;im.alt='AI教学示意图，待核对';node('figcaption','用户导入 · AI教学示意 · 待核对',f);});
+    (images||[]).forEach(image=>{const f=node('figure',undefined,box);const link=node('a',undefined,f);link.href=image.src;link.target='_blank';link.rel='noopener';const im=node('img',undefined,link);im.src=image.src;im.alt=image.kind==='reference'?'外部参考图，来源待核实':'Chat图稿，待核对';node('figcaption',image.kind==='reference'?'外部参考图 · 用户导入 · 来源待核实 · 作者：'+(image.author||'未说明')+' · 许可：'+(image.license||'未说明'):'Chat重做 · 用户导入 · 待核对',f);if(image.kind==='reference'&&image.source_page){const source=node('a','查看提供的来源页',f);source.href=image.source_page;source.target='_blank';source.rel='noopener noreferrer';}});
   }
   function show(j){
     current=j;
     const t=j.target, practical=t.kind==='practice';
-    el('chatgpt-context').textContent=t.course+' · '+(practical?'这次手写计算过程':'第 '+t.page+' 页 · '+(t.rect.join(',')==='0,0,100,100'?'整页':'选区'))+' · '+(j.state==='imported'?'已导回':'材料已准备，待你发送');
+    el('chatgpt-context').textContent=t.course+' · '+(practical?'这次手写计算过程':'第 '+t.page+' 页 · '+(t.rect.join(',')==='0,0,100,100'?'整页':'选区'))+' · '+(j.state==='imported'?'已导回':j.state==='images_imported'?'图片已导回，文字说明可稍后保存':'材料已准备，待你发送');
     el('chatgpt-prompt').value=j.prompt;
     el('chatgpt-answer').value=j.answer||stored(draftKey(j));
     el('chatgpt-answer').readOnly=j.state==='imported';
     el('chatgpt-attached').checked=!!j.images_attached_user_reported;
     el('chatgpt-attached').disabled=j.state==='imported';
-    el('chatgpt-answer-label').textContent=practical?'粘贴 Chat 回答末尾的完整校对 JSON 代码块':'粘贴 Chat 回答（普通文字即可）';
+    el('chatgpt-answer-label').textContent=practical?'粘贴 Chat 回答末尾的完整校对 JSON 代码块':t.kind==='visual'?'文字说明（可选，可先在下方导回图片）':'粘贴 Chat 回答（普通文字即可）';
     el('chatgpt-import').textContent=j.state==='imported'?'再次核对已保存结果':'保存到这次任务';
     const images=el('chatgpt-attachments');images.replaceChildren();
     (j.attachments||[]).forEach((a,i)=>{const f=node('figure',undefined,images);const image=node('img',undefined,f);image.src=asset(j,i);image.alt=a.name;const link=node('a','下载 '+a.name,f);link.href=asset(j,i);link.download=a.name;});
     el('chatgpt-attachment-note').textContent=j.attachments.length?'请下载并上传这些图片；只复制说明不会自动附图。':'这次没有可用原图，仅依据提取文字。';
     el('chatgpt-task-link').href='/_chatgpt?'+new URLSearchParams({course:t.course,id:j.id});
-    el('chatgpt-image-tools').hidden=practical||!j.result;
+    el('chatgpt-image-tools').hidden=practical||(!j.result&&t.kind!=='visual');
+    el('chatgpt-image-action').value=t.action||'generate';
+    el('chatgpt-image-action').disabled=t.kind==='visual';
+    el('chatgpt-source-fields').hidden=el('chatgpt-image-action').value!=='search';
+    ['page','image','author','license'].forEach(name=>{el('chatgpt-source-'+name).value='';});
     showImages(j.result_images);
     save('chatgpt:last:'+document.body.dataset.lesson,JSON.stringify({course:t.course,id:j.id}));
-    message(j.state==='imported'?'首次导回结果已保存。继续提问请准备下一次任务。':'尚未向 ChatGPT 发送，也尚未生成回答。');
+    message(j.state==='imported'?'首次导回结果已保存。继续提问请准备下一次任务。':j.state==='images_imported'?'图片已保存，可在阅读区查看。文字说明尚未导回。':'尚未向 ChatGPT 发送，也尚未生成回答。');
   }
   async function load(course,id){
     remember();const seq=++sequence;callback=null;open();locked(true);message('正在读取保存的交接任务…');
@@ -95,6 +105,7 @@ JS = r'''
   };
   el('chatgpt-close').addEventListener('click',()=>{remember();if(root.close)root.close();else root.hidden=true;});
   el('chatgpt-answer').addEventListener('input',remember);
+  el('chatgpt-image-action').addEventListener('change',()=>{el('chatgpt-source-fields').hidden=el('chatgpt-image-action').value!=='search';});
   el('chatgpt-copy').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(el('chatgpt-prompt').value);message('已复制。请在普通 Chat 粘贴、附图并亲自发送。');}catch(e){el('chatgpt-prompt').focus();el('chatgpt-prompt').select();message('请按 Ctrl+C 复制已选说明。');}});
   el('chatgpt-import').addEventListener('click',async()=>{
     if(busy||!current)return;remember();const task=current,seq=sequence;locked(true);
@@ -111,17 +122,19 @@ JS = r'''
   });
   el('chatgpt-generated-image').addEventListener('change',async()=>{
     const file=el('chatgpt-generated-image').files[0],task=current,seq=sequence;
-    if(!file||!task||!task.result||busy)return;
+    if(!file||!task||(!task.result&&task.target.kind!=='visual')||busy)return;
     if(file.size>16*1024*1024){message('请选择16MB以内的图片。');return;}
+    remember();const action=el('chatgpt-image-action').value;
+    const metadata=action==='search'?{source_page:el('chatgpt-source-page').value,image_url:el('chatgpt-source-image').value,author:el('chatgpt-source-author').value,license:el('chatgpt-source-license').value}:{};
     locked(true);
     try{
       const data=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(Error('图片读取失败'));reader.readAsDataURL(file);});
-      const r=task.result;
-      const j=await post('/api/find-image',{course:r.course,lesson:r.lesson,page:r.page,tid:r.tid,concept:r.question,answer_key:r.answer_key,manual:true,mode:'import-subscription',data_url:data});
+      const j=await post('/api/chatgpt-import-image',{course:task.target.course,id:task.id,action,metadata,data_url:data});
       if(seq!==sequence)return;
-      const kept=new Map((task.result_images||[]).map(image=>[image.sha1,image]));
-      (j.images||[]).forEach(image=>kept.set(image.sha1,image));task.result_images=Array.from(kept.values());showImages(task.result_images);
-      message('图片已关联到这次回答。可点击图片查看原尺寸。');if(window.__reloadLadder)window.__reloadLadder();
+      const r=await fetch('/api/chatgpt-read?'+new URLSearchParams({course:task.target.course,id:task.id}));const updated=await r.json();
+      if(!r.ok||!updated.ok)throw Error('图片已保存，任务详情暂未读取；可重新打开本地链接。');
+      show(updated);message('图片已保存，可在阅读区查看或点击原尺寸。内容与来源仍待核对。');
+      window.dispatchEvent(new CustomEvent('chatgpt-image',{detail:j}));if(window.__reloadLadder)window.__reloadLadder();
     }catch(e){if(seq===sequence)message(e.message);}finally{if(seq===sequence)locked(false);el('chatgpt-generated-image').value='';}
   });
   const resume=el('chatgpt-resume');if(resume)resume.addEventListener('click',()=>{try{const last=JSON.parse(stored('chatgpt:last:'+document.body.dataset.lesson));load(last.course,last.id);}catch(e){open();message('还没有保存的交接任务，请先准备材料。');}});

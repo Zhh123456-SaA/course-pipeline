@@ -640,20 +640,16 @@ def _find_question_image(library_root,payload):
     answer=illustrations.answer_of(root,lesson,page,tid,question,str(payload.get('answer_key') or ''))
     if not answer:return {'ok':False,'images':[],'msg':'请先保存当前回答，再为这一轮准备辅助图。'}
     mode=payload.get('mode') or 'search'
-    if mode=='subscription':return subscription_images.prepare(question,answer,course,page)
     if mode=='import-subscription':
-        got=subscription_images.import_image(root,question,answer,payload.get('data_url'))
+        got=subscription_images.import_image(root,question,answer,payload.get('data_url'),
+              action=payload.get('action') or 'generate',metadata=payload.get('metadata'))
         images=[webimg.image_payload(course,it) for it in got['images']]
         study.append_images(root,lesson,page,tid,query,images)
         return {**got,'images':images,'msg':'订阅图片已导入本题；本次本地导入不调用付费模型。'}
-    if mode not in ('search','diagram'):return {'ok':False,'images':[],'msg':'GPT已改为订阅内置生图，请使用订阅入口；不会调用OpenAI API。'}
-    if mode=='diagram' and billing.CURRENT.get():billing.CURRENT.get().label='生成示意图'
-    def finder(cdir,cname,term,**kwargs):
-        return webimg.find_images(cdir,cname,term,**kwargs,limit=1,gate=lambda *_:None)
-    got=illustrations.find_for_answer(root,course,query,question,answer,force=payload.get('force') is True,finder=finder,mode=mode)
-    images=[webimg.image_payload(course,it) for it in got.get('images',[])[:1]]
-    if got.get('ok') and images:study.append_images(root,lesson,page,tid,query,images)
-    return {**got,'images':images}
+    actions={'subscription':'generate','gpt':'generate','generate':'generate','search':'search',
+             'diagram':'diagram','render':'diagram','formula':'formula','page':'page'}
+    if mode not in actions:return {'ok':False,'images':[],'msg':'所有图像请求均通过普通 Chat，请选择Chat任务。'}
+    return subscription_images.prepare(question,answer,course,page,actions[mode])
 
 
 # ---------------------------------------------------------------- 账本写入

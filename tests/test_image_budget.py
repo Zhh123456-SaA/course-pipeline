@@ -35,40 +35,32 @@ class ImageBudgetTests(unittest.TestCase):
             reply=serve.find_question_image(self.lib,{**self.payload,'manual':False})
         self.assertTrue(reply['deferred']);self.assertEqual(reply['billing']['calls'],0)
 
-    def test_failed_search_cannot_return_generic_images_or_generate_fallback(self):
-        from PIL import Image
-        image=Path(webimg.web_dir(str(self.root)));image.mkdir(parents=True,exist_ok=True)
-        picture=image/'sample.png';Image.new('RGB',(100,100),'white').save(picture)
-        raw=picture.read_bytes();sha=hashlib.sha1(raw).hexdigest()
-        (image/(sha+'.png')).write_bytes(raw)
-        base={'ok':True,'images':[{'sha1':sha,'ext':'.png','caption':'generic cell'}]}
-        with patch.object(webimg,'find_images',return_value=base) as search, \
-             patch.object(I,'annotate_image',return_value={'ok':False}) as annotate, \
-             patch.object(I,'plan_diagram',side_effect=AssertionError('search must not generate diagrams')):
+    def test_search_only_prepares_chat_without_fetching_or_annotating(self):
+        with patch.object(webimg,'find_images',side_effect=AssertionError('search belongs to Chat')) as search, \
+             patch.object(I,'annotate_image',side_effect=AssertionError('no paid annotation')) as annotate, \
+             patch.object(I,'plan_diagram',side_effect=AssertionError('no local diagram planning')):
             one=serve.find_question_image(self.lib,self.payload)
             two=serve.find_question_image(self.lib,self.payload)
-        self.assertEqual(one['images'],[]);self.assertFalse(one['ok']);self.assertTrue(two['cached'])
-        self.assertEqual(annotate.call_count,1);self.assertEqual(search.call_count,1)
-        self.assertEqual(search.call_args.kwargs['limit'],1)
-        self.assertIsNone(search.call_args.kwargs['gate']('anything','anything'))
+        self.assertEqual(one['images'],[]);self.assertTrue(one['handoff']);self.assertEqual(one['prompt'],two['prompt'])
+        self.assertEqual(annotate.call_count,0);self.assertEqual(search.call_count,0)
+        self.assertEqual(one['billing']['calls'],0)
 
-    def test_explicit_diagram_does_not_search_and_reuses_presentation(self):
-        with patch.object(webimg,'find_images',side_effect=AssertionError('diagram must not search')),patch.object(I,'plan_diagram',return_value=plan()) as draw:
+    def test_explicit_diagram_prepares_chat_without_local_svg_planning(self):
+        with patch.object(webimg,'find_images',side_effect=AssertionError('diagram must not search')),patch.object(I,'plan_diagram',side_effect=AssertionError('no SVG planning API')) as draw:
             one=serve.find_question_image(self.lib,{**self.payload,'mode':'diagram'})
             two=serve.find_question_image(self.lib,{**self.payload,'mode':'diagram'})
-        self.assertTrue(one['ok']);self.assertEqual(len(one['images']),1)
-        self.assertTrue(two['cached']);self.assertEqual(draw.call_count,1)
+        self.assertTrue(one['ok']);self.assertEqual(one['images'],[])
+        self.assertEqual(one['action'],'diagram');self.assertEqual(one['prompt'],two['prompt']);self.assertEqual(draw.call_count,0)
         before=(self.root/'.ledger/study.json').read_bytes()
         serve.find_question_image(self.lib,{**self.payload,'mode':'diagram'})
         self.assertEqual(before,(self.root/'.ledger/study.json').read_bytes())
 
-    def test_simultaneous_requests_reuse_one_paid_diagram_plan(self):
-        def slow_plan(*_):time.sleep(.05);return plan()
-        with patch.object(I,'plan_diagram',side_effect=slow_plan) as draw:
+    def test_simultaneous_requests_only_prepare_chat(self):
+        with patch.object(I,'plan_diagram',side_effect=AssertionError('no diagram model')) as draw:
             with ThreadPoolExecutor(max_workers=2) as pool:
                 results=list(pool.map(lambda _:serve.find_question_image(self.lib,{**self.payload,'mode':'diagram'}),range(2)))
-        self.assertTrue(all(r['ok'] for r in results));self.assertEqual(draw.call_count,1)
-        self.assertEqual(sum(r['cached'] for r in results),1)
+        self.assertTrue(all(r['handoff'] for r in results));self.assertEqual(draw.call_count,0)
+        self.assertTrue(all(r['billing']['calls']==0 for r in results))
 
     def test_visual_read_cache_changes_only_with_original_region_or_model(self):
         image=self.root/'page.png';image.write_bytes(b'first synthetic original')

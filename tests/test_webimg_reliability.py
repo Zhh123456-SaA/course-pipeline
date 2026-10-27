@@ -236,7 +236,7 @@ class Reliability(unittest.TestCase):
         self.assertEqual(calls[1:], ["Venturi tube diagram", "Venturi tube"])
         self.assertTrue(got["items"])
 
-    def test_handler_retry_preserves_context_and_does_not_rephrase(self):
+    def test_legacy_handler_returns_chat_handoff_without_search_or_writes(self):
         import serve
         handler = object.__new__(serve.Handler)
         handler.path, handler.course, handler.library_root = "/api/find-image", "sandbox", self.tmp.name
@@ -246,17 +246,18 @@ class Reliability(unittest.TestCase):
         serve.study.append_ladder(self.course,payload['lesson'],3,'为什么','速度差来自截面变化',tid='original-thread')
         handler._body = lambda: payload
         handler._json = lambda data, *a: data
-        result = {"ok": True, "query": "Venturi tube", "images": [{"sha1": "abc", "ext": ".png"}]}
         with patch.object(serve, "page_image", return_value="page.png"), \
              patch.object(W, "query_from_image", side_effect=AssertionError("retry must not call vision")), \
-             patch.object(W, "find_images", return_value=result) as find, \
-             patch.object(serve.illustrations,'find_for_answer',side_effect=lambda *a,**kw:kw['finder'](*a[:3],concept=a[3],force=kw['force'])), \
+             patch.object(W, "find_images", side_effect=AssertionError("no automatic search")), \
+             patch.object(serve.illustrations,'find_for_answer',side_effect=AssertionError("no visual planner")), \
              patch.object(serve.study, "append_images") as append:
             got = handler.do_POST()
         self.assertTrue(got["ok"])
-        self.assertEqual({k:v for k,v in find.call_args.kwargs.items() if k!='gate'}, {"concept": "为什么", "force": True,'limit':1})
-        self.assertEqual(find.call_args.args, (self.course, "sandbox", "Venturi tube"))
-        self.assertEqual(append.call_args.args[1:4], (payload["lesson"], 3, "original-thread"))
+        self.assertTrue(got['handoff'])
+        self.assertEqual(got['action'], 'search')
+        self.assertIn('为什么', got['prompt'])
+        self.assertEqual(got['billing']['calls'], 0)
+        append.assert_not_called()
 
 
 if __name__ == "__main__":

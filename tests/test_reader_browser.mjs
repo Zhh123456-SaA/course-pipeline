@@ -38,6 +38,7 @@ try {
   if(u.pathname==='/api/ladder')return json({ladder:[]});
   if(u.pathname==='/api/study-guide-read'||u.pathname==='/api/study-guide-generate')return json({guide:body.page===1?guide:null,stale:false,clips:[],answer:null});
   if(u.pathname==='/api/study-note-read')return json({note:null});
+  if(u.pathname==='/api/chatgpt-visuals')return json({images:[]});
   if(u.pathname==='/api/ask'){
    if(failed)return json({ok:false,msg:'模拟失败，保留草稿'});
    const bill={...receipt,id:'fixture-bill-'+(++questionNumber)};
@@ -46,21 +47,7 @@ try {
     await json({tid:body.tid,text:'稍晚到达的整页回答',saved:true,visual_context:{ok:true},img_query:'cell nucleus',billing:bill});
    });return;
   }
-  if(u.pathname==='/api/find-image'){
-   assert.equal(body.manual,true);assert.ok(['search','subscription','import-subscription'].includes(body.mode));
-   const kept={...receipt,id:body.billing_parent,amount_yuan:.0323,new_amount_yuan:0,
-    components:[...receipt.components,{kind:'image',amount_yuan:.02}]};
-   const turn=threads.find(t=>t.tid===body.tid)?.turns.at(-1);if(turn)turn.billing=kept;
-   if(body.mode==='subscription')return json({subscription:true,images:[],prompt:'只生成当前问题的教学示意图。使用已有订阅额度，额度不足就停止，禁止API。',
-    msg:'已准备，尚未生成图片。复制到订阅会话，再导回本题。',quota_note:'订阅额度以ChatGPT/Codex显示为准。',billing:kept});
-   if(body.mode==='import-subscription'){
-    assert.match(body.data_url,/^data:image\/png;base64,/);
-    if(turn)turn.images=[image];
-    return json({subscription:true,images:[image],msg:'订阅图片已导入本题；此次新增API费用0元。',billing:kept});
-   }
-   return json({images:[image],billing:{...kept,new_amount_yuan:.02,
-    components:[...receipt.components,{kind:'image',amount_yuan:.02}]}});
-  }
+  if(u.pathname==='/api/find-image')throw new Error('Reader must use the ordinary Chat handoff for visuals');
   return json({note:null,ladder:[],kcs:[]});
  });
  await page.goto(url);
@@ -135,36 +122,23 @@ try {
  await pending.shift()();await page.waitForFunction(()=>!Object.keys(window.__pendingTids||{}).length);
  assert.equal(calls.filter(c=>c.path==='/api/find-image').length,0,'answers must never automatically search for images');
  assert.match(await page.locator('#ladderflow').innerText(),/本题API累计估算.*0.0123/);
- await page.getByRole('button',{name:'找一张辅助图',exact:true}).last().click();
- try { await page.waitForFunction(()=>document.querySelector('#ladderflow').textContent.includes('0.0323'),{},{timeout:5000}); }
- catch(e){ await page.screenshot({path:path.join(output,'cost-failure.png')});console.error(JSON.stringify({errors,calls:calls.slice(-5),flow:await page.locator('#ladderflow').innerText()}));throw e; }
- assert.equal(calls.filter(c=>c.path==='/api/find-image').length,1,'one explicit click creates one image request');
- await page.getByRole('button',{name:'普通 Chat 画图',exact:true}).last().click();
- await page.waitForFunction(()=>!document.querySelector('#ladderflow .image-actions button:disabled'));
- assert.equal(calls.filter(c=>c.path==='/api/find-image').at(-1).body.mode,'subscription');
- assert.match(await page.getByLabel('复制到订阅会话的画图内容').last().inputValue(),/已有订阅/);
- assert.equal(await page.getByLabel('复制到订阅会话的画图内容').last().getAttribute('readonly'),'');
- const handoff=page.locator('#ladderflow .subscription-handoff').last();
- assert.match(await handoff.innerText(),/尚未生成.*导回/s);
- assert.equal(await handoff.getByRole('link',{name:'打开ChatGPT'}).getAttribute('href'),'https://chatgpt.com/');
- const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aF2kAAAAASUVORK5CYII=','base64');
- await page.getByLabel('导入订阅生成的图片').last().setInputFiles({name:'subscription.png',mimeType:'image/png',buffer:png});
- await page.waitForFunction(()=>document.querySelector('.subscription-result img'));
- assert.equal(calls.filter(c=>c.path==='/api/find-image').at(-1).body.mode,'import-subscription');
- assert.match(await page.locator('#ladderflow [data-billing-id]').last().innerText(),/0.0323.*此次新增 ￥0.0000/);
- await handoff.scrollIntoViewIfNeeded();
+ // The complete Chat import flow is exercised against the real local backend in test_chatgpt_browser.mjs.
+ const imageActions=page.locator('#ladderflow .image-actions').last();
+ for(const name of ['Chat 生图','Chat 找图','Chat 画图表','Chat 重排公式','Chat 重做本页'])
+  assert.equal(await imageActions.getByRole('button',{name,exact:true}).count(),1,'visual actions remain Chat when text API is selected');
+ await imageActions.scrollIntoViewIfNeeded();
  await page.screenshot({path:path.join(output,'subscription-handoff.png')});
  await page.setViewportSize({width:390,height:844});
- assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'subscription handoff fits a narrow reader');
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Chat visual actions fit a narrow reader');
  assert.ok(await page.evaluate(()=>{const side=document.getElementById('side').getBoundingClientRect();return !!document.elementFromPoint(40,side.top+75)?.closest('#side');}),'original pages cannot paint over the explanation panel');
- await page.locator('#reader-width').click();await handoff.scrollIntoViewIfNeeded();
+ await page.locator('#reader-width').click();await imageActions.scrollIntoViewIfNeeded();
  await page.screenshot({path:path.join(output,'subscription-mobile.png')});
  await page.locator('#reader-width').click();
  await page.setViewportSize({width:1440,height:1000});
  await page.locator('#ladderflow [data-billing-id]').last().scrollIntoViewIfNeeded();
  await page.screenshot({path:path.join(output,'cost-panel.png')});
  await page.reload();await page.waitForFunction(()=>window.__threads?.length===3);
- assert.match(await page.locator('#ladderflow').innerText(),/本题API累计估算.*0.0323/,'fees survive history recovery');
+ assert.match(await page.locator('#ladderflow').innerText(),/本题API累计估算.*0.0123/,'text API fees survive history recovery');
  await page.setViewportSize({width:390,height:844});
  await page.locator('[data-mkidx="0"]').click();
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'narrow reader has no horizontal overflow');
