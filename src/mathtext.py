@@ -41,8 +41,10 @@ ACCENTS = {
 
 CSS = _offline_css() + """
 .math-tex{display:inline-block;max-width:100%;vertical-align:baseline;white-space:normal;
-  text-indent:0;overflow-wrap:normal;overflow-x:auto;overflow-y:hidden;padding:.12em 0}
+  text-indent:0;overflow-wrap:normal;overflow:visible;padding:.12em 0;box-sizing:border-box}
+.math-tex.math-scroll{display:block;overflow-x:auto;overflow-y:hidden;padding:.3em 0}
 .math-tex.math-display{display:block;overflow-x:auto;overflow-y:hidden;padding:.3em 0;max-width:100%}
+.math-tex.math-scroll,.math-tex.math-display{scrollbar-width:thin;scrollbar-color:currentColor transparent}
 .math-tex .katex-display{margin:.35em 0;text-align:center}
 .math-tex .katex{font-size:1.1em;white-space:nowrap}
 .math-error{font:inherit;white-space:pre-wrap;border-bottom:1px dotted #b86e24;cursor:help}
@@ -78,6 +80,22 @@ JS = r"""
   var strong = /\\(?:vec|overrightarrow|overleftarrow|overline|underline|hat|widehat|bar|dot|ddot|frac|dfrac|tfrac|sqrt|mathbf|boldsymbol|mathbb|mathrm|begin)\b/;
   var arity = {vec:1,overrightarrow:1,overleftarrow:1,overline:1,underline:1,hat:1,widehat:1,bar:1,dot:1,ddot:1,
     frac:2,dfrac:2,tfrac:2,sqrt:1,mathbf:1,boldsymbol:1,mathbb:1,mathrm:1,text:1};
+  // An inline scroll container uses its bottom edge as its baseline. Only
+  // genuinely wide formulae may scroll; normal inline math keeps its baseline.
+  var layoutFrame = 0;
+  function scheduleLayout(){
+    if(layoutFrame || !window.requestAnimationFrame)return;
+    layoutFrame=window.requestAnimationFrame(function(){
+      layoutFrame=0;
+      var changes=Array.from(document.querySelectorAll('.math-tex:not(.math-display):not(.math-error)')).map(function(el){
+        var math=el.querySelector('.katex');
+        var width=el.getBoundingClientRect().width;
+        return {el:el,wide:!!(math && width && math.getBoundingClientRect().width>width+1)};
+      });
+      changes.forEach(function(item){item.el.classList.toggle('math-scroll',item.wide);});
+    });
+  }
+  var layoutObserver=window.ResizeObserver ? new window.ResizeObserver(scheduleLayout) : null;
   function escaped(s,i){var n=0;while(i>0 && s[--i]==='\\')n++;return n%2===1;}
   function groupEnd(s,i,depth){
     if(depth>24)return -1;
@@ -162,6 +180,7 @@ JS = r"""
       el.className+=' math-error';el.textContent=part.raw;
       el.setAttribute('title','公式暂未排版，原文已保留：'+String(error.message || error).slice(0,220));
     }
+    if(layoutObserver)layoutObserver.observe(el);
     return el;
   }
   function texNode(node){
@@ -216,6 +235,7 @@ JS = r"""
     var walker = document.createTreeWalker(root, 4), nodes = [], node;
     while ((node = walker.nextNode())) nodes.push(node);
     nodes.forEach(textNode);
+    scheduleLayout();
   }
   function source(root){
     if(root.nodeType===3)return root.nodeValue || '';
@@ -234,6 +254,11 @@ JS = r"""
   window.MathText = {render:render, source:source, selectionSource:selectionSource, tokens:tokens};
   function start(){
     render(document.body);
+    if(window.addEventListener)window.addEventListener('resize',scheduleLayout);
+    if(document.fonts){
+      document.fonts.ready.then(scheduleLayout);
+      document.fonts.addEventListener('loadingdone',scheduleLayout);
+    }
     // Keep copied answers faithful to the stored source, including partial selections.
     document.addEventListener('copy',function(event){
       var selection=window.getSelection && window.getSelection();
@@ -268,16 +293,20 @@ JS = r"""
 })();
 """.replace("__ACCENTS__", json.dumps(ACCENTS, ensure_ascii=True))
 
+LAYOUT_VERSION = '2'
+
 SCRIPT = ('<script data-math-engine="katex-0.19.1">'
           + (_VENDOR / "katex.min.js").read_text(encoding="utf-8").replace('</script', r'<\/script')
-          + '</script><script data-mathtext="1">' + JS + '</script>')
+          + '</script><script data-mathtext="1" data-math-layout="' + LAYOUT_VERSION + '">' + JS + '</script>')
 
 
 def upgrade_generated_page(text: str) -> str:
     """打开旧的课页时采用当前显示组件；不重写派生文件或账本。"""
-    if 'data-lesson="' not in text or 'data-math-engine="katex-0.19.1"' in text:
+    if 'data-lesson="' not in text or 'data-math-layout="' + LAYOUT_VERSION + '"' in text:
         return text
-    text = re.sub(r'<script\b[^>]*\bdata-mathtext="[^"]*"[^>]*>.*?</script>', '', text,
+    text = re.sub(r'<script\b[^>]*\bdata-(?:mathtext|math-engine)="[^"]*"[^>]*>.*?</script>', '', text,
                   flags=re.S | re.I)
-    text = text.replace('</head>', '<style data-math-styles="1">' + CSS + '</style></head>', 1)
+    text = re.sub(r'<style\b[^>]*\bdata-math-styles="[^"]*"[^>]*>.*?</style>', '', text,
+                  flags=re.S | re.I)
+    text = text.replace('</head>', '<style data-math-styles="' + LAYOUT_VERSION + '">' + CSS + '</style></head>', 1)
     return text.replace('</body>', SCRIPT + '</body>', 1)

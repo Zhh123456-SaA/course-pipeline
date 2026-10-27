@@ -17,7 +17,10 @@ def fixture():
     def box(id, text, cls='turn'):
         return f'<div id="{id}" class="{cls}" data-original="{html.escape(text, quote=True)}">{html.escape(text)}</div>'
     return ('<!doctype html><meta charset="utf-8"><style>body{margin:20px;font:18px/1.9 sans-serif}main{min-width:0} .turn{margin:15px 0;white-space:pre-wrap;overflow-wrap:anywhere}'
+        '#screenshot{max-width:620px;background:#232830;color:#dfe4ea;padding:16px;font-size:18px;line-height:1.85}'
         + mathtext.CSS + '</style><main><h1>公式离线验收</h1>'
+        + box('screenshot', r'方向由右手定则确定：四指从 \(\vec{\omega}\) 的方向弯向 \(\vec{r}\) 的方向，拇指的指向就是速度方向。大小是 \(\omega r\sin\theta\)（\(\theta\) 为 \(\vec{\omega}\) 与 \(\vec{r}\) 的夹角），它等于 \(\omega\) 乘以该点到转轴的垂距，因此离转轴越远，这一项越大。', 'turn ai')
+        + '<div id="baseline" class="turn">前 <span id="wrapped">\\(x\\)</span> 后 <span id="native" data-no-math></span></div>'
         + box('vectors', r'矢量 \(\vec{r}\cdot d\vec{r}=r\,dr\)，$\overrightarrow{AB}$，\(\boldsymbol{\omega}\times\vec{r}\)')
         + box('blocks', r'$$\frac{d\vec{r}}{dt}=\vec{v}_0$$'+'\n'+r'\[\begin{pmatrix}1&2\\3&4\end{pmatrix}\]'+'\n'+r'\[\begin{aligned}a&=\sqrt{x^2+y^2}\\b&=\sum_{i=1}^{n}i\end{aligned}\]')
         + box('bare', r'旧回答：\vec{r}，\hat y_i。'+'\n'+r'\vec{F}_{\text{科}}=-2m\,\vec{\omega}\times\vec{v}')
@@ -43,6 +46,11 @@ def main():
     assert 'old:true' not in upgraded and upgraded.count('data-mathtext="1"')==1
     assert mathtext.upgrade_generated_page(upgraded)==upgraded
     assert mathtext.upgrade_generated_page('<html>ordinary page</html>')=='<html>ordinary page</html>'
+    prior_engine = old.replace('<script data-mathtext="1">', '<script data-math-engine="katex-0.19.1">window.katex={old:true};</script><script data-mathtext="1">')
+    refreshed = mathtext.upgrade_generated_page(prior_engine)
+    assert 'old:true' not in refreshed, 'same KaTeX version must still receive layout and script fixes'
+    assert refreshed.count('data-math-engine=') == 1 and refreshed.count('data-mathtext=') == 1
+    assert mathtext.upgrade_generated_page(refreshed) == refreshed
     import serve
     legacy=debug/'legacy.html';legacy.write_text(old,'utf-8')
     delivered=[]

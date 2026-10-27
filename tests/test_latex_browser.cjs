@@ -13,6 +13,24 @@ const {chromium} = createRequire(path.join(process.env.PLAYWRIGHT_NODE_MODULES, 
     await page.route('**/*', r=>{requests.push(r.request().url());r.abort();});
     await page.setContent(fs.readFileSync(process.argv[2],'utf8'));
     await page.waitForTimeout(100);
+    await page.evaluate(()=>document.fonts.ready);
+    await page.evaluate(()=>{
+      const native=document.querySelector('#native');
+      katex.render('x',native);
+      native.querySelector('.katex').style.fontSize=getComputedStyle(document.querySelector('#wrapped .katex')).fontSize;
+    });
+    const layout = await page.evaluate(()=>{
+      const wrapped=document.querySelector('#wrapped .katex-html .mord').getBoundingClientRect();
+      const native=document.querySelector('#native .katex-html .mord').getBoundingClientRect();
+      return {baselineDifference:Math.abs(wrapped.top-native.top), shortFormulaOverflow:
+        Array.from(document.querySelectorAll('#screenshot .math-tex')).map(n=>({
+          source:n.dataset.mathSource, overflow:getComputedStyle(n).overflowX,
+          scrollbar:n.offsetHeight-n.clientHeight}))};
+    });
+    fs.writeFileSync(path.join(process.argv[3],'inline-layout.json'),JSON.stringify(layout,null,2));
+    await page.locator('#screenshot').screenshot({path:path.join(process.argv[3],'inline-answer.png')});
+    assert.ok(layout.baselineDifference<1,`inline math must keep the native math baseline: ${JSON.stringify(layout)}`);
+    assert.ok(layout.shortFormulaOverflow.every(n=>n.overflow==='visible' && n.scrollbar===0),'short vectors must not become miniature scroll containers');
     assert.equal(await page.locator('#vectors .katex').count(),3,'LaTeX vectors must actually typeset');
     assert.equal(await page.locator('#blocks .katex').count(),3);
     assert.equal(await page.locator('#bare .katex').count(),3);
@@ -55,8 +73,21 @@ const {chromium} = createRequire(path.join(process.env.PLAYWRIGHT_NODE_MODULES, 
     assert.ok(await page.evaluate(()=>Array.from(document.fonts).some(f=>f.family==='KaTeX_Main' && f.status==='loaded')),'bundled fonts loaded offline');
     await page.screenshot({path:path.join(process.argv[3],'desktop.png'),fullPage:true});
     await page.setViewportSize({width:390,height:844});
+    await page.waitForFunction(()=>{
+      const n=document.querySelector('#inline-long .math-tex');
+      return n.scrollWidth>n.clientWidth && ['auto','scroll'].includes(getComputedStyle(n).overflowX);
+    });
     await page.screenshot({path:path.join(process.argv[3],'mobile.png'),fullPage:true});
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth+1),'formula must not widen page');
+    for (const zoom of [1.25,1.75,2]) {
+      await page.evaluate(z=>{document.body.style.zoom=z;},zoom);
+      await page.waitForTimeout(50);
+      assert.ok(await page.locator('#screenshot .math-tex').evaluateAll(nodes=>nodes.every(n=>getComputedStyle(n).overflowX==='visible')),'zoomed short vectors must not grow scrollbars');
+      assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'zoomed formulas must stay within the page');
+    }
+    await page.evaluate(()=>{document.body.style.zoom=1;});
+    await page.setViewportSize({width:3000,height:900});
+    await page.waitForFunction(()=>getComputedStyle(document.querySelector('#inline-long .math-tex')).overflowX==='visible');
     assert.deepEqual(errors,[]);assert.deepEqual(requests,[],'no CDN, font or model network requests');
     console.log('PASS offline browser: delimiters, vectors, matrices, bare legacy math, scopes, errors, copy, dynamic/streaming, security, fonts, 390px');
   } finally {await browser.close();}
