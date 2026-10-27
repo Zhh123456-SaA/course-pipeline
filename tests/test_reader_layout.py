@@ -39,7 +39,7 @@ class ReaderLayoutTests(unittest.TestCase):
         self.assertIn('<details id="p-guide"', html)
         self.assertLess(html.index('id="explain-scroll"'), html.index('<details id="p-guide"'))
         self.assertLess(html.index('<details id="p-guide"'), html.index('id="ladderflow"'))
-        self.assertIn('系统讲清本页', html)
+        self.assertIn('用普通 Chat 讲清本页', html)
 
     def test_figure_reader_keeps_controls_and_annotations(self):
         html = page()

@@ -10,16 +10,16 @@ MAX_BYTES=16*1024*1024
 
 
 def prepare(question,answer,course,page):
-    prompt=('请使用ChatGPT/Codex内置生图，用已有订阅额度生成一张教学示意图。'
-        '只生成一张，禁止切换到API或使用API Key；额度不足就停止。\n'
+    prompt=('请在Plus的普通 Chat 中使用原生生图，生成一张教学示意图。'
+        '只生成一张，不要切换到Work或Codex，禁止切换到API或使用API Key；额度不足就停止。\n'
         f'对应课程：{course}，第{page}页。\n本轮问题：{question[:500]}\n'
         f'已有讲解（AI辅助材料，需核对）：\n{answer[:3000]}\n'
         '请只画能帮助解释本轮疑问的结构或机制。物理图保持给定坐标、方向、变量和边界条件一致，'
         '不要添加没有依据的数值。最多四个大号中文标签，留白充足，图中文字容易阅读；'
         '标明“AI教学示意·待核对”。生成后由我核对并导回学习库。')
     return {'ok':True,'subscription':True,'prompt':prompt,'images':[],
-        'msg':'已准备本轮画图内容，尚未生成图片。复制到ChatGPT/Codex中，用内置生图发送；生成后可导回此题。',
-        'quota_note':'占用已有订阅额度，具体占用与剩余次数以ChatGPT/Codex显示为准。'}
+        'msg':'已准备本轮画图内容，尚未生成图片。复制到Plus的普通 Chat 中，用原生生图发送；生成后可导回此题。',
+        'quota_note':'本地准备和导入不调用模型；消息及生图限制以普通 Chat 界面显示为准。'}
 
 
 def _restore(course_dir,entry):

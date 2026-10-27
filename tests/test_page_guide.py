@@ -327,7 +327,7 @@ class PageGuideTests(unittest.TestCase):
             with self.assertRaises(urllib.error.HTTPError) as exc: opener.open(req)
             self.assertEqual(exc.exception.code, 416)
             html = opener.open(base + '/_study/biology/membrane').read().decode()
-            self.assertIn('系统讲清本页', html); self.assertNotIn('id="guide-question"', html)
+            self.assertIn('用普通 Chat 讲清本页', html); self.assertNotIn('id="guide-question"', html)
             self.assertIn('id="qbox"', html); self.assertIn('id="figure-reader"', html)
             self.assertIn('study-note-save', html); self.assertIn('后制讲解', html)
         finally:

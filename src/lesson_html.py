@@ -776,7 +776,7 @@ _NET_JS = """
     flow.appendChild(wait);
     var scroller = document.getElementById("explain-scroll") || flow;
     scroller.scrollTop = scroller.scrollHeight;
-    var sent = srvPost("/api/ask", {
+    var request = {
       course: window.__COURSE__ || "", session: ctx.session,
       lesson: document.body.dataset.lesson || "",
       page: ctx.page, selection: ctx.selection || "",
@@ -784,10 +784,11 @@ _NET_JS = """
       learning_mode: ctx.learningMode || "explain",
       question: q, page_text: ctx.pageText || "",
       tid: tid,                                   // ★ 子对话编号 —— 服务端按它记账
-    }, function(j){
+    };
+    function finish(j){
       delete window.__pendingTids[tid];
-      wait.textContent = j && j.ok ? j.text : ("（没能问到："
-        + ((j && j.msg) || "未知错误") + "）");
+      wait.textContent = j && j.ok ? j.text : (j && j.handoff ? j.msg : ("（没能问到："
+        + ((j && j.msg) || "未知错误") + "）"));
       if (window.__conversationResult) window.__conversationResult(tid, ctx.page, j, q);
       // ★ ② 写回那个框：鼠标悬停在框上就能看到 AI 说了什么
       if (mk && j && j.ok){
@@ -799,7 +800,8 @@ _NET_JS = """
         var d = document.createElement("div");
         d.className = "turn ctx";
         var visual = j.visual_context || {};
-        d.textContent = (visual.ok ? "已读取本次原图，自动识别仍需核对" : "本次原图未读出：" + (visual.msg || "不能据此判断图中标记"))
+        d.textContent = (j.chatgpt_chat ? "普通 Chat 用户导入 · " + visual.msg :
+          (visual.ok ? "已读取本次原图，自动识别仍需核对" : "本次原图未读出：" + (visual.msg || "不能据此判断图中标记")))
           + (j.saved === false ? " · 对话保存失败，请复制保留回答"
               + (j.save_diagnostic_id ? " · 诊断编号：" + j.save_diagnostic_id : "") : "");
         if (wait.parentNode) wait.parentNode.insertBefore(d, wait.nextSibling);
@@ -807,7 +809,7 @@ _NET_JS = """
       var costNode;
       if (window.BudgetUI && j && wait.parentNode) costNode = window.BudgetUI.append(wait.parentNode,j.billing);
       // 辅助图由用户主动请求；回答后不自动检索或生图。
-      if (j && j.ok) offerImageTools(costNode || wait, j.img_query || q, q, tid, ctx.page, j.answer_key || "", (j.billing || {}).id || "");
+      if (j && j.ok) offerImageTools(costNode || wait, j.img_query || q, j.question || q, tid, ctx.page, j.answer_key || "", (j.billing || {}).id || "", !!j.chatgpt_chat);
       if (flow.dataset.tid === tid) scroller.scrollTop = scroller.scrollHeight;
       // 当前正文已显示，历史列表仍按用户要求保持默认折叠。
       if (j && j.ok && j.tid && window.__curTid === tid){
@@ -816,7 +818,11 @@ _NET_JS = """
       if (window.__updateReaderContext) window.__updateReaderContext();
       // 追问完刷新下面「我的对话」那一块（它从账本读的）
       if (window.__reloadLadder) window.__reloadLadder();
-    });
+    }
+    var chat = window.ChatGPTChat;
+    var useChat = (document.getElementById("q-channel") || {}).value !== "api";
+    if (useChat) request.kind = (document.getElementById("q-chat-task") || {}).value || "explain";
+    var sent = useChat ? (chat ? chat.run(request, finish) : false) : srvPost("/api/ask", request, finish);
     if (!sent){
       delete window.__pendingTids[tid];
       wait.textContent = "本地服务暂未连接，问题已保留；点发送可重新检查连接。";
@@ -899,10 +905,10 @@ _NET_JS = """
     images.forEach(function(it){ target.appendChild(figureOf(it)); });
     parent.appendChild(box);
   }
-  function offerImageTools(anchor, query, question, tid, page, answerKey, billingId){
+  function offerImageTools(anchor, query, question, tid, page, answerKey, billingId, chatOnly){
     if (!anchor.parentNode) return;
     var actions = document.createElement("div"); actions.className = "image-actions";
-    var hint = document.createElement("small"); hint.textContent = "仍需看图时，再准备一张。GPT用订阅；找图与简图的API费用计入本题。"; actions.appendChild(hint);
+    var hint = document.createElement("small"); hint.textContent = chatOnly ? "需要配图时，在同一普通 Chat 生图，再导回。" : "仍需看图时，再准备一张。普通 Chat 生图需手动发送；找图与简图可能产生API费用。"; actions.appendChild(hint);
     var slot = document.createElement("div"), buttons = [];
     function payload(mode){ return {
       course: window.__COURSE__ || "", lesson: document.body.dataset.lesson || "",
@@ -921,7 +927,7 @@ _NET_JS = """
         var copy = document.createElement("button"); copy.textContent = "复制画图内容";
         var status = document.createElement("p"); status.setAttribute("role","status");
         copy.onclick = async function(){
-          try { await navigator.clipboard.writeText(prompt.value); status.textContent = "已复制。粘贴到已有订阅的ChatGPT/Codex，用内置生图发送。"; }
+          try { await navigator.clipboard.writeText(prompt.value); status.textContent = "已复制。粘贴到 Plus 的普通 Chat，用原生生图发送。"; }
           catch(e){ prompt.focus(); prompt.select(); status.textContent = "请按Ctrl+C复制，再粘贴到订阅会话。"; }
         }; slot.appendChild(copy);
         var link = document.createElement("a"); link.textContent = "打开ChatGPT"; link.href = "https://chatgpt.com/";
@@ -955,9 +961,9 @@ _NET_JS = """
       });
       if (!sent){ enable(); slot.textContent = "本地服务未连接，请打开学习库后重试。"; }
     }
-    [["subscription", "GPT订阅画图"], ["search", "找一张辅助图"], ["diagram", "简图（省钱）"]].forEach(function(option){
+    [["subscription", "普通 Chat 画图"], ["search", "找一张辅助图"], ["diagram", "简图（省钱）"]].filter(function(option){return !chatOnly || option[0] === "subscription";}).forEach(function(option){
       var button = document.createElement("button"); button.textContent = option[1]; buttons.push(button);
-      if (option[0] === "subscription") button.title = "准备当前题内容，在已有订阅的ChatGPT/Codex内置生图，再导回本题";
+      if (option[0] === "subscription") button.title = "准备当前题内容，在 Plus 普通 Chat 原生生图，再导回本题";
       button.onclick = function(){
         buttons.forEach(function(b){ b.disabled = true; });
         if (option[0] === "subscription"){ subscription(); return; }
@@ -1683,7 +1689,7 @@ _SURVEY_JS = """
         if ((x.images || []).length) appendTurnFigures(flow, x.images);
         if (x.a && typeof offerImageTools === "function"){
           var last = flow.children[flow.children.length - 1];
-          offerImageTools(last,x.q || "",x.q || "",tid,th.page || 1,"",(x.billing || {}).id || "");
+          offerImageTools(last,x.q || "",x.q || "",tid,th.page || 1,"",(x.billing || {}).id || "",x.a.indexOf('【ChatGPT 普通Chat') === 0);
         }
       });
       var scroller = document.getElementById("explain-scroll") || flow;
@@ -1989,6 +1995,11 @@ _SURVEY_JS = """
       .then(function(j){
         if (!j || !j.ok || !Array.isArray(j.threads)) throw new Error("记录暂不可读取");
         window.__threads = j.threads;
+        var imported = window.__chatResumePending;
+        if (imported && imported.lesson === document.body.dataset.lesson && imported.page === curPage){
+          window.__chatResumePending = null;
+          resumeThread(imported.tid, true);
+        }
         if (window.__redraw) window.__redraw();
         // 框先画出、对话稍后读回时，兑现刚才的点击；后来的选框优先。
         var pending = window.__pendingMark;
@@ -2002,6 +2013,14 @@ _SURVEY_JS = """
       });
   }
   window.__reloadLadder = loadLadder;
+  if (window.addEventListener) window.addEventListener("chatgpt-result", function(event){
+    var result = event.detail || {}, box = document.getElementById("qbox");
+    if (!result.ok || ["explain", "quiz"].indexOf(result.kind) < 0
+        || result.lesson !== document.body.dataset.lesson || result.page !== curPage) return;
+    if (box && box.value && box.value !== result.original_question) return;
+    if (box && box.value === result.original_question){ box.value = ""; rememberDraft(); }
+    window.__chatResumePending = result; loadLadder();
+  });
   window.__redraw = function(){ try { render(); } catch(e){} };
 
   // ---- 页签 ----
@@ -2069,9 +2088,12 @@ _SURVEY_JS = """
     var send = document.getElementById("qsend");
     var tid = window.__curTid || (m ? "m" + m.p + "-" + m.r.map(Math.round).join("_") : "page:p" + curPage);
     var pending = !!(window.__pendingTids || {})[tid];
-    if (send){ send.disabled = pending; send.textContent = pending ? "回答中…" : "发送"; }
+    var usingChat = (document.getElementById("q-channel") || {}).value !== "api";
+    var taskChoice = document.getElementById("q-chat-task");
+    if (taskChoice) taskChoice.disabled = !usingChat;
+    if (send){ send.disabled = pending; send.textContent = pending ? (usingChat ? "准备中…" : "回答中…") : (usingChat ? "准备 Chat 材料" : "发送到原接口"); }
     var status = document.getElementById("question-status");
-    if (status) status.textContent = pending ? "正在对照第 " + page + " 页原图回答…" : "";
+    if (status) status.textContent = pending ? (usingChat ? "正在准备第 " + page + " 页的本地材料…" : "正在对照第 " + page + " 页原图回答…") : "";
   }
   window.__updateReaderContext = updateCtx;
 
@@ -2114,6 +2136,8 @@ _SURVEY_JS = """
   }
   var _qs = document.getElementById("qsend");
   if (_qs) _qs.addEventListener("click", sendQ);
+  var _channel = document.getElementById("q-channel");
+  if (_channel) _channel.addEventListener("change", updateCtx);
   var _qp = document.getElementById("q-page");
   if (_qp) _qp.addEventListener("click", selectPage);
   var _qb = document.getElementById("qbox");
@@ -2193,6 +2217,7 @@ def build_survey(course_label: str, chapter: dict, pages: list[dict],
     import selfstudy_ui
     import page_guide_ui
     import reader_display
+    import chatgpt_chat_ui
     import billing_ui
     plist = [{"n": p["no"], "src": p["src"], "t": (p.get("text") or "")[:1200],
               "w": p.get("width", 0), "h": p.get("height", 0)}
@@ -2207,7 +2232,7 @@ def build_survey(course_label: str, chapter: dict, pages: list[dict],
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>过课件 · {esc(outline.get('title') or chapter.get('label') or course_label)}</title>
-<style>{_SURVEY_CSS}{page_guide_ui.CSS}{reader_display.CSS}{billing_ui.CSS}{mathtext.CSS}</style>
+<style>{_SURVEY_CSS}{page_guide_ui.CSS}{reader_display.CSS}{billing_ui.CSS}{chatgpt_chat_ui.CSS}{mathtext.CSS}</style>
 </head>
 <body data-lesson="{esc(lesson_id)}" data-mode="survey" data-course="{esc(course_label)}">
 
@@ -2251,9 +2276,12 @@ def build_survey(course_label: str, chapter: dict, pages: list[dict],
     <div class="composer">
       {billing_ui.HTML}
       <div class="composer-tools"><label for="q-mode">回答方式</label><select id="q-mode"><option value="explain">直接讲清楚</option><option value="practice">先给提示，让我试试</option></select></div>
+      <div class="composer-tools"><label for="q-channel">AI 来源</label><select id="q-channel"><option value="chatgpt">Plus 普通 Chat（手动导回）</option><option value="api">原 AI 接口（可能收费）</option></select>
+        <select id="q-chat-task" aria-label="普通Chat任务"><option value="explain">讲解与追问</option><option value="quiz">出一道自测题</option><option value="note">整理笔记草稿</option></select>
+        <button id="chatgpt-resume" type="button">继续上次交接</button></div>
       <div class="lrow">
         <textarea id="qbox" rows="2" maxlength="4000" aria-label="向 AI 提问" placeholder="这里哪里没看懂？Enter 发送，Shift+Enter 换行"></textarea>
-        <button id="qsend" class="primary">发送</button>
+        <button id="qsend" class="primary">准备 Chat 材料</button>
       </div>
       <div id="question-status" role="status" aria-live="polite"></div>
     </div>
@@ -2274,11 +2302,13 @@ def build_survey(course_label: str, chapter: dict, pages: list[dict],
 
 <div id="toast"></div>
 {reader_display.MODAL}
+{chatgpt_chat_ui.MODAL}
 
 <script>window.__PAGES__ = {_json.dumps(plist, ensure_ascii=False).replace('<', chr(92) + 'u003c')};
 window.__COURSE__ = {_json.dumps(course_label, ensure_ascii=False).replace('<', chr(92) + 'u003c')};</script>
 <script>{_NET_JS}</script>
 <script>{billing_ui.JS}</script>
+<script>{chatgpt_chat_ui.JS}</script>
 <script>{_SURVEY_JS}</script>
 <script>{selfstudy_ui.NOTES_JS}</script>
 <script>{page_guide_ui.JS}</script>

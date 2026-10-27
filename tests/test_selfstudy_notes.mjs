@@ -6,9 +6,11 @@ const els = {};
 const ids = ['study-note-text','study-note-title','study-note-status','study-note-load',
   'study-note-save','study-note-draft','study-note-append','study-note-sync','pinput',
   'study-note-page','study-note-draft-box','study-note-draft-text','p-notes'];
+ids.push('q-channel');
 for(const id of ids) els[id] = {value:'',textContent:'',listeners:{},disabled:false,hidden:true,
   addEventListener(name,fn){this.listeners[name]=fn;},querySelectorAll(){return buttons;}};
 const buttons=ids.filter(x=>/load|save|draft$|append|sync/.test(x)).map(x=>els[x]);
+els['q-channel'].value='api'; // Explicitly exercise the retained API option.
 const document={body:{dataset:{course:'课',lesson:'课:讲:讲:survey'}},getElementById:id=>els[id]};
 const handlers={};
 const window={addEventListener:(name,fn)=>handlers[name]=fn,confirm:()=>true};

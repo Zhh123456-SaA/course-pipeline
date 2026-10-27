@@ -69,7 +69,9 @@ def read(lib, payload):
     for thread in study.threads_of(str(root), payload['lesson']):
         if thread.get('tid') == f'guide:p{page}':
             conversation = [{'q': t.get('q') or '', 'a': t.get('a') or ''} for t in thread.get('turns', [])]
+    import chatgpt_chat
     return {'ok': True, 'page': page, 'guide': public(stored), 'stale': stale,
+            'chat_guide': chatgpt_chat.guide_for(lib, payload),
             'billing': billing.receipts(lib).get(stored.get('billing_id')) if stored else None,
             'answer': answer, 'reference': stored['check_reference'] if answer and stored else '',
             'clips': video_materials.page_clips(lib, payload), 'conversation': conversation}

@@ -17,8 +17,8 @@ PANEL = '''
 <details id="p-guide" open>
  <summary>本页导读 <span id="guide-summary" class="guide-label">· 按需生成</span></summary>
  <p class="guide-label" id="guide-page">正在读取本页…</p>
- <button id="guide-generate" class="primary">系统讲清本页</button><button id="guide-load">重新读取</button>
- <p class="guide-label">已有讲解会直接读取。生成时才调用 AI；讲解与自动读图均待核对。局部疑问直接在下方提问。</p>
+ <button id="guide-generate" class="primary">用普通 Chat 讲清本页</button><button id="guide-load">重新读取</button>
+ <p class="guide-label">默认准备本页材料，复制到普通 Chat 后导回。已有讲解会直接读取；局部疑问在下方同一个框提问。</p>
  <p id="guide-status" role="status" aria-live="polite"></p>
  <div id="guide-content"></div>
  <details id="guide-video-details"><summary>配套视频 · 选择片段关联本页</summary>
@@ -48,6 +48,7 @@ JS = r'''
   const save=(c,name,value)=>{try{localStorage.setItem(draftKey(c,name),value);}catch(e){}};
   const post=async(path,p)=>{const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(p)});const j=await r.json();if(!r.ok||!j.ok)throw Error(j.msg||'本次没有完成');return j;};
   const message=t=>{el('guide-status').textContent=t;};
+  const actionLabel=()=>((el('q-channel')||{}).value==='api'?'原接口讲清本页（可能收费）':'用普通 Chat 讲清本页');
   const action=async(fn)=>{if(busy)return;busy=true;const c=current();el('guide-generate').disabled=true;try{await fn(c);}catch(e){if(same(c))message(e.message);}finally{busy=false;el('guide-generate').disabled=false;}};
   const list=(parent,rows,ordered=false)=>{const l=node(ordered?'ol':'ul',undefined,parent);rows.forEach(t=>node('li',t,l));};
   function renderClips(rows){
@@ -76,10 +77,16 @@ JS = r'''
     const box=el('guide-content');box.replaceChildren();
     el('guide-page').textContent='第 '+c.page+' 页 · 系统导读';
     el('guide-summary').textContent='· 第 '+c.page+' 页'+(j.guide?(j.stale?' · 旧稿待更新':' · 已有讲解'):' · 按需生成');
-    el('guide-generate').textContent=j.guide&&!j.stale?'查看已有本页讲解':'系统讲清本页';
+    el('guide-generate').textContent=j.guide&&!j.stale?'查看已有本页讲解':actionLabel();
     el('guide-generate').hidden=!!j.guide&&!j.stale;
-    if(!j.guide){node('p','尚未生成本页导读。可以先读原图，或用下方同一个提问框问具体问题。',box);}
-    else {
+    if(j.chat_guide){
+      el('guide-summary').textContent='· 第 '+c.page+' 页 · 普通 Chat 已导回';
+      el('guide-generate').hidden=true;
+      const text=node('div',j.chat_guide.text,box);text.className='guide-reference';
+      node('p',j.chat_guide.visual_context.msg,box).className='guide-label';
+    }
+    if(!j.guide&&!j.chat_guide){node('p','尚未生成本页导读。可以先读原图，或用下方同一个提问框问具体问题。',box);}
+    else if(j.guide) {
       const g=j.guide;
       node('p','AI辅助讲解 · 待核对',box).className='guide-label';
       if(j.stale)node('p','材料已变化，以下为旧稿；请重新生成后再自查。',box).className='guide-warning';
@@ -108,7 +115,7 @@ JS = r'''
     const c=current(), seq=++sequence;loaded=key(c);
     el('guide-content').replaceChildren();el('guide-clips').replaceChildren();
     el('guide-summary').textContent='· 第 '+c.page+' 页 · 正在读取';
-    el('guide-generate').hidden=false;el('guide-generate').textContent='系统讲清本页';
+    el('guide-generate').hidden=false;el('guide-generate').textContent=actionLabel();
     el('guide-page').textContent='第 '+c.page+' 页 · 正在读取…';message('');
     try{const j=await post('/api/study-guide-read',c);if(seq===sequence&&same(c))render(j,c);}
     catch(e){if(seq===sequence&&same(c))message(e.message);}
@@ -121,10 +128,21 @@ JS = r'''
   }
   el('guide-load').addEventListener('click',()=>load());
   el('guide-generate').addEventListener('click',()=>action(async c=>{
+    if((el('q-channel')||{}).value!=='api'){
+      if(!window.ChatGPTChat)throw Error('普通 Chat 交接模块未载入，请刷新页面');
+      window.ChatGPTChat.run({...c,kind:'guide',question:'请讲清本页',tid:'guide:p'+c.page},async j=>{
+        if(!same(c))return;
+        try{if(j.ok){const fresh=await post('/api/study-guide-read',c);if(same(c))render(fresh,c);}message(j.ok?'普通 Chat 导读已保存，请对照原图核对':j.msg);}
+        catch(e){message(e.message);}
+      });
+      return;
+    }
     message('正在读取原页并整理必要前置与图解…');const j=await post('/api/study-guide-generate',c);
     if(same(c)){render(j,c);message(j.cached?'已读取现有辅助稿，没有重新生成':'辅助讲解已保存，请对照原图核对');}
     if(window.BudgetUI&&same(c))window.BudgetUI.append(el('guide-content'),j.billing);
   }));
+  if(el('q-channel'))el('q-channel').addEventListener('change',()=>{el('guide-generate').textContent=actionLabel();});
+  if(window.addEventListener)window.addEventListener('chatgpt-result',event=>{const j=event.detail||{};if(j.kind==='guide'&&j.lesson===current().lesson&&j.page===current().page)load();});
   el('guide-jobs-load').addEventListener('click',()=>action(()=>loadJobs()));
   el('guide-connect').addEventListener('click',()=>action(async()=>{await post('/api/study-video-configure',{workbench:el('guide-workbench').value.trim()});await loadJobs();}));
   el('guide-job').addEventListener('change',()=>{const r=jobRows.find(x=>x.id===el('guide-job').value);if(r){el('guide-start').value=r.start;el('guide-end').value=Math.min(r.end,r.start+300);}});

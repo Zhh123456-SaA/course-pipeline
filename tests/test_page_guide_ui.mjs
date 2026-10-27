@@ -13,6 +13,7 @@ const ids=['p-guide','pinput','guide-page','guide-summary','guide-status','guide
   'guide-clips','guide-generate','guide-load','guide-jobs-load',
   'guide-connect','guide-job','guide-source','guide-start','guide-end','guide-attach','guide-video-config','guide-workbench'];
 const elements=Object.fromEntries(ids.map(id=>[id,new Element()]));
+elements['q-channel']=new Element();elements['q-channel'].value='api'; // Retained API path, explicitly selected.
 elements.pinput.value='1';
 const stored=new Map(), requests=[];let interval, delayedGenerate, failGeneration=false;
 const guide={goal:'<script>do not execute</script>',prerequisites:[{term:'受体',meaning:'必要前置'}],

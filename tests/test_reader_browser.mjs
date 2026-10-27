@@ -64,6 +64,7 @@ try {
   return json({note:null,ladder:[],kcs:[]});
  });
  await page.goto(url);
+ await page.locator('#q-channel').selectOption('api'); // The retained API workflow is explicitly selected.
  await page.waitForFunction(()=>window.__srv && !window.__srv.checking && !window.__srv.on);
  await page.locator('#qbox').fill('连接恢复前的草稿');await page.locator('#qsend').click();
  await page.waitForFunction(()=>window.__srv.on && window.__threads?.length===3);
@@ -71,6 +72,7 @@ try {
  assert.equal(calls.filter(c=>c.path==='/api/ask').length,0,'reconnect never automatically sends the question');
  await page.locator('#qbox').fill('');
  await page.reload();await page.waitForFunction(()=>window.__threads?.length===3);
+ await page.locator('#q-channel').selectOption('api');
  assert.equal(await page.locator('.tabs button').count(),4);
  assert.equal(await page.locator('#qbox').count(),1);
  assert.match(await page.locator('#budget-summary').innerText(),/1.2000.*20/);
@@ -117,6 +119,7 @@ try {
  assert.doesNotMatch(await page.locator('#ladderflow').innerText(),/稍晚到达/);
  assert.equal(await page.locator('.thread.on').count(),0,'responses do not expand history cards');
  await page.reload();await page.waitForFunction(()=>window.__threads?.length===3);
+ await page.locator('#q-channel').selectOption('api');
  assert.equal(await page.locator('#qbox').inputValue(),'另一段的新草稿');
  const before=calls.filter(c=>c.path==='/api/ask').length;
  await page.locator('#qbox').dispatchEvent('keydown',{key:'Enter',isComposing:true});
@@ -136,7 +139,7 @@ try {
  try { await page.waitForFunction(()=>document.querySelector('#ladderflow').textContent.includes('0.0323'),{},{timeout:5000}); }
  catch(e){ await page.screenshot({path:path.join(output,'cost-failure.png')});console.error(JSON.stringify({errors,calls:calls.slice(-5),flow:await page.locator('#ladderflow').innerText()}));throw e; }
  assert.equal(calls.filter(c=>c.path==='/api/find-image').length,1,'one explicit click creates one image request');
- await page.getByRole('button',{name:'GPT订阅画图',exact:true}).last().click();
+ await page.getByRole('button',{name:'普通 Chat 画图',exact:true}).last().click();
  await page.waitForFunction(()=>!document.querySelector('#ladderflow .image-actions button:disabled'));
  assert.equal(calls.filter(c=>c.path==='/api/find-image').at(-1).body.mode,'subscription');
  assert.match(await page.getByLabel('复制到订阅会话的画图内容').last().inputValue(),/已有订阅/);

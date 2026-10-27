@@ -1,4 +1,4 @@
-"""User-triggered USB handwriting review through ChatGPT-authenticated Codex."""
+"""USB handwriting snapshots; ordinary Chat handoff is the default review path."""
 from __future__ import annotations
 
 import base64
@@ -28,6 +28,7 @@ STEP_LABELS = {'correct': '正确', 'incorrect': '有错',
                'depends_on_error': '受前错影响', 'unclear': '看不清或待确认'}
 _services = {}
 _services_lock = threading.Lock()
+LEDGER_LOCK = threading.RLock()
 
 
 class Busy(ValueError):
@@ -253,7 +254,7 @@ def read_ledger(path):
     data = load_json(str(path), {'schema': 1, 'attempts': {}})
     if not isinstance(data, dict) or data.get('schema') != 1 or not isinstance(data.get('attempts'), dict):
         raise ValueError('刷题账本无法读取，原文件已保留')
-    if any(not isinstance(row, dict) or row.get('id') != identity or row.get('state') not in ('running', 'done', 'failed')
+    if any(not isinstance(row, dict) or row.get('id') != identity or row.get('state') not in ('running', 'done', 'failed', 'awaiting_chat')
            for identity, row in data['attempts'].items()):
         raise ValueError('刷题账本条目不完整，原文件已保留')
     questions = data.get('questions', {})
@@ -323,8 +324,8 @@ def revision(lib):
 class Service:
     def __init__(self, lib, reviewer=None):
         self.lib = str(Path(lib).resolve())
-        self.reviewer = reviewer or codex_review
-        self.lock = threading.RLock()
+        self.reviewer = reviewer
+        self.lock = LEDGER_LOCK
         self.active = None
         for path in sorted(Path(self.lib).glob('*/.ledger/practice.json')):
             try:
@@ -407,12 +408,15 @@ class Service:
                               original_sha256=hashlib.sha256(original).hexdigest(),
                               answer_sha256=hashlib.sha256(answer).hexdigest(),
                               snapshot=f'.imports/practice/{identity}')
-            row['state'] = 'running'
+            row['state'] = 'running' if self.reviewer is not None else 'awaiting_chat'
+            if self.reviewer is None:
+                row['channel'] = 'chatgpt-chat-user-handoff'
             row.pop('error', None)
             data['attempts'][identity] = row
             atomic_write_json(str(self.path(course)), data)
-            self.active = (course, identity)
-            threading.Thread(target=self.work, args=(course, identity, directory), daemon=True).start()
+            if self.reviewer is not None:
+                self.active = (course, identity)
+                threading.Thread(target=self.work, args=(course, identity, directory), daemon=True).start()
             return self.get(course, identity)
 
     def work(self, course, identity, directory):
@@ -438,6 +442,27 @@ class Service:
                 self.active = None
 
 
+def save_chat_review(lib, course, identity, result, task_id):
+    """Save one external review, retaining snapshots and any completed conclusion."""
+    result = checked_result(result)
+    path = course_dir(lib, course) / '.ledger' / 'practice.json'
+    with LEDGER_LOCK:
+        data = read_ledger(path)
+        row = data['attempts'].get(identity)
+        if not row:
+            raise ValueError('找不到手写提交')
+        if row.get('state') == 'running':
+            raise ValueError('这次提交仍在校对，请等已有操作完成')
+        if row.get('result'):
+            if row.get('chatgpt_task_id') == task_id and row['result'] == result:
+                return
+            raise ValueError('这次提交已有校对结论，原结果已保留；请提交新的订正稿')
+        row.update(state='done', result=result, reviewed_at=now(),
+                   channel='chatgpt-chat-user-handoff', chatgpt_task_id=task_id)
+        row.pop('error', None)
+        atomic_write_json(str(path), data)
+
+
 def service(lib):
     key = str(Path(lib).resolve())
     with _services_lock:
@@ -460,7 +485,7 @@ def render_page(lib, selected_id=''):
     rows.sort(key=lambda row: row.get('at', ''), reverse=True)
     parts = ['<h1>计算题刷题</h1><p class="lead">你写计算过程，电脑逐步核对思路。</p>',
              '<div class="card"><p>在 Pad 打开已准备的计算题单，写完后点“上传”。本页会自动显示新提交与校对结果，原始作答会保留。</p>',
-             '<p>使用现有 GPT 订阅额度；AI 校对建议不是掌握证明。请保持电脑与 USB 连接。</p></div>']
+             '<p>上传后等待你在电脑准备材料，复制到 Plus 的普通 Chat，再导回结果；不会自动启动 Codex 或 API。AI 建议仍需核对，不是掌握证明。</p></div>']
     questions.sort(key=lambda q: (q['course'], q['qid']))
     selected = next((q for q in questions if q['id'] == selected_id), None) if selected_id else (questions[0] if questions else None)
     if questions:
@@ -478,9 +503,16 @@ def render_page(lib, selected_id=''):
         parts.append('<p class="empty">还没有收到这道题的作答。在 Pad 写完后点“上传”，校对会出现在这里。</p>')
     for row in rows[:60]:
         result = row.get('result') or {}
-        label = VERDICTS.get(result.get('verdict'), {'running': '正在校对', 'failed': '校对未完成'}.get(row['state'], '待校对'))
+        label = VERDICTS.get(result.get('verdict'), {'running': '正在校对', 'failed': '校对未完成',
+                                                  'awaiting_chat': '等待普通 Chat 交接'}.get(row['state'], '待校对'))
         parts.append('<section class="card"><h2>' + esc(row['course'] + ' / ' + row['title']) + '</h2><p>' + esc(label) + ' · ' + esc(local_time(row['at'])) + '</p>')
-        parts.append('<p>' + esc(result.get('summary') or row.get('error') or '原稿已保存，正在校对；结果将在本页显示。') + '</p>')
+        waiting = '原稿已保存；准备题面和手写图，在普通 Chat 中发送后导回。' if row['state'] == 'awaiting_chat' else '原稿已保存，正在校对；结果将在本页显示。'
+        parts.append('<p>' + esc(result.get('summary') or row.get('error') or waiting) + '</p>')
+        if row['state'] in ('awaiting_chat', 'failed') and not result:
+            link = '/_chatgpt?course=' + quote(row['course'], safe='') + '&attempt_id=' + quote(row['id'], safe='')
+            parts.append('<p><a class="btn primary" href="' + esc(link) + '">用普通 Chat 校对这次作答</a></p>')
+        if row.get('channel') == 'chatgpt-chat-user-handoff' and result:
+            parts.append('<p class="dim">普通 Chat 用户导入 · 实际模型和内容正确性未核实</p>')
         steps = result.get('steps')
         if steps:
             parts.append('<h3>逐步核对你的过程</h3>')
@@ -537,7 +569,7 @@ def route(handler, method, path, query=None):
             handler._json({'ok': False, 'msg': '请用电脑启动USB刷题，重新连接平板'}, 403)
             return True
         if method == 'GET' and path == '/api/practice-status':
-            handler._json({'ok': True, 'library_id': library_id(handler.library_root), 'channel': 'codex-chatgpt-subscription'})
+            handler._json({'ok': True, 'library_id': library_id(handler.library_root), 'channel': 'chatgpt-chat-user-handoff'})
         elif method == 'GET' and path == '/api/practice-job':
             row = service(handler.library_root).get((query.get('course') or [''])[0], (query.get('id') or [''])[0])
             handler._json({'ok': True, 'job': row})

@@ -94,6 +94,7 @@ import conversations
 import page_guide
 import video_materials
 import practice
+import chatgpt_chat
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -885,6 +886,8 @@ class Handler(BaseHTTPRequestHandler):
         parsed = urllib.parse.urlparse(self.path)
         path = urllib.parse.unquote(parsed.path)
         try:
+            if chatgpt_chat.route(self, 'GET', path, urllib.parse.parse_qs(parsed.query)):
+                return
             if practice.route(self, 'GET', path, urllib.parse.parse_qs(parsed.query)):
                 return
             # 首页 = **学习工作台**（用户原话：「让我可以直接进入这个工作台，
@@ -1082,6 +1085,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:  # noqa: N802
         path = urllib.parse.urlparse(self.path).path
+        if chatgpt_chat.route(self, 'POST', path):
+            return
         if practice.route(self, 'POST', path):
             return
         if path=='/api/find-image' and int(self.headers.get('Content-Length') or 0)>23*1024*1024:
