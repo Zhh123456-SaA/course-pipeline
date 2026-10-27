@@ -47,6 +47,7 @@ function context(view={}, requested='', explicit=null, navigation=false) {
   ctx.save=()=>ctx.saved.push(JSON.stringify(ctx.st));
   ctx.showTab=name=>ctx.tabs.push(name);
   ctx.toast=text=>ctx.messages.push(text);
+  ctx.srvPing=done=>done();
   ctx.marks=()=>ctx.testMarks || [];
   ctx.updateCtx=()=>{};
   ctx.focusRect=()=>{};
@@ -78,6 +79,10 @@ assert.equal(c.box.value,'旧段没发出的字');
 assert.equal(c.tabs.at(-1),'threads');
 assert.equal(c.address,'/_study/bio/membrane?lesson=original','consume old jump target so refresh follows the current state');
 c.box.value='继续打的草稿';c.rememberDraft();
+const late=context({activeTid:'old'});
+late.box.value='typed before history arrived';late.restoreReader();
+assert.equal(late.box.value,'typed before history arrived');
+assert.equal(late.resumed.length,0,'late history must not switch away from a new draft');
 const reopened=context(c.st.__reader);
 reopened.restoreReader();
 assert.equal(reopened.box.value,'继续打的草稿','draft survives a fresh reader context');

@@ -20,7 +20,7 @@ const errors=[],calls=[],pending=[];
 const budget={month:'2026-10',limit_yuan:20,used_yuan:1.2,remaining_yuan:18.8,notice:'隔离验收材料，费用为模拟数据'};
 const receipt={id:'fixture-bill',amount_yuan:.0123,new_amount_yuan:.0123,calls:2,uncertain_calls:0,
   components:[{kind:'text',amount_yuan:.0023},{kind:'vision',amount_yuan:.01}],budget};
-let failed=false,questionNumber=0;
+let failed=false,questionNumber=0,healthChecks=0;
 try {
  const context=await browser.newContext({viewport:{width:1440,height:1000}});
  const page=await context.newPage();
@@ -31,6 +31,7 @@ try {
   calls.push({path:u.pathname,body});
   const json=data=>route.fulfill({json:{ok:true,...data}});
   if(u.pathname==='/api/ping')return json({engine:true});
+  if(u.pathname==='/api/health')return json({ok:++healthChecks>1,service:'course-pipeline',protocol:1});
   if(u.pathname==='/api/budget')return json({budget});
   if(u.pathname==='/api/marks')return json({marks});
   if(u.pathname==='/api/threads')return json({threads});
@@ -62,7 +63,14 @@ try {
   }
   return json({note:null,ladder:[],kcs:[]});
  });
- await page.goto(url);await page.waitForFunction(()=>window.__threads?.length===3);
+ await page.goto(url);
+ await page.waitForFunction(()=>window.__srv && !window.__srv.checking && !window.__srv.on);
+ await page.locator('#qbox').fill('连接恢复前的草稿');await page.locator('#qsend').click();
+ await page.waitForFunction(()=>window.__srv.on && window.__threads?.length===3);
+ assert.equal(await page.locator('#qbox').inputValue(),'连接恢复前的草稿','read-only reconnect preserves the question');
+ assert.equal(calls.filter(c=>c.path==='/api/ask').length,0,'reconnect never automatically sends the question');
+ await page.locator('#qbox').fill('');
+ await page.reload();await page.waitForFunction(()=>window.__threads?.length===3);
  assert.equal(await page.locator('.tabs button').count(),4);
  assert.equal(await page.locator('#qbox').count(),1);
  assert.match(await page.locator('#budget-summary').innerText(),/1.2000.*20/);

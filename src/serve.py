@@ -506,7 +506,8 @@ def ask_once(library_root: str, payload: dict) -> dict:
         if sess is None or sess.get("tid") != tid:
             sess = {"tid": tid, "hist": seed_hist(cdir, lesson, tid)}
             _SESSIONS[sid] = sess
-        hist = sess["hist"]
+        # Failed calls must not leave a half-turn in the next request's history.
+        hist = list(sess["hist"])
 
     # 上一轮 AI 问完，他这轮回了一句 —— 先把这句记进历史并判卡壳
     if hist and hist[-1].get("role") == "assistant" and question:
@@ -518,7 +519,7 @@ def ask_once(library_root: str, payload: dict) -> dict:
 
     ok, why = engine.available()
     if not ok:
-        return {"ok": False, "msg": f"引擎不可用：{why}"}
+        return {"ok": False, "code": "ai_config", "msg": f"AI 配置暂不可用：{why}"}
 
     # ★ 他画了框 → **先把框里那一小块读出来**，再拿它去追问。
     #   不做这一步，AI 只能拿整页文字瞎问 ——
@@ -573,8 +574,7 @@ def ask_once(library_root: str, payload: dict) -> dict:
         else:
             text, _meta = engine.chat(system, prompt, max_tokens=1600)
     except Exception as e:  # noqa: BLE001
-        traceback.print_exc()
-        return {"ok": False, "msg": f"{type(e).__name__}: {e}"}
+        return engine.error_report(e, stage='text')
 
     text = engine.strip_think(text or "").strip()
     # 只保留模型建议的检索词；页面必须主动请求后才能找图。
@@ -588,9 +588,12 @@ def ask_once(library_root: str, payload: dict) -> dict:
         hist.append({"role": "assistant", "text": text, "gave": gave})
         if len(hist) > 24:
             del hist[:-24]
+        if _SESSIONS.get(sid) is sess:
+            sess["hist"] = hist
     # ★ 记进账本 —— 否则这些反问和你的回答**关掉页面就没了**。
     #   用户原话：「那我在哪里查看我和 ai 的交互和反问呢」
     persisted = False
+    save_diagnostic_id = ''
     try:
         study.append_ladder(cdir, lesson, page, question, text,
                             stalls=stalls, gave_answer=gave, tid=tid,
@@ -600,8 +603,8 @@ def ask_once(library_root: str, payload: dict) -> dict:
                             #   以前只活在这一次请求里，关掉就没了。
                             sel=selection)
         persisted = True
-    except Exception:  # noqa: BLE001 - 记账失败不该让追问本身失败
-        traceback.print_exc()
+    except Exception as error:  # noqa: BLE001 - preserve the generated answer
+        save_diagnostic_id = engine.error_report(error, stage='save')['diagnostic_id']
     return {"ok": True, "text": text, "stalls": stalls, "tid": tid,
             "gave_answer": bool(gave), "turn": len(hist),
             "asks": asks, "forced": bool(forced), "kind": classify_question(question),
@@ -611,6 +614,7 @@ def ask_once(library_root: str, payload: dict) -> dict:
                                "msg": region.get("msg") or ("已读取原图，自动识别仍需核对" if region.get("ok") else "未读取原图"),
                                "page": page, "scope": "page" if rect == [0, 0, 100, 100] else "selection"},
             "saved": persisted,
+            "save_diagnostic_id": save_diagnostic_id,
             "answer_key": hashlib.sha1(text.encode("utf-8")).hexdigest()}
 
 

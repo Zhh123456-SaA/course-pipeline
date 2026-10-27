@@ -651,45 +651,74 @@ _NET_JS = """
   }
 
   // ---- 本地服务：在了就一键式，不在就退回导出 ----
-  var SRV = { on: false, note: "" };
+  var SRV = { on: false, note: "", checking: false, probe: 0 };
   window.__srv = SRV;
 
   function srvBadge(){
     var b = document.getElementById("srvbadge");
     if (!b) return;
-    if (SRV.on){
-      b.textContent = "✓ 已连上本地服务：标记 / 提问 / 自评直接进账本";
+    if (SRV.checking){
+      b.textContent = "正在检查本地连接，输入已保留…";
+    } else if (SRV.on){
+      b.textContent = "✓ 已连接本地学习库；AI 调用结果会在回答中显示";
       b.style.background = "#e7f5ec"; b.style.color = "#15803d";
     } else {
-      b.textContent = "○ 没连上服务（双击打开的）：最后点「导出」再导入；"
-                    + "想要一键式与交互式追问，用 启动学习库.bat 打开";
+      b.textContent = "○ " + (SRV.note || "本地服务暂未连接") + "；输入已保留，点发送可重新检查连接。";
       b.style.background = "#fff4e5"; b.style.color = "#b45309";
     }
   }
 
   function srvPing(cb){
-    var t = setTimeout(function(){ SRV.on = false; srvBadge(); cb && cb(); }, 1500);
+    var id = SRV.probe = (SRV.probe || 0) + 1, settled = false;
+    var controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+    SRV.checking = true; srvBadge();
+    function done(on, note){
+      if (settled) return;
+      settled = true; clearTimeout(t);
+      if (id !== SRV.probe) return;
+      SRV.on = on; SRV.note = note || ""; SRV.checking = false;
+      srvBadge(); if (cb) cb();
+    }
+    var t = setTimeout(function(){
+      done(false, "本地连接检查超时");
+      if (controller) controller.abort();
+    }, 5000);
     try {
-      fetch("/api/ping", { cache: "no-store" }).then(function(r){ return r.json(); })
+      fetch("/api/health", { cache: "no-store", signal: controller ? controller.signal : undefined })
+        .then(function(r){ if (!r.ok) throw Error("health"); return r.json(); })
         .then(function(j){
-          clearTimeout(t);
-          SRV.on = !!(j && j.ok);
-          SRV.engine = !!(j && j.engine);
-          srvBadge(); cb && cb();
-        }).catch(function(){ clearTimeout(t); SRV.on = false; srvBadge(); cb && cb(); });
-    } catch(e){ clearTimeout(t); SRV.on = false; srvBadge(); cb && cb(); }
+          var valid = !!(j && j.ok && j.service === "course-pipeline");
+          done(valid, valid ? "" : "当前地址未返回学习库服务身份");
+        }).catch(function(){ done(false, "暂时无法连接本地学习库"); });
+    } catch(e){ done(false, "暂时无法连接本地学习库"); }
   }
 
   function srvPost(path, obj, cb){
     if (!SRV.on) return false;
+    var settled = false;
+    var controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+    function done(j){
+      if (settled) return;
+      settled = true; clearTimeout(t); if (cb) cb(j);
+    }
+    function lost(){
+      SRV.on = false; SRV.note = "本次请求连接中断"; srvBadge();
+      done({ok:false, code:"service_network", result_unknown:true,
+        msg:"本次连接中断，问题已保留。请求可能已到达，请先查看对话记录；不会自动重发。"});
+    }
+    var t = setTimeout(function(){
+      done({ok:false, code:"request_timeout", result_unknown:true,
+        msg:"本次请求等待超时，结果可能仍在生成。问题已保留，请先查看对话记录；不会自动重发。"});
+      if (controller) controller.abort();
+    }, 390000);
     try {
       fetch(path, { method: "POST", headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify(obj) })
+                    body: JSON.stringify(obj), signal: controller ? controller.signal : undefined })
         .then(function(r){ return r.json(); })
-        .then(function(j){ cb && cb(j); })
-        .catch(function(e){ cb && cb({ ok:false, msg:String(e) }); });
+        .then(done)
+        .catch(function(){ if (!settled) lost(); });
       return true;
-    } catch(e){ return false; }
+    } catch(e){ lost(); return true; }
   }
 
   // ---- 阶梯式追问（默认不直接给答案）-----------------------------------------
@@ -747,7 +776,7 @@ _NET_JS = """
     flow.appendChild(wait);
     var scroller = document.getElementById("explain-scroll") || flow;
     scroller.scrollTop = scroller.scrollHeight;
-    srvPost("/api/ask", {
+    var sent = srvPost("/api/ask", {
       course: window.__COURSE__ || "", session: ctx.session,
       lesson: document.body.dataset.lesson || "",
       page: ctx.page, selection: ctx.selection || "",
@@ -771,7 +800,8 @@ _NET_JS = """
         d.className = "turn ctx";
         var visual = j.visual_context || {};
         d.textContent = (visual.ok ? "已读取本次原图，自动识别仍需核对" : "本次原图未读出：" + (visual.msg || "不能据此判断图中标记"))
-          + (j.saved === false ? " · 对话保存失败，请复制保留回答" : "");
+          + (j.saved === false ? " · 对话保存失败，请复制保留回答"
+              + (j.save_diagnostic_id ? " · 诊断编号：" + j.save_diagnostic_id : "") : "");
         if (wait.parentNode) wait.parentNode.insertBefore(d, wait.nextSibling);
       }
       var costNode;
@@ -787,6 +817,12 @@ _NET_JS = """
       // 追问完刷新下面「我的对话」那一块（它从账本读的）
       if (window.__reloadLadder) window.__reloadLadder();
     });
+    if (!sent){
+      delete window.__pendingTids[tid];
+      wait.textContent = "本地服务暂未连接，问题已保留；点发送可重新检查连接。";
+      if (window.__conversationResult) window.__conversationResult(tid, ctx.page, {ok:false}, q);
+      if (window.__updateReaderContext) window.__updateReaderContext();
+    }
   }
 
   // ---- 自动配图：拿模型自报的检索词去联网找"能看的图" --------------------------
@@ -1318,6 +1354,13 @@ _SURVEY_JS = """
   function restoreReader(){
     if (readerRestored) return;
     readerRestored = true;
+    // History can arrive after a slow/recovered connection. A question typed
+    // meanwhile belongs to the user's current context, not the old default thread.
+    var currentBox = document.getElementById("qbox");
+    if (currentBox && currentBox.value){
+      rememberReader({activeTid:window.__curTid || "", page:curPage});
+      rememberDraft(); clearReaderTarget(); return;
+    }
     var target = requestedThread || (!explicitPage ? initialView.activeTid : "");
     if (target){
       var exists = (window.__threads || []).some(function(t){ return t.tid === target; });
@@ -2037,7 +2080,18 @@ _SURVEY_JS = """
     var box = document.getElementById("qbox");
     var q = (box.value || "").trim();
     if (!q) return;
-    if (!SRV.on){ toast("服务未连接，输入已保留；重开学习库后再发送"); return; }
+    if (!SRV.on){
+      rememberDraft();
+      if (SRV.checking){ toast("正在检查连接，输入已保留"); return; }
+      srvPing(function(){
+        if (SRV.on){
+          if (window.__reloadMarks) window.__reloadMarks();
+          if (window.__reloadLadder) window.__reloadLadder();
+        }
+        toast(SRV.on ? "已重新连接，问题已保留；请点发送" : "本地服务暂不可用，输入已保留；可点发送再次检查");
+      });
+      return;
+    }
     var pm = marks()[activeMark];
     var thread = !pm && (window.__threads || []).find(function(t){ return t.tid === window.__curTid; });
     var pg = (thread && thread.page) || (pm && pm.p) || curPage;

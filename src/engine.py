@@ -14,13 +14,57 @@ from __future__ import annotations
 
 import os
 import sys
+import logging
+import re
+import uuid
 from dataclasses import replace
+from datetime import datetime
 from typing import Any
+from urllib.error import HTTPError, URLError
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEEPREADER = os.path.abspath(os.path.join(HERE, "..", "..", "ppt-deepreader"))
 
 _imported = False
+
+
+def error_report(error: Exception, *, stage: str) -> dict:
+    """Safe failure categories; logs never include prompts, URLs or credentials."""
+    chain, seen = [], set()
+    current = error
+    while current is not None and id(current) not in seen:
+        seen.add(id(current))
+        chain.append(current)
+        current = current.__cause__ or current.__context__
+    status = next((e.code for e in chain if isinstance(e, HTTPError)), None)
+    if status is None:
+        # The shared transport may wrap the last HTTPError without chaining it.
+        match = re.search(r'HTTP(?: Error)?[ :]+(\d{3})\b', str(error), re.I)
+        status = int(match[1]) if match else None
+    if stage == 'save':
+        code, message = 'answer_save_failed', '回答已生成，但保存失败，请先复制保留回答。'
+    elif any(type(e).__name__ == 'BudgetError' for e in chain):
+        code, message = 'ai_budget', '预算或费用记录检查未通过，请查看费用记录；本次不会自动重发。'
+    elif status in (401, 403):
+        code, message = 'ai_auth', 'AI 服务拒绝了当前请求，请检查服务授权或访问限制。'
+    elif status == 402:
+        code, message = 'ai_credit', 'AI 服务报告额度或余额不足，请查看该服务账户。'
+    elif status == 429:
+        code, message = 'ai_rate_limit', 'AI 服务当前请求过多或达到额度限制，请稍后主动重试。'
+    elif status and status >= 500:
+        code, message = 'ai_unavailable', 'AI 服务暂时异常，请稍后主动重试。'
+    elif any(isinstance(e, TimeoutError) for e in chain) or re.search(r'timed?\s*out|timeout', str(error), re.I):
+        code, message = 'ai_timeout', 'AI 响应等待超时，问题已保留；本次不会自动重发。'
+    elif any(isinstance(e, (URLError, ConnectionError, OSError)) for e in chain) or re.search(r'urlopen error|connection (?:reset|refused)|WinError 100\d+', str(error), re.I):
+        code, message = 'ai_network', '本地学习库仍在运行，但当前未能连接 AI 服务，问题已保留。'
+    else:
+        code, message = 'ai_error', '本次 AI 调用未成功，问题已保留，请根据诊断编号检查。'
+    diagnostic_id = uuid.uuid4().hex[:12]
+    logging.getLogger(__name__).warning('%s ai_failure id=%s stage=%s code=%s type=%s http=%s',
+                                       datetime.now().astimezone().isoformat(timespec='seconds'),
+                                       diagnostic_id, stage, code, type(error).__name__, status or '-')
+    return {'ok': False, 'code': code, 'msg': message + ' 诊断编号：' + diagnostic_id,
+            'diagnostic_id': diagnostic_id}
 
 
 def _ensure_path() -> None:
