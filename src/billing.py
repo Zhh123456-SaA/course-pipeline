@@ -78,7 +78,7 @@ def status(lib):
         'uncertain_calls':sum(c['status']!='usage' for c in data['calls'] if c['month']==period),
         'blocked':data.get('blocked',''),
         'opening_yuan':data.get('opening',{}).get(period,0)/1e6,'opening_confirmed':period in data.get('opening',{}),
-        'price_date':PRICE_DATE,'notice':'这里只记录原 AI 接口的公开单价估算；GPT 订阅回答与示意图不记 API 费用，额度由 ChatGPT/Codex 显示。'}
+        'price_date':PRICE_DATE,'notice':'学习库已统一使用 GPT 订阅额度。此处保留原 AI 接口的历史费用，订阅用量请在 ChatGPT/Codex 查看。'}
 
 
 def set_opening(lib,payload):

@@ -110,7 +110,7 @@ NOTES_JS = r"""
   let ctx=null, revision='', dirty=false, busy=false, draft='';
   const message=t=>{status.textContent=t;};
   const channel=()=>((el('q-channel')||{}).value||'codex');
-  const label=()=>{el('study-note-draft').textContent=channel()==='api'?'原接口整理本页（可能收费）':channel()==='chatgpt'?'用普通 Chat 整理本页草稿':'用 GPT 整理本页草稿';};
+  const label=()=>{el('study-note-draft').textContent=channel()==='chatgpt'?'用普通 Chat 整理本页草稿':'用 GPT 整理本页草稿';};
   if(el('q-channel'))el('q-channel').addEventListener('change',label);label();
   const post=async(path,p)=>{
     const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(p)});

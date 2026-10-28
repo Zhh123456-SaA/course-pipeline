@@ -190,51 +190,11 @@ def status(library_root: str) -> dict:
     为什么 `configured` 与 `ok` 分开：页面要说的是「接口已就绪，缺配置」还是
     「接口已就绪，缺密钥」—— 这是两件不同的事，合成一个布尔就说不清。
     """
-    path = config_path(library_root)
-    exists = os.path.isfile(path)
-    cfg = load_config(library_root)
-    base_url = _text(cfg.get("base_url"))
-    model = _text(cfg.get("model"))
-    api_key_env = _text(cfg.get("api_key_env"))
-    key, key_env = _api_key_info(cfg)
-
-    out = {
-        "ok": False,
-        "configured": False,
-        "why": "",
-        "model": model,
-        "base_url": base_url,
-        "api_key_env": api_key_env,
-        "config_path": path,
-    }
-    example = json.dumps(sample_config(), ensure_ascii=False, separators=(",", ":"))
-    if not exists:
-        out["why"] = (f"缺配置档：{path}（示例文件名 {CONFIG_NAME}；示例内容 {example}；"
-                      f"判据 .ai-memory/frontend-bookshelf-req.md §5）")
-        return out
-    if not cfg:
-        out["why"] = (f"配置档读不出来（需要是合法 JSON 对象）：{path}；"
-                      f"示例内容 {example}")
-        return out
-    missing = [name for name, value in (("base_url", base_url), ("model", model))
-               if not value]
-    if missing:
-        out["why"] = (f"配置档 {path} 缺 {'、'.join(missing)}；示例内容 {example}")
-        return out
-
-    out["configured"] = True
-    if not key:
-        if api_key_env:
-            out["why"] = (f"接口已就绪，缺密钥：环境变量 {api_key_env} 没设置"
-                          f"（也可以直接设 {API_KEY_ENV}）")
-        else:
-            out["why"] = (f"接口已就绪，但配置档没写 api_key_env：在 {path} 里写 "
-                          f'"api_key_env":"OPENAI_API_KEY"，再把密钥放进那个环境变量'
-                          f"（也可以直接设 {API_KEY_ENV}）")
-        return out
-    out["ok"] = True
-    out["why"] = f"已配置：{model} @ {base_url}（密钥来自环境变量 {key_env}）"
-    return out
+    import engine
+    ok, why = engine.available()
+    return {'ok': ok, 'configured': ok, 'why': why, 'model': engine.model_name(),
+            'base_url': '', 'api_key_env': '', 'config_path': '',
+            'channel': 'chatgpt_subscription'}
 
 
 # ---------------------------------------------------------------- 校验
@@ -571,69 +531,10 @@ def _http_hint(err, url: str, key_env: str) -> str:
 
 
 def _openai_chat(system: str, user: str, cfg: dict) -> str:
-    """默认的可插拔实现：OpenAI 兼容的 `POST {base_url}/chat/completions`。
-
-    - 只依赖标准库 `urllib`（不 import deepreader 的客户端）；
-    - `Authorization: Bearer <key>`，密钥**只从环境变量读**，不进日志、不进账本；
-    - 超时取 `cfg["timeout_s"]`（缺省 180 秒）；
-    - 401/403/404/429 与网络失败各给人话，不把原始异常直接甩给页面。
-    """
-    if not isinstance(cfg, dict):
-        raise ValueError("生成器配置不是对象")
-    base_url = _text(cfg.get("base_url")).rstrip("/")
-    model = _text(cfg.get("model"))
-    if not base_url or not model:
-        raise ValueError("生成器配置缺 base_url 或 model（先看 /_generate 页的状态说明）")
-
-    key, key_env = _api_key_info(cfg)
-    if not key:
-        hint = (f"请设置环境变量 {API_KEY_ENV}" if key_env == API_KEY_ENV
-                else f"请设置环境变量 {key_env}（或直接设 {API_KEY_ENV}）")
-        raise ValueError(f"没找到模型密钥：{hint}；配置文件里只写 api_key_env，不要写密钥")
-
-    url = base_url + "/chat/completions"
-    body = {"model": model,
-            "messages": [{"role": "system", "content": system},
-                         {"role": "user", "content": user}]}
-    req = urllib.request.Request(
-        url,
-        data=json.dumps(body, ensure_ascii=False).encode("utf-8"),
-        headers={"Content-Type": "application/json",
-                 "Authorization": f"Bearer {key}",
-                 "Accept": "application/json"},
-        method="POST")
-    try:
-        timeout = float(cfg.get("timeout_s") or DEFAULT_TIMEOUT_S)
-    except (TypeError, ValueError):
-        timeout = DEFAULT_TIMEOUT_S
-    if timeout <= 0:
-        timeout = DEFAULT_TIMEOUT_S
-
-    try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            raw = resp.read().decode("utf-8", "replace")
-    except urllib.error.HTTPError as err:
-        raise ValueError(_http_hint(err, url, key_env)) from err
-    except urllib.error.URLError as err:
-        raise ValueError(f"连不上模型服务 {base_url}：{err.reason}"
-                         f"（检查网络 / 代理 / base_url 是否写对）") from err
-    except (TimeoutError, OSError) as err:
-        raise ValueError(f"请求模型服务失败（{base_url}）：{err}") from err
-
-    try:
-        data = json.loads(raw)
-    except ValueError as err:
-        raise ValueError(f"模型服务返回的不是 JSON（{base_url}）：{raw[:200]}") from err
-    try:
-        content = data["choices"][0]["message"]["content"]
-    except (KeyError, IndexError, TypeError) as err:
-        raise ValueError(f"模型服务返回里没有 choices/message/content：{raw[:200]}") from err
-    if isinstance(content, list):        # 少数网关把 content 拆成多段
-        content = "".join(str(p.get("text") or "") if isinstance(p, dict) else str(p)
-                          for p in content)
-    if not isinstance(content, str) or not content.strip():
-        raise ValueError("模型返回了空内容（检查模型名 / 额度）")
-    return content
+    """旧函数名兼容：实际仅调用订阅，不读取cfg里的网关或密钥。"""
+    import engine
+    text, _meta = engine.chat(system, user, max_tokens=12000)
+    return text
 
 
 # ---------------------------------------------------------------- 生成入口
@@ -654,15 +555,13 @@ def generate_course(library_root: str, payload, *, chat=None) -> dict:
     """
     p = validate(library_root, payload)
 
-    path = config_path(library_root)
-    cfg = load_config(library_root)
-    missing = [name for name, value in
-               (("base_url", _text(cfg.get("base_url"))),
-                ("model", _text(cfg.get("model")))) if not value]
-    if missing:
-        raise ValueError(f"AI 生成没配置好：{path} 缺 {'、'.join(missing)}"
-                         f"（示例见 .ai-memory/frontend-bookshelf-req.md §5）")
-    model = _text(cfg.get("model"))
+    import engine
+    path = ''
+    # Only injected test senders may use a synthetic fixture configuration.
+    cfg = load_config(library_root) if chat is not None else {}
+    model = _text(cfg.get('model')) if chat is not None else engine.model_name()
+    model = model or engine.model_name()
+    cfg = {**cfg, 'model': model, 'provider': 'chatgpt_subscription'}
 
     system, user = build_prompt(p)
     sender = chat or _openai_chat

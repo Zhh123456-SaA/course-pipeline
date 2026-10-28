@@ -49,7 +49,7 @@ JS = r'''
   const post=async(path,p)=>{const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(p)});const j=await r.json();if(!r.ok||!j.ok)throw Error(j.msg||'本次没有完成');return j;};
   const message=t=>{el('guide-status').textContent=t;};
   const channel=()=>((el('q-channel')||{}).value||'codex');
-  const actionLabel=()=>channel()==='api'?'原接口讲清本页（可能收费）':channel()==='chatgpt'?'用普通 Chat 讲清本页':'用 GPT 讲清本页（订阅额度）';
+  const actionLabel=()=>channel()==='chatgpt'?'用普通 Chat 讲清本页':'用 GPT 讲清本页（订阅额度）';
   const action=async(fn)=>{if(busy)return;busy=true;const c=current();el('guide-generate').disabled=true;try{await fn(c);}catch(e){if(same(c))message(e.message);}finally{busy=false;el('guide-generate').disabled=false;}};
   const list=(parent,rows,ordered=false)=>{const l=node(ordered?'ol':'ul',undefined,parent);rows.forEach(t=>node('li',t,l));};
   function renderClips(rows){

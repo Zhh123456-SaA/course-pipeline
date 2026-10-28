@@ -15,28 +15,11 @@ import ui
 
 
 def _status_card(status: dict) -> str:
-    ok = bool(status.get("ok"))
-    title = "接口已就绪" if ok else "接口已就绪，但还缺配置"
-    cls = "card" if ok else "card"
-    bits = []
-    if status.get("model"):
-        bits.append("模型：<code>%s</code>" % ui.esc(status["model"]))
-    if status.get("base_url"):
-        bits.append("网关：<code>%s</code>" % ui.esc(status["base_url"]))
-    if status.get("api_key_env"):
-        bits.append("密钥环境变量：<code>%s</code>" % ui.esc(status["api_key_env"]))
-    bits.append("配置档：<code>%s</code>" % ui.esc(status.get("config_path") or ""))
-    detail = ""
-    if not ok:
-        detail = ('<p class="lead">%s</p>'
-                  '<p class="hint">生成功能不会在未配置时调用任何模型；'
-                  '配好之后刷新本页即可使用。</p>' % ui.esc(status.get("why") or ""))
-    return ('<section class="%s"><span class="kicker">生成接口</span>'
-            '<h3>%s</h3>%s<p class="hint">%s</p>'
-            '<details><summary>配置示例（写入上方的 .generator.json）</summary>'
-            '<pre class="sample">%s</pre></details></section>'
-            % (cls, ui.esc(title), detail, " · ".join(bits),
-               ui.esc(json.dumps(generate.sample_config(), ensure_ascii=False, indent=2))))
+    ok = bool(status.get('ok'))
+    title = 'GPT 订阅已就绪' if ok else '请先登录电脑上的 Codex'
+    return ('<section class="card"><span class="kicker">GPT 订阅</span>'
+            '<h3>%s</h3><p>%s</p><p class="hint">生成使用现有 ChatGPT 订阅额度。</p></section>'
+            % (ui.esc(title), ui.esc(status.get('why') or '')))
 
 
 _FORM_JS = r"""
@@ -114,7 +97,7 @@ def render_page(library_root: str, subjects: list[str]) -> str:
         + '</select><small>3~12 个单元；模型会按这个数量组织内容。</small></div>',
         '<div class="actions"><button class="btn gold" id="gen-run" type="submit"%s>'
         '开始生成</button><a class="btn ghost" href="/_import">我有课件，去导入</a>'
-        '<span class="hint">未配置模型时不会发送任何请求。</span></div>' % ("" if ok else " disabled"),
+        '<span class="hint">订阅不可用时会明确提示，请稍后主动重试。</span></div>' % ("" if ok else " disabled"),
         '</form>',
         '<div id="gen-result" aria-live="polite" style="max-width:820px;margin-top:18px"></div>',
         '<noscript><p class="hint">生成需要启用 JavaScript；导入课件不需要。</p></noscript>',

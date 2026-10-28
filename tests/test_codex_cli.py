@@ -50,6 +50,10 @@ class CodexTransportTests(unittest.TestCase):
         self.assertFalse(meta['truncated'])
         args = seen[0]['args']
         self.assertIn('exec', args)
+        self.assertIn('--json', args)
+        self.assertIn('features.apps=false', args)
+        self.assertIn('features.plugins=false', args)
+        self.assertIn('features.hooks=false', args)
         self.assertIn('--ephemeral', args)
         self.assertIn('forced_login_method="chatgpt"', args)
         self.assertIn('model_max_output_tokens=1200', args)
@@ -122,7 +126,7 @@ class CodexTransportTests(unittest.TestCase):
         self.assertEqual(engine.backend_of({}), 'codex')
         self.assertEqual(engine.backend_of({'channel': 'codex'}), 'codex')
         self.assertEqual(engine.backend_of({'channel': 'chatgpt'}), 'codex')
-        self.assertEqual(engine.backend_of({'channel': 'api'}), 'api')
+        self.assertEqual(engine.backend_of({'channel': 'api'}), 'codex')
         with patch.object(codex_cli, 'status', return_value=(True, 'ok')),              patch.object(codex_cli, '_execute', fake('答案')):
             self.assertEqual(engine.available(), (True, 'ok'))
             text, meta = engine.chat('系统', '问题', backend='codex')

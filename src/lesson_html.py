@@ -2253,7 +2253,7 @@ def build_survey(course_label: str, chapter: dict, pages: list[dict],
     <div class="composer">
       {billing_ui.HTML}
       <div class="composer-tools"><label for="q-mode">回答方式</label><select id="q-mode"><option value="explain">直接讲清楚</option><option value="practice">先给提示，让我试试</option></select></div>
-      <div class="composer-tools"><label for="q-channel">AI 来源</label><select id="q-channel"><option value="codex">GPT 订阅（自动）</option><option value="api">原 AI 接口（收费）</option><option value="chatgpt">Plus 普通 Chat（手动导回）</option></select>
+      <div class="composer-tools"><label for="q-channel">AI 来源</label><select id="q-channel"><option value="codex">GPT 订阅（自动）</option><option value="chatgpt">Plus 普通 Chat（手动导回）</option></select>
         <select id="q-chat-task" aria-label="普通Chat任务" hidden><option value="explain">讲解与追问</option><option value="quiz">出一道自测题</option><option value="note">整理笔记草稿</option></select>
         <button id="chatgpt-resume" type="button" hidden>继续上次交接</button></div>
       <div class="lrow">
