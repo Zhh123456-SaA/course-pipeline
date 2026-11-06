@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""学习库统一订阅引擎；兼容旧文字/视觉调用，不加载 API 凭证。"""
+"""学习库统一引擎：显式选择 GPT 订阅或 DeepSeek API。"""
 from __future__ import annotations
 
 import os
@@ -14,6 +14,7 @@ from typing import Any
 from urllib.error import HTTPError, URLError
 
 import codex_cli
+import ai_config
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEEPREADER = os.path.abspath(os.path.join(HERE, "..", "..", "ppt-deepreader"))
@@ -36,8 +37,12 @@ def error_report(error: Exception, *, stage: str) -> dict:
         status = int(match[1]) if match else None
     if stage == 'save':
         code, message = 'answer_save_failed', '回答已生成，但保存失败，请先复制保留回答。'
+    elif isinstance(error, ai_config.ConfigError):
+        code, message = 'ai_config', str(error)
+    elif type(error).__module__ == 'deepseek_api' and type(error).__name__ == 'ResponseError':
+        code, message = 'ai_response', str(error)
     elif any(type(e).__name__ == 'SubscriptionLimitError' for e in chain):
-        code, message = 'ai_quota', 'GPT 订阅额度暂不可用；问题已保留，稍后主动重试，不会自动改用付费 API。'
+        code, message = 'ai_quota', 'GPT 订阅额度暂不可用；问题已保留，可在 AI 来源或 AI 设置中主动切换到 DeepSeek API。'
     elif any(type(e).__name__ == 'SubscriptionLoginError' for e in chain):
         code, message = 'ai_auth', '电脑上的 Codex 没有用 ChatGPT 登录；请先在 Codex 里登录再试。'
     elif any(type(e).__name__ == 'SubscriptionNetworkError' for e in chain):
@@ -73,40 +78,53 @@ def _ensure_path() -> None:
     _imported = True
 
 
-#: 所有 AI 任务仅使用 ChatGPT 订阅；旧 api 参数只作兼容，不再启用收费接口。
+#: 未配置时仍使用订阅；收费调用必须来自用户选择的 DeepSeek 后端。
 DEFAULT_BACKEND = 'codex'
-BACKENDS = ('codex',)
+BACKENDS = ai_config.BACKENDS
 
 
 def backend_of(payload) -> str:
-    """前端来源 -> 后台。没给或不认识的一律按默认（codex），不静默回退付费 API。"""
-    return DEFAULT_BACKEND
+    """明确来源优先，其余跟随本机设置；旧 api 参数仍兼容为订阅。"""
+    value = (payload or {}).get('channel')
+    if value in BACKENDS:
+        return value
+    if value in ('api', 'chatgpt'):
+        return 'codex'
+    return ai_config.load()['backend']
 
 
 def available(backend: str | None = None) -> tuple[bool, str]:
     """探测指定后端是否可用。返回 ``(可用, 说明)``。不联网。"""
+    if backend_of({'channel': backend}) == 'deepseek':
+        try:
+            key, source = ai_config.credential()
+            return bool(key), ('已配置密钥（尚未验证余额与连通）· ' + source if key else '请在 AI 设置中填写 DeepSeek API Key')
+        except ai_config.ConfigError as exc:
+            return False, str(exc)
     return codex_cli.status()
 
 
 def settings():
     _ensure_path()
-    # Compatibility for old batch/vision callers. Never load API credentials.
-    model = codex_cli.model_name()
+    model = model_name()
     return SimpleNamespace(llm_model=model, llm_retries=0,
                            vision=SimpleNamespace(model=model, enabled=True))
 
 
-def client():
+def client(backend=None):
+    if backend_of({'channel': backend}) == 'deepseek':
+        from deepseek_api import Client
+        return Client()
     return _SubscriptionClient()
 
 
 def vision_client(settings_value=None):
-    """旧读图入口也使用订阅，不加载视觉 API 配置。"""
+    """旧读图入口跟随默认来源，不额外启用其他视觉供应商。"""
     return _SubscriptionVision()
 
 
 def model_name(backend: str | None = None) -> str:
-    return codex_cli.model_name()
+    return ai_config.MODEL if backend_of({'channel': backend}) == 'deepseek' else codex_cli.model_name()
 
 
 def strip_think(text: str) -> str:
@@ -124,9 +142,17 @@ def parse_json(text: str) -> Any:
 
 def chat(system: str, user: str, *, max_tokens: int = 4096,
          retries: int | None = None, backend: str | None = None,
-         images: tuple | list = ()) -> tuple[str, dict[str, Any]]:
-    """发一轮订阅请求，返回文本和真实用量；旧 backend 参数不再启用 API。"""
+         images: tuple | list = (), json_mode: bool = False) -> tuple[str, dict[str, Any]]:
+    """按选定后端发一轮请求，不自动切换来源或重试收费请求。"""
     from mathtext import FORMAT_RULES
+    selected = backend_of({'channel': backend})
+    if selected == 'deepseek':
+        response = client(selected).chat(system + '\n' + FORMAT_RULES, user,
+            max_tokens=max_tokens, images=images, json_mode=json_mode)
+        return response.text, {'model': response.model, 'channel': selected,
+            'usage': response.usage, 'tokens': response.usage.get('total_tokens'),
+            'finish_reason': response.finish_reason, 'truncated': response.truncated,
+            'elapsed_s': response.elapsed_s}
     return codex_cli.run(system + '\n' + FORMAT_RULES, user,
                          images=tuple(images or ()), max_tokens=max_tokens)
 
@@ -134,8 +160,9 @@ def chat(system: str, user: str, *, max_tokens: int = 4096,
 def chat_json(system: str, user: str, *, max_tokens: int = 4096,
               cap: int = 32000, backend: str | None = None,
               images: tuple | list = ()) -> tuple[Any, dict[str, Any]]:
-    """仅发一轮订阅请求并解析JSON，失败由用户主动重试。"""
-    text, meta = chat(system, user, max_tokens=max_tokens, images=images)
+    """一轮请求并解析 JSON，失败由用户主动重试。"""
+    text, meta = chat(system, user, max_tokens=max_tokens, images=images,
+                      backend=backend, json_mode=True)
     meta.update(attempts=1, tokens_escalation=[], max_tokens_used=max_tokens)
     return parse_json(text), meta
 
@@ -152,7 +179,7 @@ class _SubscriptionClient:
     def chat(self, system, user, *, max_tokens=4096, images=(), **kwargs):
         pictures = [value[1] if isinstance(value, tuple) and len(value) == 2 else value
                     for value in images or ()]
-        text, meta = chat(system, user, max_tokens=max_tokens, images=pictures)
+        text, meta = chat(system, user, max_tokens=max_tokens, images=pictures, backend='codex')
         usage = dict(meta.get('usage') or {})
         if meta.get('tokens') is not None:
             usage['total_tokens'] = meta['tokens']

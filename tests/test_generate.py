@@ -21,6 +21,8 @@ import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
+from unittest.mock import patch
+import contextlib
 
 try:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -35,6 +37,13 @@ import generate as G  # noqa: E402
 import kcs  # noqa: E402
 import topic  # noqa: E402
 import workbench as W  # noqa: E402
+import engine
+import codex_cli
+import ai_config
+_GUARDS = contextlib.ExitStack()
+_GUARDS.enter_context(patch.object(codex_cli, '_execute', side_effect=AssertionError('real subscription forbidden')))
+_GUARDS.enter_context(patch.object(codex_cli, 'status', return_value=(True, 'synthetic login')))
+_GUARDS.enter_context(patch.object(codex_cli, 'model_name', return_value='gpt-fixture'))
 
 FAILS: list[str] = []
 PASSES: list[str] = []
@@ -102,7 +111,8 @@ def _no_network(*args, **kwargs):
 
 
 urllib.request.urlopen = _no_network
-
+_GUARDS.enter_context(patch('urllib.request.build_opener', side_effect=_no_network))
+_GUARDS.enter_context(patch.dict(os.environ, COURSE_LIB=LIB))
 
 # ---------------------------------------------------------------- 假模型输出
 
@@ -217,69 +227,21 @@ check("  sample_config 每次返回新 dict（页面改它不污染模块）",
       G.sample_config()["model"] != "被调用方改坏")
 
 st = G.status(LIB_EMPTY)
-check("★ 没配置时不 ok、不 configured，且不联网、不建文件",
-      st["ok"] is False and st["configured"] is False
-      and not os.path.exists(G.config_path(LIB_EMPTY)))
-check("★ 没配置时 why 写清了配置档路径 + 示例文件名",
-      G.config_path(LIB_EMPTY) in st["why"] and G.CONFIG_NAME in st["why"],
-      st["why"][:120])
-check("  status 的字段齐全（Lead 的页面直接读这几个键）",
-      all(k in st for k in ("ok", "configured", "why", "model", "base_url",
-                            "api_key_env", "config_path")))
-
-_before = len(CALLS)
-ok, msg = _err(lambda: G.generate_course(LIB_EMPTY, PAYLOAD, chat=fake_chat),
-               G.config_path(LIB_EMPTY))
-check("★ 未配置时 generate_course 直接抛 ValueError（含配置档路径），且不调模型",
-      ok and len(CALLS) == _before, msg[:120])
-
-_w(LIB_BAD + "/.generator.json", "{ 这不是 json")
-check("  坏配置档软读成 {}（页面不能因此打不开）", G.load_config(LIB_BAD) == {})
-_stbad = G.status(LIB_BAD)
-check("  坏配置档 status 如实说「读不出来」",
-      _stbad["configured"] is False and "读不出来" in _stbad["why"], _stbad["why"][:80])
-
-# 有配置档、但没密钥
-_wj(LIB + "/.generator.json", CFG)
-cfg = G.load_config(LIB)
-check("  配置档读得出来（base_url / model / api_key_env）",
-      cfg.get("model") == "fake-model" and cfg.get("base_url") == CFG["base_url"]
-      and cfg.get("api_key_env") == KEY_ENV, json.dumps(cfg, ensure_ascii=False))
-_st1 = G.status(LIB)
-check("★ 有配置、缺密钥：configured=True 但 ok=False（两件事分开说）",
-      _st1["configured"] is True and _st1["ok"] is False, _st1["why"][:100])
-check("★ 缺密钥时 why 直接点名该设哪个环境变量（含 API 密钥变量名）",
-      KEY_ENV in _st1["why"], _st1["why"][:100])
-
-_set_env(KEY_ENV, "sk-test-secret")
-_st2 = G.status(LIB)
-check("★ 密钥就绪后 ok=True（status 只读环境变量，不联网）",
-      _st2["ok"] is True and _st2["configured"] is True, _st2["why"][:100])
-check("  status 里不出现密钥本身（只报来自哪个环境变量）",
-      "sk-test-secret" not in json.dumps(_st2, ensure_ascii=False))
-
-_set_env("COURSE_GENERATOR_MODEL", "env-override-model")
-check("  环境变量 COURSE_GENERATOR_MODEL 覆盖配置档里的 model",
-      G.load_config(LIB).get("model") == "env-override-model"
-      and G.status(LIB)["model"] == "env-override-model")
-_set_env("COURSE_GENERATOR_BASE_URL", "http://env.example/v2")
-check("  环境变量 COURSE_GENERATOR_BASE_URL 覆盖 base_url",
-      G.load_config(LIB).get("base_url") == "http://env.example/v2")
-_set_env("COURSE_GENERATOR_MODEL", None)
-_set_env("COURSE_GENERATOR_BASE_URL", None)
-
-_set_env("COURSE_GENERATOR_API_KEY", "sk-primary-secret")
-check("  COURSE_GENERATOR_API_KEY 优先于配置档的 api_key_env",
-      "COURSE_GENERATOR_API_KEY" in G.status(LIB)["why"])
-_set_env("COURSE_GENERATOR_API_KEY", None)
-
-_set_env("COURSE_GENERATOR_MODEL", "env-only-model")
-check("  环境变量只是「覆盖」：配置档不存在时 load_config 仍返回 {}",
-      G.load_config(LIB_EMPTY) == {})
-ok, msg = _err(lambda: G.generate_course(LIB_EMPTY, PAYLOAD, chat=fake_chat),
-               G.config_path(LIB_EMPTY))
-check("★ 只有环境变量、没有配置档 → 仍然拒绝生成（文件是前提）", ok, msg[:100])
-_set_env("COURSE_GENERATOR_MODEL", None)
+check("无旧生成器配置时使用统一默认订阅", st['ok'] and st['channel'] == 'codex' and st['model'] == 'gpt-fixture')
+check("状态不泄露密钥且不建旧配置", 'api_key' not in json.dumps(st) or not st['api_key_env'])
+_w(LIB_BAD + '/.generator.json', '{ invalid')
+check("旧配置坏掉不影响统一引擎状态", G.load_config(LIB_BAD) == {} and G.status(LIB_BAD)['ok'])
+_wj(LIB + '/.generator.json', CFG)
+check("注入测试发送器仍可读取旧配置", G.load_config(LIB)['model'] == 'fake-model')
+_set_env(KEY_ENV, 'sk-test-secret')
+with patch.object(ai_config, 'credential', return_value=('sk-synthetic-test', 'fixture')):
+    ai_config.save(LIB_EMPTY, {'backend': 'deepseek'})
+    st = G.status(LIB_EMPTY)
+check("生成状态跟随库内DeepSeek设置", st['channel'] == 'deepseek' and st['model'] == ai_config.MODEL and st['ok'])
+_set_env('COURSE_GENERATOR_MODEL', 'env-override-model')
+check("测试发送器可覆盖模型，真实默认状态仍由统一设置决定",
+      G.load_config(LIB)['model'] == 'env-override-model' and G.status(LIB)['model'] == 'gpt-fixture')
+_set_env('COURSE_GENERATOR_MODEL', None)
 
 
 # ================================================================ 2 输入校验
@@ -447,7 +409,7 @@ check("★ 生成成功返回 ok/course/subject/url/units/kcs/model/config_path"
       r.get("ok") is True and r.get("course") == "测试生成课"
       and r.get("subject") == "测试学科" and r.get("units") == 4
       and r.get("kcs") == 8 and r.get("model") == "fake-model"
-      and r.get("config_path") == G.config_path(LIB)
+      and r.get("config_path") == ""
       and r.get("url") == "/_t/" + urllib.parse.quote("测试生成课", safe=""),
       json.dumps(r, ensure_ascii=False))
 check("★ 只调了一次模型，且把 system/user/cfg 都传给了它",
@@ -540,14 +502,10 @@ ok, msg = _err(lambda: G.generate_course(
 check("★ 模型调用抛错 → 统一转成 ValueError（页面只认这一种）",
       ok and not os.path.isdir(os.path.join(LIB, "炸掉的课")), msg[:100])
 
-# ---- 默认 chat（未注入）：没密钥时在发请求前就报人话 ----
-_set_env(KEY_ENV, None)
-_set_env("COURSE_GENERATOR_API_KEY", None)
-ok, msg = _err(lambda: G.generate_course(LIB, dict(PAYLOAD, course="没密钥课")), "密钥")
-check("★ 默认 chat 缺密钥 → ValueError 说明缺哪个环境变量，且**不发请求**",
-      ok and "NETWORK_ATTEMPTED" not in msg
-      and not os.path.isdir(os.path.join(LIB, "没密钥课")), msg[:110])
-_set_env(KEY_ENV, "sk-test-secret")
+# 默认发送器也必须通过统一引擎；缺凭据不产生收费请求。
+with patch.object(ai_config, 'credential', return_value=('', 'fixture')):
+    ok, msg = _err(lambda: G.generate_course(LIB_EMPTY, dict(PAYLOAD, course='没密钥课')), 'DeepSeek')
+check("DeepSeek缺密钥时不生成课程", ok and not os.path.isdir(os.path.join(LIB_EMPTY, '没密钥课')), msg[:110])
 
 # ---- 环境变量覆盖 model：结果与账本都要如实反映 ----
 _set_env("COURSE_GENERATOR_MODEL", "env-model")
@@ -560,114 +518,21 @@ check("★ 环境变量覆盖 model 时，返回值与账本 source 都用覆盖
 _set_env("COURSE_GENERATOR_MODEL", None)
 
 
-# ================================================================ 7 默认 _openai_chat（假 urlopen，不联网）
-
-class _Resp:
-    def __init__(self, payload: bytes):
-        self._payload = payload
-
-    def read(self) -> bytes:
-        return self._payload
-
-    def __enter__(self):
-        return self
-
-    def __exit__(self, *exc):
-        return False
-
-
-_CAPTURED: dict = {}
-
-
-def _fake_urlopen(req, timeout=None):
-    _CAPTURED["url"] = req.full_url
-    _CAPTURED["auth"] = req.get_header("Authorization")
-    _CAPTURED["body"] = json.loads(req.data.decode("utf-8"))
-    _CAPTURED["timeout"] = timeout
-    return _Resp(json.dumps({"choices": [{"message": {"content": '{"ok": 1}'}}]}).encode())
-
-
-urllib.request.urlopen = _fake_urlopen
-try:
-    got = G._openai_chat("SYS", "USR", {"base_url": "http://fake.local/v1/",
-                                        "model": "fake-model", "timeout_s": 7,
-                                        "api_key_env": KEY_ENV})
-finally:
-    urllib.request.urlopen = _no_network
-check("★ 默认实现打的是 {base_url}/chat/completions（去掉多余斜杠）",
-      _CAPTURED.get("url") == "http://fake.local/v1/chat/completions",
-      str(_CAPTURED.get("url")))
-check("★ Authorization 是 Bearer <密钥>（密钥来自环境变量）",
-      _CAPTURED.get("auth") == "Bearer sk-test-secret", str(_CAPTURED.get("auth")))
-check("  请求体带 model 与 system/user 两条消息",
-      _CAPTURED.get("body", {}).get("model") == "fake-model"
-      and _CAPTURED["body"]["messages"][0] == {"role": "system", "content": "SYS"}
-      and _CAPTURED["body"]["messages"][1] == {"role": "user", "content": "USR"})
-check("  超时取 cfg.timeout_s", _CAPTURED.get("timeout") == 7.0,
-      str(_CAPTURED.get("timeout")))
-check("  返回 choices[0].message.content", got == '{"ok": 1}')
-
-
-def _http_error(code: int):
-    def _boom(req, timeout=None):
-        raise urllib.error.HTTPError(req.full_url, code, "err", {}, None)
-    return _boom
-
-
-urllib.request.urlopen = _http_error(401)
-try:
-    ok, msg = _err(lambda: G._openai_chat("S", "U", {"base_url": "http://fake.local/v1",
-                                                     "model": "m", "api_key_env": KEY_ENV}),
-                   "401")
-    check("★ HTTP 401 给人话（密钥无效），且不泄露密钥本身",
-          ok and "密钥" in msg and "sk-test-secret" not in msg, msg[:100])
-finally:
-    urllib.request.urlopen = _no_network
-
-urllib.request.urlopen = _http_error(403)
-try:
-    ok, msg = _err(lambda: G._openai_chat("S", "U", {"base_url": "http://fake.local/v1",
-                                                     "model": "m", "api_key_env": KEY_ENV}),
-                   "403")
-    check("★ HTTP 403 说的是「没有权限」，不是笼统的「密钥错」",
-          ok and "没有权限" in msg, msg[:100])
-finally:
-    urllib.request.urlopen = _no_network
-
-urllib.request.urlopen = _http_error(404)
-try:
-    ok, msg = _err(lambda: G._openai_chat("S", "U", {"base_url": "http://fake.local/v1",
-                                                     "model": "m", "api_key_env": KEY_ENV}),
-                   "base_url")
-    check("  HTTP 404 提示 base_url 指错了层", ok, msg[:100])
-finally:
-    urllib.request.urlopen = _no_network
-
-# 密钥优先级：COURSE_GENERATOR_API_KEY > api_key_env
-_set_env("CP_TEST_GENERATOR_KEY", "from-cfg-env")
-_set_env("COURSE_GENERATOR_API_KEY", "from-primary")
-urllib.request.urlopen = _fake_urlopen
-try:
-    G._openai_chat("S", "U", {"base_url": "http://fake.local/v1", "model": "m"})
-finally:
-    urllib.request.urlopen = _no_network
-check("★ COURSE_GENERATOR_API_KEY 优先于 cfg.api_key_env",
-      _CAPTURED.get("auth") == "Bearer from-primary", str(_CAPTURED.get("auth")))
-_set_env("COURSE_GENERATOR_API_KEY", None)
-
-# 直接调默认实现且没密钥：发请求前就报错
-_set_env("CP_TEST_GENERATOR_KEY", None)
-ok, msg = _err(lambda: G._openai_chat("S", "U", {"base_url": "http://fake.local/v1",
-                                                 "model": "m"}))
-check("★ 没有密钥时默认实现直接 ValueError（不是先发请求再报 401）",
-      ok and "COURSE_GENERATOR_API_KEY" in msg, msg[:110])
-_set_env("CP_TEST_GENERATOR_KEY", "sk-test-secret")
+# ================================================================ 7 统一发送入口（绝不发出真实请求）
+with patch.object(engine, 'chat', return_value=('fixture answer', {})) as sender:
+    got = G._openai_chat('SYS', 'USR', {'base_url':'https://untrusted.invalid', 'api_key_env':KEY_ENV})
+check("默认发送器只走统一引擎，不启用旧任意网关", got == 'fixture answer' and sender.call_count == 1)
+check("课程生成传递完整输出上限", sender.call_args.kwargs['max_tokens'] == 12000)
+with patch.object(engine, 'chat', return_value=(OUTLINE_TEXT, {})) as sender:
+    generated = G.generate_course(LIB_EMPTY, dict(PAYLOAD, course='统一DeepSeek课'))
+check("真实入口跟随DeepSeek模型并通过统一发送器", generated['model'] == ai_config.MODEL and sender.call_count == 1)
 
 # ---------------------------------------------------------------- 汇总
 
 for _k in ENV_NAMES:
     _set_env(_k, SAVED_ENV.get(_k))
 urllib.request.urlopen = _REAL_URLOPEN
+_GUARDS.close()
 shutil.rmtree(TMP, ignore_errors=True)
 
 for p in PASSES:

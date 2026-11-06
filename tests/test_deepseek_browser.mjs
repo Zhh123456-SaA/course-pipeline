@@ -1,0 +1,45 @@
+// Production local HTTP/UI with fake paid transport supplied by the Python test.
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+import path from 'node:path';
+const require=createRequire(path.join(process.env.PLAYWRIGHT_NODE_MODULES,'_deepseek_test.cjs'));
+const {chromium}=require('playwright');
+const [origin,output]=process.argv.slice(2);
+const browser=await chromium.launch({headless:true,executablePath:process.env.READER_BROWSER_EXECUTABLE||undefined});
+try{
+  const page=await browser.newPage({viewport:{width:1380,height:980}}),errors=[];
+  page.on('pageerror',e=>errors.push(e.message));
+  await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
+  await page.goto(origin+'/_ai',{waitUntil:'networkidle'});
+  assert.equal(await page.locator('#deepseek-key').inputValue(),'');
+  assert.match(await page.locator('#deepseek-key-state').innerText(),/已配置/);
+  await page.locator('#ai-backend').selectOption('deepseek');
+  await page.locator('#deepseek-key').fill('sk-synthetic-browser-secret');
+  await page.getByRole('button',{name:'保存设置',exact:true}).click();
+  await page.waitForFunction(()=>document.querySelector('#ai-settings-status').textContent.includes('已保存'));
+  assert.equal(await page.locator('#deepseek-key').inputValue(),'');
+  assert.ok(!(await page.content()).includes('sk-synthetic-browser-secret'));
+  await page.reload({waitUntil:'networkidle'});
+  assert.equal(await page.locator('#ai-backend').inputValue(),'deepseek');
+  await page.screenshot({path:path.join(output,'settings-desktop.png'),fullPage:true});
+  await page.setViewportSize({width:430,height:920});
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'settings fit mobile');
+  await page.screenshot({path:path.join(output,'settings-mobile.png'),fullPage:true});
+  await page.setViewportSize({width:1380,height:980});
+  await page.goto(origin+'/_study/fixture/slides',{waitUntil:'networkidle'});
+  assert.equal(await page.locator('#q-channel').inputValue(),'default');
+  assert.match(await page.locator('#q-channel option[value="default"]').innerText(),/DeepSeek API/);
+  await page.locator('#qbox').fill('Explain why x equals 2.');
+  const responsePromise=page.waitForResponse(r=>r.url().endsWith('/api/ask'));
+  await page.locator('#qsend').click();
+  const result=await (await responsePromise).json();
+  assert.equal(result.ok,true);assert.equal(result.channel,'deepseek');
+  assert.equal(result.visual_context.ok,true);
+  assert.equal(result.billing.calls,1);assert.ok(result.billing.amount_yuan>0);
+  await page.waitForFunction(()=>document.querySelector('#ladderflow').textContent.includes('Answer'));
+  await page.screenshot({path:path.join(output,'reader-deepseek.png')});
+  assert.equal(await page.locator('#q-channel option[value="codex"]').count(),1);
+  assert.equal(await page.locator('#q-channel option[value="chatgpt"]').count(),1);
+  assert.deepEqual(errors,[]);
+  console.log('PASS settings save/reload, encrypted key, narrow layout, reader images and paid receipt; fake transport only');
+}finally{await browser.close();}

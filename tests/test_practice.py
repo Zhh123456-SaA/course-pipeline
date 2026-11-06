@@ -51,8 +51,11 @@ class PracticeTests(unittest.TestCase):
         self.lib = Path(self.temp.name)
         self.env = patch.dict(os.environ, COURSE_LIB=str(self.lib))
         self.env.start()
+        self.no_subscription = patch('codex_cli._execute', side_effect=AssertionError('real subscription forbidden'))
+        self.no_subscription.start()
 
     def tearDown(self):
+        self.no_subscription.stop()
         self.env.stop()
         self.temp.cleanup()
 
@@ -111,6 +114,25 @@ class PracticeTests(unittest.TestCase):
         row = self.wait(service, service.submit(dict(payload(), retry=True)))
         self.assertEqual(len(calls), 2)
         self.assertEqual(len(row['failures']), 2)
+
+    def test_deepseek_worker_keeps_source_and_paid_receipt_even_on_failure(self):
+        import ai_config
+        import engine
+        import billing
+        with patch.object(ai_config, 'credential', return_value=('sk-synthetic-test', 'fixture')):
+            ai_config.save(self.lib, {'backend': 'deepseek'})
+        def reviewer(*args):
+            self.assertEqual(engine.backend_of({}), 'deepseek')
+            operation = billing.CURRENT.get()
+            billing.reserve(self.lib, operation.id, 'text', ai_config.MODEL, 1000, operation.metadata)
+            raise TimeoutError('synthetic')
+        service = P.Service(str(self.lib), reviewer)
+        row = self.wait(service, service.submit(payload()))
+        self.assertEqual(row['state'], 'failed')
+        self.assertEqual(row['channel'], 'deepseek')
+        self.assertEqual(row['billing']['calls'], 1)
+        self.assertEqual(row['billing']['uncertain_calls'], 1)
+        self.assertIn('DeepSeek API', P.render_page(str(self.lib)))
 
     def test_restart_keeps_results_without_a_model_call(self):
         service = P.Service(str(self.lib), lambda *args: RESULT)
@@ -310,14 +332,13 @@ class PracticeTests(unittest.TestCase):
     def test_model_receives_only_bound_question_reference(self):
         work = self.lib / 'work'; work.mkdir()
         job = dict(id='test', title='计算题', question='求速度', source={}, reference_answer='v=(2,-2t)')
-        def run(args, **kwargs):
-            self.assertIn('v=(2,-2t)', kwargs['input'])
+        def run(system, prompt, **kwargs):
+            self.assertIn('v=(2,-2t)', prompt)
             for required in ('depends_on_error', 'first_error_step', '等价', '未写'):
-                self.assertIn(required, kwargs['input'])
-            output = Path(args[args.index('--output-last-message') + 1])
-            output.write_text(json.dumps(RESULT), 'utf-8')
-            return subprocess.CompletedProcess(args, 0, '', '')
-        with patch('practice.subprocess.run', side_effect=run), patch('practice.configured_model', return_value=None):
+                self.assertIn(required, prompt)
+            self.assertEqual(kwargs['output_schema'], P.SCHEMA)
+            return json.dumps(RESULT), {}
+        with patch('codex_cli.run', side_effect=run), patch('practice.configured_model', return_value=None):
             self.assertEqual(P._codex_review('codex.exe', job, self.lib, work)['verdict'], 'issue')
 
     def test_step_review_keeps_correct_steps_and_distinguishes_carried_errors(self):

@@ -106,13 +106,16 @@ class SelfStudyTests(unittest.TestCase):
             {'id':'细胞膜','kcs':[{'id':'M.1','label':'膜结构','page':1}]},
             {'id':'核糖体','kcs':[{'id':'R.1','label':'核糖体结构','page':1}]}]})
         self.assertEqual([k['id'] for k in V.kcs_flat(self.lib, '自主学习', '核糖体')], ['R.1'])
-        with patch('serve.read_region', return_value={'ok': False, 'msg': 'test'}) as region, \
+        with patch('serve.read_region', side_effect=AssertionError('direct image must not use a second vision call')), \
+                patch('serve.crop_region', wraps=V.crop_region) as crop, \
                 patch('engine.available', return_value=(True, '')), \
-                patch('engine.chat', return_value=('细胞膜是由磷脂与蛋白构成的结构。' * 5, {})), \
+                patch('engine.chat', return_value=('细胞膜是由磷脂与蛋白构成的结构。' * 5, {})) as chat, \
                 patch('engine.strip_think', side_effect=lambda t:t):
             V.ask_once(self.lib, dict(self.context('核糖体'), question='是什么', rect=[0,0,30,30],
-                                      channel='api', session='image-test'))
-            self.assertEqual(region.call_args.kwargs['stem'], '核糖体')
+                                      channel='deepseek', session='image-test'))
+            self.assertEqual(crop.call_args.kwargs['stem'], '核糖体')
+            self.assertEqual(chat.call_args.kwargs['backend'], 'deepseek')
+            self.assertEqual(len(chat.call_args.kwargs['images']), 1)
 
     def test_reader_and_workbench_entry(self):
         self.upload()

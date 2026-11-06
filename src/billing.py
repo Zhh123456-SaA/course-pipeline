@@ -19,7 +19,7 @@ import uuid
 from ledger import atomic_write_json, load_json
 
 LIMIT = 20_000_000
-PRICE_DATE = '2026-10-26'
+PRICE_DATE = '2026-11-06'
 LOCK = threading.RLock()
 CURRENT = ContextVar('learning_library_billing', default=None)
 
@@ -78,7 +78,7 @@ def status(lib):
         'uncertain_calls':sum(c['status']!='usage' for c in data['calls'] if c['month']==period),
         'blocked':data.get('blocked',''),
         'opening_yuan':data.get('opening',{}).get(period,0)/1e6,'opening_confirmed':period in data.get('opening',{}),
-        'price_date':PRICE_DATE,'notice':'学习库已统一使用 GPT 订阅额度。此处保留原 AI 接口的历史费用，订阅用量请在 ChatGPT/Codex 查看。'}
+        'price_date':PRICE_DATE,'notice':'DeepSeek API 按已核实的高峰单价保守估算，含请求前预算预留，实际扣款以供应商账单为准；GPT 订阅用量请在 ChatGPT/Codex 查看。'}
 
 
 def set_opening(lib,payload):

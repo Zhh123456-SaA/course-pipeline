@@ -147,7 +147,7 @@ def generate_kc_questions(library_root: str, outline: dict,
             + "\n\n请输出 JSON。")
 
     # 批量出题走原 API；订阅额度留给阅读器。
-    obj, meta = engine.chat_json(KC_QA_SYSTEM, user, max_tokens=12000, backend='codex')
+    obj, meta = engine.chat_json(KC_QA_SYSTEM, user, max_tokens=12000)
     rows = obj.get("questions") if isinstance(obj, dict) else None
     valid_ids = {k["id"] for k in kcs}
     out: dict[str, list[str]] = {}

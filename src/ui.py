@@ -500,7 +500,8 @@ def nav_html(active: str = "", review_count: int = 0,
             '<a class="sidebtn primary" href="/_import">'
             '<svg><use href="#i-import"/></svg>导入课件 · 答疑</a>'
             '<a class="sidebtn" href="/_generate">'
-            '<svg><use href="#i-spark"/></svg>AI 生成新课程</a></div>'
+            '<svg><use href="#i-spark"/></svg>AI 生成新课程</a>'
+            '<a class="sidebtn" href="/_ai">AI 设置 · DeepSeek / GPT</a></div>'
             '<div class="sidefoot">'
             + status_html(engine_ok, engine_why, anki) + '</div></aside>')
 
@@ -544,6 +545,8 @@ def status_html(engine_ok: bool | None = None, engine_why: str = "",
     else:
         eng = ('<div class="st"><span class="dot%s"></span>AI 引擎：%s</div>'
                % ("" if engine_ok else " off", "可用" if engine_ok else "不可用"))
+        if engine_ok and engine.backend_of({}) == 'deepseek':
+            eng = '<div class="st"><span class="dot"></span>DeepSeek：已配置，连通待验证</div>'
     bits = ['<div class="st"><span class="dot"></span>本机服务：已连上</div>', eng]
     if anki is not None:
         bits.append('<div class="st"><span class="dot%s"></span>Anki：%s</div>'
@@ -592,13 +595,14 @@ def page(title: str, active: str, content: str, *, crumb: str = "",
     # 顶栏徽章：有探测结果就如实报，没探测就不显示（P2：不拿文案冒充能力）
     if not topbar_badge:
         if engine_ok is True:
-            topbar_badge = "AI 引擎可用"
+            topbar_badge = "DeepSeek 已配置" if engine.backend_of({}) == 'deepseek' else "AI 引擎可用"
         elif engine_ok is False:
             topbar_badge = "AI 引擎不可用"
     badge = ""
     if topbar_badge:
         badge = '<span class="%s">%s</span>' % (
             "badge off" if engine_ok is False else "badge", esc(topbar_badge))
+    badge += '<a href="/_ai" class="chip" aria-label="AI 设置">AI 设置</a>'
     cr = ('<div class="crumb">学习库 <span aria-hidden="true">/</span> <b>%s</b></div>'
           % esc(crumb or title))
     return ('<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">'

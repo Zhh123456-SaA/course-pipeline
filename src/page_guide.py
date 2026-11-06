@@ -127,7 +127,7 @@ def generate(lib, payload, *, reader=None, chat=None):
         img = image(lib, payload)
         region = {'ok': False, 'msg': '没有可读取的原图'}
         pictures = []
-        if img and backend == 'codex':
+        if img and backend in engine.BACKENDS and reader is None:
             # 订阅通道：整页原图直接附给模型，不再先跑一次视觉转写。
             pictures = [str(img)]
             region = {'ok': True, 'msg': '本轮已附整页原图'}
@@ -138,7 +138,7 @@ def generate(lib, payload, *, reader=None, chat=None):
             region = reader(lib, payload['course'], page, [0, 0, 100, 100], basis['text'],
                             '请对照原图分别说明：图中参与者、位置、图例及每条主要箭头。不要把正文结论套给不相干的图。', stem=stem, single_attempt=True)
         visual_ok = bool(region.get('ok') and (pictures or any(region.get(k) for k in ['transcript', 'latex', 'explanation'])))
-        visual = ('（本轮已把整页原图直接交给订阅模型；自动读图结果仍需核对）' if pictures
+        visual = ('（本轮已把整页原图直接交给所选模型；自动读图结果仍需核对）' if pictures
                   else '\n'.join(str(region.get(k) or '') for k in ['transcript', 'latex', 'explanation'])[:16000])
         prompt = f"课件：{stem}；第{page}页。\n【原页文字】\n{basis['text'][:14000]}\n【原图读取状态】{visual_ok}\n【视觉模型读图，待核对】\n{visual}\n【已关联视频字幕，匹配待核实】\n{basis['video']}"
         if chat is not None:

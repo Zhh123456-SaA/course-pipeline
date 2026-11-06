@@ -112,7 +112,7 @@ def _context(question, answer):
     return f"问题：{_text(question, 300)}\n这轮已保存回答：\n{_text(answer, 6000)}"
 
 
-def plan_diagram(question, answer, *, backend='codex'):
+def plan_diagram(question, answer, *, backend=None):
     import engine
     obj, _meta = engine.chat_json(
         "你是教学示意图规划助手。依据给定回答画一张服务于解释的简化示意图。"
@@ -122,9 +122,10 @@ def plan_diagram(question, answer, *, backend='codex'):
     return obj
 
 
-def annotate_image(path, question, answer, *, backend='codex'):
+def annotate_image(path, question, answer, *, backend=None):
     import engine
-    if backend == 'codex':
+    backend = engine.backend_of({'channel': backend})
+    if backend in engine.BACKENDS:
         # 订阅通道：把原页图直接附给模型，一次调用同时看图与给标注规则。
         obj, _meta = engine.chat_json(
             "为这轮讲解给附上的原图添加辅助标注。只有看得清并与回答直接相关的结构才标。"
@@ -134,7 +135,7 @@ def annotate_image(path, question, answer, *, backend='codex'):
             "物理图的边界条件与变量含义必须一致，图上不存在的力、速度或坐标不能补画。"
             "不要输出 shapes，它仅用于另画示意图。\n" + PLAN_RULES,
             _context(question, answer) + "\n只输出 JSON，不要解释。",
-            max_tokens=3000, backend='codex', images=[str(path)])
+            max_tokens=3000, backend=backend, images=[str(path)])
         return obj
     vision = engine.vision_client()
     if not vision.enabled:
@@ -250,7 +251,7 @@ def rebuild_asset(course_dir, sha):
 
 
 def find_for_answer(course_dir, course, query, question, answer, *, force=False,
-                    finder=None, planner=None, annotator=None, mode='auto', backend='codex'):
+                    finder=None, planner=None, annotator=None, mode='auto', backend=None):
     """缓存绑定当前回答；search只核对一张，diagram只画图，auto兼容旧调用。"""
     finder = finder or webimg.find_images
     planner = planner or (lambda q, a: plan_diagram(q, a, backend=backend))

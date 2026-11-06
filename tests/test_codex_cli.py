@@ -34,7 +34,10 @@ def fake(output_text='答案', code=0, out=b'', err=b'', seen=None):
 
 class CodexTransportTests(unittest.TestCase):
     def setUp(self):
-        self.env = patch.dict(os.environ, {'COURSE_CODEX_EXE': __file__}, clear=False)
+        (PROJ / '.debug').mkdir(exist_ok=True)
+        temporary = tempfile.TemporaryDirectory(dir=PROJ / '.debug', ignore_cleanup_errors=True)
+        self.addCleanup(temporary.cleanup)
+        self.env = patch.dict(os.environ, {'COURSE_CODEX_EXE': __file__, 'COURSE_LIB': temporary.name}, clear=False)
         self.env.start()
 
     def tearDown(self):

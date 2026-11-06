@@ -1,4 +1,4 @@
-"""USB handwriting snapshots; automatic review through the ChatGPT subscription (Codex)."""
+"""USB handwriting snapshots; review through the selected library AI backend."""
 from __future__ import annotations
 
 import base64
@@ -20,6 +20,8 @@ from urllib.parse import quote
 from codex_cli import configured_model, find_executable as find_codex, subscription_env
 from ledger import atomic_write_json, load_json
 from selfstudy import course_dir
+import billing
+import engine
 
 MAX_IMAGE = 12 * 1024 * 1024
 MAX_BODY = 40 * 1024 * 1024
@@ -123,17 +125,20 @@ def codex_command(executable, directory, output, model=None):
 
 
 def codex_review(job, directory):
-    executable = find_codex()
-    if not executable:
-        raise RuntimeError('找不到已安装的 Codex，请先打开电脑 Codex 后再试')
-    ensure_subscription(executable)
+    backend = engine.backend_of({})
+    executable = ''
+    if backend == 'codex':
+        executable = find_codex()
+        if not executable:
+            raise RuntimeError('找不到已安装的 Codex，请先打开电脑 Codex 后再试')
+        ensure_subscription(executable)
     # A fresh directory outside the repository avoids sending project rules or
     # vault context with each math question. Uploaded originals stay in .imports.
     with tempfile.TemporaryDirectory(prefix='learning-practice-', ignore_cleanup_errors=True) as temporary:
-        return _codex_review(executable, job, directory, Path(temporary))
+        return _codex_review(executable, job, directory, Path(temporary), backend=backend)
 
 
-def _codex_review(executable, job, directory, work):
+def _codex_review(executable, job, directory, work, *, backend='codex'):
     for name in ('answer.png', 'question.png'):
         if (directory / name).is_file():
             shutil.copyfile(directory / name, work / name)
@@ -164,12 +169,16 @@ def _codex_review(executable, job, directory, work):
     if (work / 'question.png').is_file():
         images.append(work / 'question.png')
     try:
+        if backend == 'deepseek':
+            result, _meta = engine.chat_json('请按照指定 JSON 结构校对学生原稿。\n' + SCHEMA.read_text(encoding='utf-8'),
+                instructions, images=images, max_tokens=6000, backend=backend)
+            return result
         answer, _meta = codex_cli.run(
             '请按照指定JSON结构校对学生原稿。', instructions, images=images,
             max_tokens=3000, timeout=240, model=configured_model(), output_schema=SCHEMA)
         return json.loads(answer)
     except ValueError as exc:
-        raise RuntimeError('GPT 没有返回完整校对结果；原稿已保留，不把它记为做对') from exc
+        raise RuntimeError('AI 没有返回完整校对结果；原稿已保留，不把它记为做对') from exc
 
 
 def checked_result(value):
@@ -391,23 +400,33 @@ class Service:
             return self.get(course, identity)
 
     def work(self, course, identity, directory):
+        channel = 'codex-chatgpt-subscription'
+        receipt = None
         try:
-            result = checked_result(self.reviewer(self.get(course, identity), directory))
+            with billing.operation(self.lib, '计算题校对', {'tid': identity}) as operation:
+                backend = engine.backend_of({})
+                channel = 'deepseek' if backend == 'deepseek' else channel
+                try:
+                    result = checked_result(self.reviewer(self.get(course, identity), directory))
+                finally:
+                    receipt = operation.receipt()
             error = None
         except Exception as exc:
-            result, error = None, str(exc)[:1000] or '校对中断，原稿已保留'
+            result, error = None, engine.error_report(exc, stage='practice')['msg']
         with self.lock:
             try:
                 data = self.load(course)
                 row = data['attempts'][identity]
                 row['state'] = 'failed' if error else 'done'
+                row['channel'] = channel
+                if receipt and receipt['calls']:
+                    row['billing'] = receipt
                 if error:
                     row['error'] = error
                     row['failures'].append({'at': now(), 'message': error})
                 else:
                     row['result'] = result
                     row['reviewed_at'] = now()
-                    row['channel'] = 'codex-chatgpt-subscription'
                 atomic_write_json(str(self.path(course)), data)
             finally:
                 self.active = None
@@ -456,7 +475,7 @@ def render_page(lib, selected_id=''):
     rows.sort(key=lambda row: row.get('at', ''), reverse=True)
     parts = ['<h1>计算题刷题</h1><p class="lead">你写计算过程，电脑逐步核对思路。</p>',
              '<div class="card"><p>在 Pad 打开已准备的计算题单，写完后点“上传”。本页会自动显示新提交与校对结果，原始作答会保留。</p>',
-             '<p>写完点“上传”，电脑会用 ChatGPT 订阅逐题核对步骤；额度不足会明确提示，不自动改用付费 API。AI 建议仍需核对，不是掌握证明。</p></div>']
+             '<p>写完点“上传”，电脑会按 AI 设置逐题核对步骤；可选择 GPT 订阅或 DeepSeek API。AI 建议仍需核对，不是掌握证明。</p></div>']
     questions.sort(key=lambda q: (q['course'], q['qid']))
     selected = next((q for q in questions if q['id'] == selected_id), None) if selected_id else (questions[0] if questions else None)
     if questions:
@@ -484,6 +503,10 @@ def render_page(lib, selected_id=''):
             parts.append('<p><a class="btn primary" href="' + esc(link) + '">用普通 Chat 校对这次作答</a></p>')
         if row.get('channel') == 'chatgpt-chat-user-handoff' and result:
             parts.append('<p class="dim">普通 Chat 用户导入 · 实际模型和内容正确性未核实</p>')
+        if row.get('channel') == 'deepseek':
+            receipt = row.get('billing') or {}
+            cost = ' · API 费用保守估算 ￥%.4f' % receipt['amount_yuan'] if 'amount_yuan' in receipt else ''
+            parts.append('<p class="dim">DeepSeek API' + cost + ' · AI 建议仍需核对</p>')
         steps = result.get('steps')
         if steps:
             parts.append('<h3>逐步核对你的过程</h3>')
@@ -540,7 +563,8 @@ def route(handler, method, path, query=None):
             handler._json({'ok': False, 'msg': '请用电脑启动USB刷题，重新连接平板'}, 403)
             return True
         if method == 'GET' and path == '/api/practice-status':
-            handler._json({'ok': True, 'library_id': library_id(handler.library_root), 'channel': 'codex-chatgpt-subscription'})
+            channel = 'deepseek' if engine.backend_of({}) == 'deepseek' else 'codex-chatgpt-subscription'
+            handler._json({'ok': True, 'library_id': library_id(handler.library_root), 'channel': channel})
         elif method == 'GET' and path == '/api/practice-job':
             row = service(handler.library_root).get((query.get('course') or [''])[0], (query.get('id') or [''])[0])
             handler._json({'ok': True, 'job': row})

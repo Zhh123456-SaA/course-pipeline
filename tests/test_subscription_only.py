@@ -4,6 +4,7 @@ from pathlib import Path
 import subprocess
 import sys
 import unittest
+import tempfile
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -13,6 +14,17 @@ import engine
 import generate
 
 class SubscriptionOnlyTests(unittest.TestCase):
+    def setUp(self):
+        (ROOT / '.debug').mkdir(exist_ok=True)
+        temporary = tempfile.TemporaryDirectory(dir=ROOT / '.debug', ignore_cleanup_errors=True)
+        self.addCleanup(temporary.cleanup)
+        guard = patch.dict(os.environ, COURSE_LIB=temporary.name)
+        guard.start()
+        self.addCleanup(guard.stop)
+        guard = patch.object(codex_cli, '_execute', side_effect=AssertionError('real subscription forbidden'))
+        guard.start()
+        self.addCleanup(guard.stop)
+
     def test_legacy_api_parameter_cannot_start_paid_client(self):
         with patch.object(codex_cli, 'run', return_value=('answer', {'model':'fixture'})) as run:
             self.assertEqual(engine.backend_of({'channel':'api'}), 'codex')

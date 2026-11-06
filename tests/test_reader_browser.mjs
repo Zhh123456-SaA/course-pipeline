@@ -31,6 +31,7 @@ try {
   calls.push({path:u.pathname,body});
   const json=data=>route.fulfill({json:{ok:true,...data}});
   if(u.pathname==='/api/ping')return json({engine:true});
+  if(u.pathname==='/api/ai-settings')return json({settings:{backend:'codex',deepseek_configured:false}});
   if(u.pathname==='/api/health')return json({ok:++healthChecks>1,service:'course-pipeline',protocol:1});
   if(u.pathname==='/api/budget')return json({budget});
   if(u.pathname==='/api/marks')return json({marks});
@@ -51,7 +52,7 @@ try {
   return json({note:null,ladder:[],kcs:[]});
  });
  await page.goto(url);
- await page.locator('#q-channel').selectOption('api'); // The retained API workflow is explicitly selected.
+ await page.locator('#q-channel').selectOption('deepseek'); // Explicit paid backend selection.
  await page.waitForFunction(()=>window.__srv && !window.__srv.checking && !window.__srv.on);
  await page.locator('#qbox').fill('连接恢复前的草稿');await page.locator('#qsend').click();
  await page.waitForFunction(()=>window.__srv.on && window.__threads?.length===3);
@@ -59,7 +60,7 @@ try {
  assert.equal(calls.filter(c=>c.path==='/api/ask').length,0,'reconnect never automatically sends the question');
  await page.locator('#qbox').fill('');
  await page.reload();await page.waitForFunction(()=>window.__threads?.length===3);
- await page.locator('#q-channel').selectOption('api');
+ await page.locator('#q-channel').selectOption('deepseek');
  assert.equal(await page.locator('.tabs button').count(),4);
  assert.equal(await page.locator('#qbox').count(),1);
  assert.match(await page.locator('#budget-summary').innerText(),/1.2000.*20/);
@@ -106,7 +107,7 @@ try {
  assert.doesNotMatch(await page.locator('#ladderflow').innerText(),/稍晚到达/);
  assert.equal(await page.locator('.thread.on').count(),0,'responses do not expand history cards');
  await page.reload();await page.waitForFunction(()=>window.__threads?.length===3);
- await page.locator('#q-channel').selectOption('api');
+ await page.locator('#q-channel').selectOption('deepseek');
  assert.equal(await page.locator('#qbox').inputValue(),'另一段的新草稿');
  const before=calls.filter(c=>c.path==='/api/ask').length;
  await page.locator('#qbox').dispatchEvent('keydown',{key:'Enter',isComposing:true});
@@ -124,8 +125,8 @@ try {
  assert.match(await page.locator('#ladderflow').innerText(),/本题API累计估算.*0.0123/);
  // The complete Chat import flow is exercised against the real local backend in test_chatgpt_browser.mjs.
  const imageActions=page.locator('#ladderflow .image-actions').last();
- for(const name of ['Chat 生图','Chat 找图','Chat 画图表','Chat 重排公式','Chat 重做本页'])
-  assert.equal(await imageActions.getByRole('button',{name,exact:true}).count(),1,'visual actions remain Chat when text API is selected');
+ for(const name of ['AI 生图','找参考图','AI 画图表','重排公式','重做本页'])
+  assert.equal(await imageActions.getByRole('button',{name,exact:true}).count(),1,'selected AI diagram tools and manual Chat editing remain available');
  await imageActions.scrollIntoViewIfNeeded();
  await page.screenshot({path:path.join(output,'subscription-handoff.png')});
  await page.setViewportSize({width:390,height:844});

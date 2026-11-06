@@ -17,8 +17,8 @@ PANEL = '''
 <details id="p-guide" open>
  <summary>本页导读 <span id="guide-summary" class="guide-label">· 按需生成</span></summary>
  <p class="guide-label" id="guide-page">正在读取本页…</p>
- <button id="guide-generate" class="primary">用 GPT 讲清本页（订阅额度）</button><button id="guide-load">重新读取</button>
- <p class="guide-label">默认用 GPT 订阅生成（约 20–40 秒）；已有讲解会直接读取。选「Plus 普通 Chat」时才准备材料手动导回；局部疑问在下方同一个框提问。</p>
+ <button id="guide-generate" class="primary">用所选 AI 讲清本页</button><button id="guide-load">重新读取</button>
+ <p class="guide-label">跟随下方 AI 来源；已有讲解会直接读取。选「Plus 普通 Chat」时准备材料手动导回；局部疑问在下方同一个框提问。</p>
  <p id="guide-status" role="status" aria-live="polite"></p>
  <div id="guide-content"></div>
  <details id="guide-video-details"><summary>配套视频 · 选择片段关联本页</summary>
@@ -48,8 +48,8 @@ JS = r'''
   const save=(c,name,value)=>{try{localStorage.setItem(draftKey(c,name),value);}catch(e){}};
   const post=async(path,p)=>{const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(p)});const j=await r.json();if(!r.ok||!j.ok)throw Error(j.msg||'本次没有完成');return j;};
   const message=t=>{el('guide-status').textContent=t;};
-  const channel=()=>((el('q-channel')||{}).value||'codex');
-  const actionLabel=()=>channel()==='chatgpt'?'用普通 Chat 讲清本页':'用 GPT 讲清本页（订阅额度）';
+  const channel=()=>((el('q-channel')||{}).value||'default');
+  const actionLabel=()=>channel()==='chatgpt'?'用普通 Chat 讲清本页':'用所选 AI 讲清本页';
   const action=async(fn)=>{if(busy)return;busy=true;const c=current();el('guide-generate').disabled=true;try{await fn(c);}catch(e){if(same(c))message(e.message);}finally{busy=false;el('guide-generate').disabled=false;}};
   const list=(parent,rows,ordered=false)=>{const l=node(ordered?'ol':'ul',undefined,parent);rows.forEach(t=>node('li',t,l));};
   function renderClips(rows){
@@ -138,7 +138,7 @@ JS = r'''
       });
       return;
     }
-    message('正在读取原页并整理必要前置与图解…（GPT 订阅约 20–40 秒）');
+    message('正在读取原页并整理必要前置与图解…');
     const j=await post('/api/study-guide-generate',{...c,channel:channel()});
     if(same(c)){render(j,c);message(j.cached?'已读取现有辅助稿，没有重新生成':'辅助讲解已保存，请对照原图核对');}
     if(window.BudgetUI&&same(c))window.BudgetUI.append(el('guide-content'),j.billing);

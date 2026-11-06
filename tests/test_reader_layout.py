@@ -48,10 +48,11 @@ class ReaderLayoutTests(unittest.TestCase):
                         'figure-close', 'figure-notes', 'reader-width']:
             self.assertIn(f'id="{control}"', html)
 
-    def test_reader_defaults_to_gpt_subscription(self):
+    def test_reader_follows_settings_and_offers_explicit_backends(self):
         html = page()
+        self.assertIn('<select id="q-channel"><option value="default">跟随全库设置</option>', html)
         self.assertIn('<option value="codex">GPT 订阅（自动）</option>', html)
-        self.assertIn('<option value="api">原 AI 接口（收费）</option>', html)
+        self.assertIn('<option value="deepseek">DeepSeek API（按量计费）</option>', html)
         self.assertIn('<option value="chatgpt">Plus 普通 Chat（手动导回）</option>', html)
         self.assertIn('id="qsend" class="primary">发送</button>', html)
         self.assertIn('id="q-chat-task" aria-label="普通Chat任务" hidden', html)

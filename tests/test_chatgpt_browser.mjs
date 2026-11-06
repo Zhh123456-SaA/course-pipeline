@@ -14,7 +14,8 @@ try{
   page.on('request',r=>{if(r.method()==='POST')calls.push({path:new URL(r.url()).pathname,body:r.postDataJSON()});});
   await page.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort());
   await page.goto(origin+'/_study/physics/motion',{waitUntil:'networkidle'});
-  assert.equal(await page.locator('#q-channel').inputValue(),'codex');
+  assert.equal(await page.locator('#q-channel').inputValue(),'default');
+  assert.equal(await page.locator('#q-channel option[value="deepseek"]').count(),1);
   await page.locator('#q-channel').selectOption('chatgpt');
   await page.locator('#qbox').fill('Explain the red part');
   await page.locator('#qsend').click();
@@ -24,6 +25,7 @@ try{
   assert.equal(await page.locator('#chatgpt-attachments img').count(),1);
   await page.locator('#chatgpt-answer').fill('unfinished reply draft');
   await page.reload({waitUntil:'networkidle'});
+  await page.locator('#q-channel').selectOption('chatgpt');
   await page.locator('#chatgpt-resume').click();
   await page.waitForFunction(()=>document.querySelector('#chatgpt-answer').value==='unfinished reply draft');
   const taskUrl=await page.locator('#chatgpt-task-link').getAttribute('href');
@@ -100,21 +102,17 @@ try{
   await page.waitForFunction(()=>document.querySelector('#figure-reader').open);
   await page.screenshot({path:path.join(output,'chat-formula-large.png')});
   await page.keyboard.press('Escape');
-  await page.locator('#q-channel').selectOption('api');
-  await page.locator('#ladderflow').getByRole('button',{name:'Chat 找图',exact:true}).last().click();
-  await page.waitForFunction(()=>document.querySelector('#chatgpt-image-action').value==='search');
+  // Reference images can still be imported on the existing Chat task page.
+  // Automatic reader drawing/search controls are covered by test_reader_browser.mjs.
+  await page.goto(origin+taskUrl,{waitUntil:'networkidle'});
+  await page.locator('#chatgpt-image-action').selectOption('search');
   await page.locator('#chatgpt-source-page').fill('https://example.org/fixture');
   await page.locator('#chatgpt-source-author').fill('Synthetic author');
   await page.locator('#chatgpt-source-license').fill('CC BY 4.0');
   await page.locator('#chatgpt-generated-image').setInputFiles({name:'synthetic-reference.png',mimeType:'image/png',buffer:sourcePng});
   await page.waitForFunction(()=>document.querySelector('#chatgpt-imported-images').textContent.includes('外部参考图'));
   assert.match(await page.locator('#chatgpt-imported-images').innerText(),/Synthetic author.*CC BY 4.0/);
-  await page.locator('#chatgpt-close').click();
-  for(const name of ['Chat 生图','Chat 画图表']){
-    await page.locator('#ladderflow').getByRole('button',{name,exact:true}).last().click();
-    await page.waitForFunction(()=>document.querySelector('#chatgpt-prompt').value.includes('任务：图像与重排'));
-    await page.locator('#chatgpt-close').click();
-  }
+  await page.goto(origin+'/_study/physics/motion',{waitUntil:'networkidle'});
   await page.setViewportSize({width:390,height:844});
   await page.screenshot({path:path.join(output,'chat-visual-narrow.png'),fullPage:true});
   assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
@@ -123,7 +121,7 @@ try{
   await page.goto(origin+taskUrl,{waitUntil:'networkidle'});
   await page.waitForFunction(()=>document.querySelector('#chatgpt-answer').readOnly);
   assert.match(await page.locator('#chatgpt-answer').inputValue(),/The red part is on the left/);
-  assert.equal(await page.locator('#chatgpt-imported-images img').count(),1);
+  assert.equal(await page.locator('#chatgpt-imported-images img').count(),2);
   await page.goto(origin+'/_practice',{waitUntil:'networkidle'});
   await page.getByRole('link',{name:'用普通 Chat 校对这次作答'}).click();
   await page.waitForFunction(()=>document.querySelector('#chatgpt-prompt').value.includes('Solve 2x=4.'));
@@ -146,7 +144,7 @@ try{
   assert.equal(calls.filter(c=>c.path==='/api/find-image').length,0);
   assert.ok(calls.some(c=>c.path==='/api/chatgpt-import-image'));
   const visualActions=new Set(calls.filter(c=>c.path==='/api/chatgpt-prepare'&&c.body.kind==='visual').map(c=>c.body.action));
-  for(const action of ['generate','search','diagram','formula','page'])assert.ok(visualActions.has(action));
+  for(const action of ['formula','page'])assert.ok(visualActions.has(action));
   assert.deepEqual(errors,[]);
   console.log('PASS real browser: default Chat, scoped evidence, image download, draft recovery, text/image import, immutable notes, restored guide, structured practice, desktop/narrow layout, no model endpoints; '+calls.length+' local POST requests.');
 }finally{await browser.close();}

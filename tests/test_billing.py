@@ -109,13 +109,11 @@ class BillingTests(unittest.TestCase):
 
     def test_shared_engine_records_raw_transport_usage(self):
         import engine
-        engine._ensure_path()
-        configuration=SimpleNamespace(llm_base_url='https://api.deepseek.com',llm_model='deepseek-flash',
-            llm_temperature=0,llm_max_tokens=100,llm_retries=0)
+        import deepseek_api
         response={'model':'deepseek-flash','choices':[{'finish_reason':'stop','message':{'content':'方向由坐标定义。'}}],
             'usage':{'prompt_tokens':1000,'prompt_cache_hit_tokens':200,'completion_tokens':100,'total_tokens':1100}}
-        with patch.object(engine,'settings',return_value=configuration),patch('src.llm.LLMClient._post',return_value=response) as transport:
-            with B.operation(self.lib,'问答',{}) as op:text,meta=engine.chat('system','question',max_tokens=100,backend='api')
+        with patch('ai_config.credential',return_value=('sk-synthetic-test','fixture')),patch.object(deepseek_api.Client,'_post',return_value=response) as transport:
+            with B.operation(self.lib,'问答',{}) as op:text,meta=engine.chat('system','question',max_tokens=100,backend='deepseek')
         self.assertIn('方向',text);self.assertEqual(meta['usage'],response['usage'])
         self.assertEqual(transport.call_count,1);self.assertAlmostEqual(op.receipt()['amount_yuan'],.002408)
 

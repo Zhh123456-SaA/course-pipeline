@@ -534,7 +534,7 @@ def ask_once(library_root: str, payload: dict) -> dict:
     backend = engine.backend_of(payload)
     ok, why = engine.available(backend)
     if not ok:
-        label = 'GPT 订阅' if backend == 'codex' else '原 AI 接口'
+        label = 'GPT 订阅' if backend == 'codex' else 'DeepSeek API'
         return {"ok": False, "code": "ai_config", "channel": backend,
                 "msg": f"{label}暂不可用：{why}"}
 
@@ -550,7 +550,7 @@ def ask_once(library_root: str, payload: dict) -> dict:
                                          payload.get("rect"), course)
     if rect is None and page and course:
         rect = [0, 0, 100, 100]  # 未框选时读取当前整页；不会沿用另一页的图。
-    if rect and page and course and backend == 'codex':
+    if rect and page and course and backend in engine.BACKENDS:
         # 订阅通道：直接把裁图附给模型，省掉一次付费视觉调用，模型也能看到版面关系。
         page_picture, _full, _box, why_crop = crop_region(
             library_root, course, page, rect, stem=study.stem_of(lesson))
@@ -747,6 +747,14 @@ class Handler(BaseHTTPRequestHandler):
     server_version = "CoursePipeline/1.0"
     library_root = ""
     course = ""
+
+    def handle_one_request(self):
+        import ai_config
+        token = ai_config.LIBRARY.set(self.library_root)
+        try:
+            return super().handle_one_request()
+        finally:
+            ai_config.LIBRARY.reset(token)
 
     def log_message(self, fmt, *args):  # noqa: A003
         pass          # 静音默认请求日志（太吵）
@@ -1038,9 +1046,15 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/api/ping":
                 ok, why = engine.available()
                 return self._json({"ok": True, "engine": ok, "why": why,
-                                   "backend": engine.DEFAULT_BACKEND,
+                                   "backend": engine.backend_of({}),
                                    "model": engine.model_name(),
                                    "library": self.library_root})
+            if path == '/_ai':
+                import ai_settings_ui
+                return self._send(200, ai_settings_ui.render(self.library_root).encode('utf-8'), 'text/html; charset=utf-8')
+            if path == '/api/ai-settings':
+                import ai_config
+                return self._json({'ok': True, 'settings': ai_config.public(self.library_root)})
             # 「我问过 AI 的」—— 用户问「我在哪里查看我和 ai 的交互和反问呢」
             if path == "/api/ladder":
                 q = urllib.parse.parse_qs(parsed.query)
@@ -1144,6 +1158,26 @@ class Handler(BaseHTTPRequestHandler):
         payload = self._body()
         course = str(payload.get("course") or self.course or "")
         try:
+            if path == '/api/ai-settings':
+                import ai_config
+                import ipaddress
+                origin = self.headers.get('Origin')
+                host = urllib.parse.urlsplit('//' + self.headers.get('Host', '')).hostname
+                local_host = host == 'localhost'
+                try:
+                    local_host = local_host or ipaddress.ip_address(host or '').is_loopback
+                    local_peer = ipaddress.ip_address(self.client_address[0]).is_loopback
+                except ValueError:
+                    local_peer = False
+                if (not local_host or not local_peer
+                    or (origin and urllib.parse.urlsplit(origin).netloc != self.headers.get('Host'))
+                    or self.headers.get('Sec-Fetch-Site') == 'cross-site'
+                    or self.headers.get_content_type() != 'application/json'):
+                    return self._json({'ok': False, 'msg': '请在电脑本机的学习库页面保存 AI 设置。'}, 403)
+                try:
+                    return self._json(ai_config.save(self.library_root, payload))
+                except ai_config.ConfigError as exc:
+                    return self._json({'ok': False, 'msg': str(exc)}, 400)
             if path=='/api/budget-opening':
                 origin=self.headers.get('Origin')
                 if origin and urllib.parse.urlparse(origin).netloc!=self.headers.get('Host'):

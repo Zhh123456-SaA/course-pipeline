@@ -47,6 +47,7 @@ import urllib.request
 import kcs as kcs_mod
 import selfstudy
 import teaching_contract
+import ai_config
 from ledger import load_json
 
 #: 配置档文件名（本机、不入库；与 `library.path` / `.sources.json` 同一性质）
@@ -178,6 +179,7 @@ def _api_key_info(cfg: dict) -> tuple[str, str]:
     return "", (name or API_KEY_ENV)
 
 
+@ai_config.with_library
 def status(library_root: str) -> dict:
     """生成接口的状态。**不联网、不建文件**，只说清「能不能生成、缺什么」。
 
@@ -194,7 +196,7 @@ def status(library_root: str) -> dict:
     ok, why = engine.available()
     return {'ok': ok, 'configured': ok, 'why': why, 'model': engine.model_name(),
             'base_url': '', 'api_key_env': '', 'config_path': '',
-            'channel': 'chatgpt_subscription'}
+            'channel': engine.backend_of({})}
 
 
 # ---------------------------------------------------------------- 校验
@@ -531,7 +533,7 @@ def _http_hint(err, url: str, key_env: str) -> str:
 
 
 def _openai_chat(system: str, user: str, cfg: dict) -> str:
-    """旧函数名兼容：实际仅调用订阅，不读取cfg里的网关或密钥。"""
+    """旧函数名兼容：使用统一 AI 设置，不读取 cfg 里的任意网关或密钥。"""
     import engine
     text, _meta = engine.chat(system, user, max_tokens=12000)
     return text
@@ -540,6 +542,7 @@ def _openai_chat(system: str, user: str, cfg: dict) -> str:
 # ---------------------------------------------------------------- 生成入口
 
 
+@ai_config.with_library
 def generate_course(library_root: str, payload, *, chat=None) -> dict:
     """生成一门课并写成账本。成功返回给页面用的结果；任何失败一律 `ValueError`。
 
@@ -561,7 +564,7 @@ def generate_course(library_root: str, payload, *, chat=None) -> dict:
     cfg = load_config(library_root) if chat is not None else {}
     model = _text(cfg.get('model')) if chat is not None else engine.model_name()
     model = model or engine.model_name()
-    cfg = {**cfg, 'model': model, 'provider': 'chatgpt_subscription'}
+    cfg = {**cfg, 'model': model, 'provider': engine.backend_of({})}
 
     system, user = build_prompt(p)
     sender = chat or _openai_chat

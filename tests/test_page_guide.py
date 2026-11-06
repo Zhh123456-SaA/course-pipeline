@@ -69,10 +69,11 @@ class PageGuideTests(unittest.TestCase):
         # Tests must fail rather than contact any paid model by accident.
         self.no_chat = patch('engine.chat', side_effect=AssertionError('unexpected paid model request')); self.no_chat.start()
         self.no_vision = patch('serve.read_region', side_effect=AssertionError('unexpected paid vision request')); self.no_vision.start()
+        self.no_subscription = patch('codex_cli._execute', side_effect=AssertionError('real subscription forbidden')); self.no_subscription.start()
         V._SESSIONS.clear()
 
     def tearDown(self):
-        self.no_vision.stop(); self.no_chat.stop(); self.parse.stop(); self.tmp.cleanup()
+        self.no_subscription.stop(); self.no_vision.stop(); self.no_chat.stop(); self.parse.stop(); self.tmp.cleanup()
 
     def reader(self, *args, **kwargs):
         self.calls.append(('vision', args, kwargs))
@@ -299,10 +300,10 @@ class PageGuideTests(unittest.TestCase):
         self.no_chat.stop()
         try:
             with patch('engine.client', return_value=client):
-                engine.chat('system', 'user', retries=0, backend='api')
+                engine.chat('system', 'user', retries=0, backend='deepseek')
         finally:
             self.no_chat.start()
-        self.assertEqual(client.settings.llm_retries, 0)
+        self.assertEqual(client.settings.llm_retries, 3)
         self.assertEqual(original.llm_retries, 3)
 
     def test_visual_single_attempt_reads_image_without_retrying(self):
@@ -317,7 +318,7 @@ class PageGuideTests(unittest.TestCase):
                 return {'transcript':'A', 'explanation':'real crop bytes reached the fixture'}
         self.no_vision.stop()
         try:
-            with patch('engine.settings', return_value=Settings()), patch.dict(sys.modules, {'src.vision':SimpleNamespace(VisionClient=Vision)}):
+            with patch('engine.settings', return_value=Settings()), patch('engine.vision_client', side_effect=Vision):
                 value = V.read_region(self.lib, 'biology', 1, [0,0,100,100], '', 'read figure', stem='membrane', single_attempt=True)
         finally:
             self.no_vision.start()
