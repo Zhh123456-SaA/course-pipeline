@@ -95,6 +95,7 @@ import page_guide
 import video_materials
 import practice
 import chatgpt_chat
+import exercises
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -979,9 +980,21 @@ class Handler(BaseHTTPRequestHandler):
                 q = urllib.parse.parse_qs(parsed.query)
                 try:
                     body = selfstudy.render_reader(self.library_root, *reader.groups(),
-                                                   lesson=(q.get('lesson') or [''])[0])
+                                                   lesson=(q.get('lesson') or [''])[0],
+                                                   exercise=(q.get('exercise') or [''])[0])
                 except ValueError as exc:
                     return self._json({'ok': False, 'msg': str(exc)}, 400)
+                return self._send(200, body.encode('utf-8'), 'text/html; charset=utf-8')
+            exercise_page = re.fullmatch(r'/_exercises/([^/]+)/([^/]+)', path)
+            if exercise_page:
+                q = urllib.parse.parse_qs(parsed.query)
+                try:
+                    body = exercises.render_page(self.library_root, *exercise_page.groups(),
+                        section=(q.get('section') or [''])[0],
+                        kind=(q.get('kind') or [''])[0], query=(q.get('q') or [''])[0],
+                        focus=(q.get('focus') or [''])[0])
+                except (ValueError, OSError) as exc:
+                    return self._json({'ok': False, 'msg': str(exc)}, 404)
                 return self._send(200, body.encode('utf-8'), 'text/html; charset=utf-8')
             if path == '/api/study-import':
                 q = urllib.parse.parse_qs(parsed.query)

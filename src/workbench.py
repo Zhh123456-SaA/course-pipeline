@@ -22,6 +22,7 @@ import urllib.parse
 
 import catalog
 import conversations
+import exercises
 import extsources
 import mistakes
 import selfstudy_ui
@@ -312,6 +313,7 @@ def course_stats(library_root: str, course: str) -> dict:
     kcs = _load(os.path.join(led, "kcs.json"))
     cards = _load(os.path.join(led, "cards.json"))
     study_data = _load(os.path.join(led, "study.json"))
+    exercise_sets = exercises.summary(library_root, course)
 
     n_pages = sum(_int(v.get("page_count")) for v in (src.get("sources") or {}).values())
     n_kcs = sum(len(c.get("kcs") or []) for c in (kcs.get("chapters") or []))
@@ -388,6 +390,7 @@ def course_stats(library_root: str, course: str) -> dict:
             } if last_chat else {},
             "chat_list": threads_list,
             "reader_url": study_reader_url(course, stem),
+            "exercises": exercise_sets.get(stem, {}),
             "url": courseware_url(course, course_name, stem),
         }
         row["continue_url"] = row["url"]
@@ -1299,6 +1302,8 @@ def _cw_card(subject: str, group: str, row: dict) -> str:
     bits = ["%d 页" % row["pages"]]
     if row.get("kcs"):
         bits.append("%d 个知识点" % row["kcs"])
+    if row.get("exercises"):
+        bits.append("%d 道配套习题" % row["exercises"]["count"])
     if row.get("lessons"):
         bits.append("%d 节课页" % len(row["lessons"]))
     chat = (row.get("last_chat") or {})
@@ -1347,6 +1352,14 @@ def render_course_group(c: dict, group_name: str, *, engine_ok: bool | None = No
               "对话 %d 段 · %d 轮 · 卡片 %d 张 · 错题 %d 条"
               % (group.get("threads", 0), group.get("turns", 0),
                  group.get("cards", 0), group.get("mistakes", 0)))]
+    sets = [r["exercises"] for r in rows if r.get("exercises")]
+    if sets:
+        out.append('<h2>配套习题</h2><p class="lead">先独立作答，'
+                   '再看详解；题目后的页码可直接回到原课件。</p><div class="actions">')
+        for one in sets:
+            out.append('<a class="btn ghost" href="%s">%s · %d 题 →</a>'
+                       % (ui.esc(one["url"]), ui.esc(one["title"]), one["count"]))
+        out.append('</div>')
     if rows:
         out.append('<h2>📄 课件<span class="more">%d 份 · %d 页</span></h2>'
                    % (len(rows), group.get("pages", 0)))
@@ -1409,9 +1422,12 @@ def render_courseware(c: dict, group_name: str, stem: str, *,
            '<div class="actions" style="margin:14px 0">'
            '<a class="btn" href="%s">打开课件 · 翻页 / 框选 / 提问 →</a>'
            '<a class="btn ghost" href="%s">返回课程</a>'
-           '<a class="btn ghost" href="/_threads?%s">在全部对话里搜</a></div>'
+           '<a class="btn ghost" href="/_threads?%s">在全部对话里搜</a>%s</div>'
            % (row["reader_url"], course_group_url(c["name"], group_name),
-              urllib.parse.urlencode({"course": c["name"], "stem": stem})),
+              urllib.parse.urlencode({"course": c["name"], "stem": stem}),
+              (('<a class="btn ghost exercise-entry" href="%s">配套习题 · %d 题 →</a>'
+                % (ui.esc(row["exercises"]["url"]), row["exercises"]["count"]))
+               if row.get("exercises") else '')),
            '<div class="grid2" style="margin-top:16px">',
            '<div class="card"><span class="kicker">学习进度</span>'
            '<h3>痕迹 %d / %d 页</h3><p class="lead">提问 / 标记 / 笔记 / 批注 / '

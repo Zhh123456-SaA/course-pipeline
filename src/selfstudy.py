@@ -163,7 +163,8 @@ def start_import(lib: str, course: str, filename: str, raw: bytes, group: str) -
     return jid
 
 
-def render_reader(lib: str, course: str, stem: str, lesson: str = '') -> str:
+def render_reader(lib: str, course: str, stem: str, lesson: str = '', *,
+                  exercise: str = '') -> str:
     import lesson_html
     import study
     root, rec, data = source(lib, course, stem)
@@ -185,8 +186,14 @@ def render_reader(lib: str, course: str, stem: str, lesson: str = '') -> str:
                 pass
         pages.append(row)
     # 沿用既有 survey 的身份，静态页与动态页看到同一组框选和对话。
-    return lesson_html.build_survey(course, {'id': stem, 'label': stem}, pages,
-                                     html_name=stem, lesson_id=lesson)
+    body = lesson_html.build_survey(course, {'id': stem, 'label': stem}, pages,
+                                    html_name=stem, lesson_id=lesson)
+    import exercises
+    nav = exercises.reader_nav(lib, course, stem, exercise)
+    if nav:
+        anchor = '<a href="/_c/' + quote(course, safe='') + '">返回课程</a>'
+        body = body.replace(anchor, nav + '\n    ' + anchor, 1)
+    return body
 
 
 def page_context(lib: str, payload: dict) -> tuple[Path, str, int, dict]:
