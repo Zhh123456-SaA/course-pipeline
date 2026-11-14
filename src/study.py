@@ -269,7 +269,7 @@ def _now() -> str:
 def append_ladder(library_root: str, lesson: str, page: int, question: str,
                   answer: str, stalls: int = 0, gave_answer: bool = False,
                   tid: str = "", stall: bool = False, sel: str = "",
-                  backfill: bool = False) -> None:
+                  backfill: bool = False, rect: list | None = None) -> None:
     """把**一轮追问的来回**记进账本。
 
     用户原话：「那我在**哪里查看**我和 ai 的交互和反问呢」——
@@ -296,6 +296,9 @@ def append_ladder(library_root: str, lesson: str, page: int, question: str,
            (answer or "").strip())
     for x in lst:
         if (x.get("p"), x.get("tid") or "", x.get("q"), x.get("a")) == key:
+            if rect and len(rect) == 4 and not x.get("rect"):
+                x["rect"] = list(rect)
+                save_study(library_root, data)
             import billing
             op=billing.CURRENT.get()
             # 旧问答重复得到相同答案时，只补关联本次实际调用费用，保留原回答。
@@ -312,6 +315,8 @@ def append_ladder(library_root: str, lesson: str, page: int, question: str,
     if billing.current_id():one['billing_id']=billing.current_id()
     if backfill:
         one["backfill"] = True
+    if rect and len(rect) == 4:
+        one["rect"] = list(rect)
     lst.append(one)
     save_study(library_root, data)
 

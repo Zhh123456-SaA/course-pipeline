@@ -21,6 +21,7 @@ import os
 import urllib.parse
 
 import mistakes
+import review_ui
 import ui
 
 #: 筛选口径（键 → 标题）。**只写这一处**，页面与判据都用它。
@@ -356,6 +357,7 @@ def render_page(library_root: str, course: str, filt: str = "",
     c = mistakes.counts(cdir)
     if filt not in [f["k"] for f in FILTERS if f["k"]]:
         filt = ""
+    course_links = review_ui.choices(library_root, course)
     shown = [r for r in rows if _match(r, filt)]
     title = f"我的错题 · {course}" if course else "错题与复习"
 
@@ -363,11 +365,13 @@ def render_page(library_root: str, course: str, filt: str = "",
             if course else '')
     out = ['<div class="wrap">',
            f'<h1>{_esc(title)}</h1>', ui.section_nav("review"), back,
+           course_links, '<h2>自评与手工错题</h2>' if course_links else '',
            f'<div class="card">共 <b>{c["n"]}</b> 条 · 待确认 {c["wait_confirm"]} · '
            f'待补 {c["pending"]} · 到期 {c["due"]} · 已复做做对 {c["mastered"]}</div>']
 
     if not rows:
-        out.append('<div class="empty">还没有错题 —— 两种进法：'
+        empty = '还没有自评或手工录入的错题。' if course_links else '还没有错题。'
+        out.append('<div class="empty">' + empty +
                    '① 在课里做自测题时点「❌ 不会」或「🤔 不确定」（自动进来，'
                    '题干从账本里的自测题取）；② 下面手工新建一条。</div>')
     else:
@@ -391,7 +395,7 @@ def render_page(library_root: str, course: str, filt: str = "",
     out.append('</div>')
     return ui.page(title, "review", "".join(out), crumb=title,
                    review_count=c["pending"] + c["due"],
-                   engine_ok=engine_ok, engine_why=engine_why)
+                   engine_ok=engine_ok, engine_why=engine_why, css=review_ui.CSS)
 
 
 def section_html(course: str, rows: list[dict]) -> str:

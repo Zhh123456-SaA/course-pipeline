@@ -32,7 +32,7 @@ def main(argv=None) -> int:
             sys.path[:0] = [str(ROOT / 'src'), str(ROOT / 'vendor')]
             print('正在载入本地服务模块', flush=True)
             import serve
-            httpd = serve.make_server(args.library, host='127.0.0.1', port=args.port)
+            httpd = serve.make_server(args.library, host='127.0.0.1', port=args.port, daily_reviews=True)
             ready = {'service': 'course-pipeline', 'pid': os.getpid(), 'port': httpd.server_port,
                      'library': os.path.abspath(args.library), 'token': args.token}
             temp = args.ready + '.' + args.token + '.tmp'

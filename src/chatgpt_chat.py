@@ -295,7 +295,8 @@ def import_answer(lib, payload):
                 question = LABELS[target['kind']] + '：' + question
             text = '【ChatGPT 普通Chat · 用户导入 · AI辅助待核对】\n\n' + raw
             study.append_ladder(str(root), target['lesson'], target['page'], question, text,
-                                tid=target['tid'], sel=target['selection'], gave_answer=True)
+                                tid=target['tid'], sel=target['selection'], gave_answer=True,
+                                rect=target['rect'] if target['rect'] != [0, 0, 100, 100] else None)
             for image in task.get('visual_images', []):
                 _attach_image(root, target, image, question, text)
             result = {'ok': True, 'saved': True, 'kind': target['kind'], 'text': text,

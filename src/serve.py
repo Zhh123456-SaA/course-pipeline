@@ -81,6 +81,7 @@ import generate
 import lesson_html
 import mistakes
 import mistakes_html
+import review_ui
 import reconcile
 import study
 import targets
@@ -641,7 +642,7 @@ def ask_once(library_root: str, payload: dict) -> dict:
                             # ★ 把「框里读出来的原文」也存进账本 ——
                             #   它是事后出卡时最有价值的语境（你当时到底在看哪一块），
                             #   以前只活在这一次请求里，关掉就没了。
-                            sel=selection)
+                            sel=selection, rect=payload.get("rect"))
         persisted = True
     except Exception as error:  # noqa: BLE001 - preserve the generated answer
         save_diagnostic_id = engine.error_report(error, stage='save')['diagnostic_id']
@@ -947,6 +948,8 @@ class Handler(BaseHTTPRequestHandler):
         parsed = urllib.parse.urlparse(self.path)
         path = urllib.parse.unquote(parsed.path)
         try:
+            if path == '/_review':
+                return review_ui.route(self, urllib.parse.parse_qs(parsed.query))
             if chatgpt_chat.route(self, 'GET', path, urllib.parse.parse_qs(parsed.query)):
                 return
             if practice.route(self, 'GET', path, urllib.parse.parse_qs(parsed.query)):
@@ -1452,6 +1455,15 @@ class _Server(ThreadingHTTPServer):
     allow_reuse_address = False
     daemon_threads = True
 
+    def serve_forever(self, poll_interval=.5):
+        from review_handout import start_daily
+        stop = start_daily(self.RequestHandlerClass.library_root) if self.daily_reviews else None
+        try:
+            return super().serve_forever(poll_interval)
+        finally:
+            if stop:
+                stop.set()
+
 
 def lan_ip() -> str:
     """本机在局域网里的地址（给平板/手机用）。
@@ -1471,7 +1483,7 @@ def lan_ip() -> str:
 
 
 def make_server(library_root: str, course: str = "", host: str = "127.0.0.1",
-                port: int = 8021) -> ThreadingHTTPServer:
+                port: int = 8021, *, daily_reviews: bool = False) -> ThreadingHTTPServer:
     """建好（但**不启动**）服务对象。
 
     ★ 为什么要单独一个函数：路由这种事只有**真发一次请求**才测得准 ——
@@ -1481,13 +1493,15 @@ def make_server(library_root: str, course: str = "", host: str = "127.0.0.1",
     """
     Handler.library_root = os.path.abspath(library_root)
     Handler.course = course
-    return _Server((host, port), Handler)
+    server = _Server((host, port), Handler)
+    server.daily_reviews = daily_reviews
+    return server
 
 
 def serve(library_root: str, course: str = "", host: str = "127.0.0.1",
           port: int = 8021, open_browser: bool = False) -> None:
     try:
-        httpd = make_server(library_root, course, host, port)
+        httpd = make_server(library_root, course, host, port, daily_reviews=True)
     except OSError as e:
         raise SystemExit(
             f"端口 {port} 已经有一个服务在跑了（{e}）。\n"
