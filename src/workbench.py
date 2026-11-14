@@ -917,7 +917,7 @@ def render_home(d: dict, *, anki: bool | None = None,
                                review_counts=d.get("mistakes"), topics_only=topics_only)
     if any(_int((item.get("group") or {}).get("trace_pages")) for item in items[:4]):
         body += '<p>' + ui.note_progress() + '</p>'
-    return ui.page("学习台", "shelf", body, css=desk_home.CSS)
+    return ui.page("学习台", "shelf", body, css=desk_home.CSS, search=True)
 
 
 # ---------------------------------------------------------------- 学科页 / 课程页 / 课件页
@@ -1067,7 +1067,7 @@ def _cw_card(row: dict) -> str:
         links.append('<a class="exercise-entry" href="%s" aria-label="%s · %d 题">配套习题 · %d 题</a>'
                      % (ui.esc(exercise["url"]), label, exercise["count"], exercise["count"]))
     if row.get("readable_url"):
-        links.append(f'<a href="{detail}">详情</a>')
+        links.append(f'<a href="{detail}">记录与问答</a>')
         action = "阅读 →"
     else:
         action = "查看资料 →"
@@ -1218,7 +1218,7 @@ def render_courses(d: dict, filt: str = "", query: str = "", *,
     """按同一个查询集合计算筛选计数，资料名直接链接到命中的课件。"""
     shelves = d.get("shelves") or _build_shelves(d)
     q = (query or "").strip()
-    needle = q.casefold()
+    terms = q.casefold().split()
     if filt not in {f["k"] for f in COURSE_FILTERS}:
         filt = ""
 
@@ -1227,6 +1227,7 @@ def render_courses(d: dict, filt: str = "", query: str = "", *,
         return ui.esc("/_c" + ("?" + qs if qs else ""))
 
     counts = {f["k"]: 0 for f in COURSE_FILTERS}
+    matched_materials = 0
     sections = []
     for shelf in shelves:
         subject = shelf["subject"]
@@ -1234,8 +1235,13 @@ def render_courses(d: dict, filt: str = "", query: str = "", *,
         entries = []
         for item in shelf["courses"]:
             group = item.get("group") or {}
-            matches = [r for r in group.get("sources") or [] if needle and needle in r["stem"].casefold()]
-            if needle and not matches and not any(needle in s.casefold() for s in (subject, title, item["name"])):
+            names = (subject.casefold(), title.casefold(), item["name"].casefold())
+            remaining = [term for term in terms if not any(term in name for name in names)]
+            # 课程名可解释一部分关键词；其余必须同时出现于同一份课件。
+            # 如果有课件自身完整命中，也保留它的直达入口（包括课件与课程同名时）。
+            matches = [row for row in group.get("sources") or []
+                       if terms and all(term in row["stem"].casefold() for term in (remaining or terms))]
+            if remaining and not matches:
                 continue
             stat = group or item["stat"]
             for kind in counts:
@@ -1245,6 +1251,7 @@ def render_courses(d: dict, filt: str = "", query: str = "", *,
                 continue
             card = _book_html(item)
             if matches:
+                matched_materials += len(matches)
                 material = "".join(_cw_card(row) for row in matches)
                 card = '<div class="course-match">' + card + '<div class="material-list">' + material + '</div></div>'
             entries.append(card)
@@ -1268,7 +1275,10 @@ def render_courses(d: dict, filt: str = "", query: str = "", *,
     out = ['<div class="directory-head"><h1>课程库</h1>%s</div>' % selfstudy_ui.import_link(),
            ui.section_nav("courses"), _issues_html(d), search, '<div class="chips">' + "".join(chips) + '</div>']
     if q:
-        out.append('<p>“%s” · %d 门课程　<a href="%s">清除搜索</a></p>' % (ui.esc(q), counts[filt], query_url(filt)))
+        summary = f'{counts[filt]} 门课程'
+        if matched_materials:
+            summary += f' · {matched_materials} 份课件'
+        out.append('<p>“%s” · %s　<a href="%s">清除搜索</a></p>' % (ui.esc(q), summary, query_url(filt)))
     out.extend(sections)
     if sections:
         out.append('<p>' + ui.note_progress() + '</p>')

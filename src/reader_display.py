@@ -64,6 +64,9 @@ dialog#figure-reader{width:calc(100vw - 32px);max-width:1680px;height:calc(100dv
  body.reader-wide main#main{display:none}
  .reader-heading{padding:7px 12px}.reader-heading strong{font-size:14px}
  .bar{padding:6px 10px;gap:6px}.bar .hint{font-size:11px}.bar button{padding:3px 7px}
+ .bar #pinput,.bar #mkbtn,.bar>.reader-tools>summary,.bar>a{min-height:44px;min-width:44px;box-sizing:border-box}
+ .bar>.reader-tools>summary{padding:0 6px;line-height:44px}
+ .bar>a{display:inline-flex;align-items:center}
  .scope-bar{padding:8px 12px}.composer{padding:8px 12px}#qbox{min-height:54px}
  dialog#figure-reader{width:100vw;height:100dvh;border-radius:0;border:0}
  .figure-body{flex-direction:column}#figure-viewport{flex:1;min-height:180px}

@@ -19,6 +19,13 @@ async function capture(page, name) {
   await page.screenshot({path:path.join(out, name + '.png')});
 }
 
+async function checkTargetSizes(...controls) {
+  for (const control of controls) {
+    const box = await control.first().boundingBox();
+    assert.ok(box && box.width >= 44 && box.height >= 44, '常用触控区域至少 44×44');
+  }
+}
+
 try {
   for (const [label, width, height] of [['desktop',1440,900], ['mobile',390,844]]) {
     const context = await browser.newContext({viewport:{width,height}, colorScheme:'light',reducedMotion:'reduce'});
@@ -41,6 +48,8 @@ try {
     const nav = page.getByRole('navigation',{name:'主导航'});
     assert.equal(await nav.getByRole('link').count(), 4);
     assert.equal(await page.locator('main .desk-primary').count(),1);
+    const homeSearch=page.getByRole('searchbox',{name:'搜索课程或课件'});
+    assert.ok(await homeSearch.isVisible());
     const firstCourse = await page.locator('main .study-card').first().boundingBox();
     assert.ok(firstCourse.y + 30 < height - (label === 'mobile' ? 58 : 0), '首屏可选课');
     if (label === 'desktop') {
@@ -52,10 +61,19 @@ try {
       await page.locator(':focus').blur();
     }
     await capture(page, label + '-home');
+    await homeSearch.fill('数学 线性映射');
+    await page.getByRole('button',{name:'搜索',exact:true}).click();
+    assert.equal(await page.locator('.material-row').count(),1);
+    assert.match(await page.locator('main p').first().innerText(),/1 门课程 · 1 份课件/);
+    await page.locator('.material-main').click();
+    assert.equal(decodeURIComponent(new URL(page.url()).pathname),'/_study/数学/'+stem);
+    await page.goto(base);
     await page.locator('.desk-primary').click();
     assert.equal(new URL(page.url()).hash,'#p2');
     assert.equal(new URL(page.url()).searchParams.get('thread'),'basis');
     await page.waitForFunction(() => document.querySelector('#pinput')?.value === '2');
+    if(label==='mobile') await checkTargetSizes(page.locator('#pinput'),page.locator('#mkbtn'),
+                                               page.locator('.reader-tools>summary'));
     await page.locator('[data-tab="ai"]').click();
     assert.ok(await page.locator('#qbox').isVisible());
     assert.equal(await page.locator('#q-channel').isVisible(),false);
@@ -86,14 +104,16 @@ try {
     await page.getByRole('link',{name:'返回课程',exact:true}).click();
     assert.equal(decodeURIComponent(new URL(page.url()).pathname),'/_c/数学/线性代数');
     assert.equal(await page.locator('.material-row').count(),2);
+    if(label==='mobile') await checkTargetSizes(page.locator('.material-main'),page.locator('.material-links a'));
     await capture(page, label + '-course');
     await nav.getByRole('link',{name:'课程库'}).click();
     await page.getByRole('searchbox',{name:'搜索课程或课件'}).fill('线性映射');
     await page.getByRole('button',{name:'搜索',exact:true}).click();
     assert.equal(await page.locator('.material-row').count(),1);
     await capture(page, label + '-search');
-    await page.locator('.material-row').getByRole('link',{name:'详情',exact:true}).click();
+    await page.locator('.material-row').getByRole('link',{name:'记录与问答',exact:true}).click();
     assert.ok(await page.getByRole('heading',{name:stem,exact:true}).isVisible());
+    assert.ok(await page.getByRole('heading',{name:/这份课件的 AI 对话/}).isVisible());
     await page.getByRole('link',{name:'阅读课件',exact:true}).click();
     assert.ok(decodeURIComponent(new URL(page.url()).pathname).endsWith(stem));
     await page.goBack();

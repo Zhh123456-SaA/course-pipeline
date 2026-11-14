@@ -141,10 +141,12 @@ h1,h2,h3,.serif{font-family:"Palatino Linotype","Book Antiqua",Georgia,"Songti S
 .badge{display:inline-flex;align-items:center;gap:6px;background:var(--acc2);
   color:var(--acc);border-radius:99px;padding:3px 11px;font-size:11.5px;white-space:nowrap}
 .badge.off{background:var(--bad2);color:var(--bad)}
-.search{display:flex;align-items:center;gap:7px;background:var(--bg);
-  border:1px solid var(--line);border-radius:99px;padding:5px 13px;min-width:210px}
-.search svg{width:15px;height:15px;flex:none;fill:none;stroke:var(--soft);stroke-width:2}
-.search input{border:0;background:none;color:var(--fg);width:100%;min-width:0;outline:none}
+.search{display:flex;align-items:center;background:var(--bg);width:260px;max-width:100%;
+  border:1px solid var(--line);border-radius:9px;padding-left:12px}
+.search input{border:0;background:none;color:var(--fg);flex:1;min-width:0;min-height:44px;outline:none}
+.search button{display:grid;place-items:center;width:44px;height:44px;flex:none;cursor:pointer;
+  background:transparent;border:0;border-radius:8px;color:var(--acc)}
+.search button:hover{background:var(--acc2)}
 
 .content{padding:38px clamp(24px,4vw,60px) 70px;width:100%;max-width:1320px;margin:0 auto}
 .content h1,.content h2,.content h3{overflow-wrap:anywhere}
@@ -180,6 +182,8 @@ h1,h2,h3,.serif{font-family:"Palatino Linotype","Book Antiqua",Georgia,"Songti S
   .material-row{gap:9px;padding:10px 12px;flex-wrap:wrap}
   .material-main{flex:1 1 100px}
   .material-row:has(.exercise-entry) .material-links{width:100%;padding-left:29px}
+  .material-links a{min-width:44px;justify-content:center;padding-inline:5px}
+  .material-main{min-height:44px}
 }
 .mobnav{display:none}
 
@@ -313,7 +317,8 @@ footer.pagefoot{margin-top:46px;padding-top:14px;border-top:1px solid var(--line
   .crumb{min-width:0;flex:1}
   .topbar{flex-wrap:wrap;gap:12px;min-height:54px;padding:4px 16px}
   .tbright{max-width:100%}
-  .search{min-width:0}
+  .tbright:has(.search){flex:0 1 min(61%,300px);min-width:0}
+  .search{min-width:0;width:100%}
   .content{padding:22px 16px 34px}
   h1{font-size:26px}
   .grid2,.grid3{grid-template-columns:minmax(0,1fr)}
@@ -460,9 +465,10 @@ def page(title: str, active: str, content: str, *, crumb: str = "",
     box = ""
     if search:
         box = ('<form class="search" method="get" action="/_c" role="search">'
-               '<svg><use href="#i-search"/></svg>'
                '<input type="search" name="q" value="%s" '
                'aria-label="搜索课程或课件" placeholder="搜索课程或课件">'
+               '<button type="submit" aria-label="搜索"><svg aria-hidden="true">'
+               '<use href="#i-search"/></svg></button>'
                '</form>' % esc(query))
     badge = '<span class="badge">%s</span>' % esc(topbar_badge) if topbar_badge else ""
     cr = ('<a class="mobile-brand" href="/"><svg aria-hidden="true">'

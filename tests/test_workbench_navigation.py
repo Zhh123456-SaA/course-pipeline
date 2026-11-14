@@ -64,6 +64,28 @@ def seed(lib):
 
 
 class WorkbenchNavigationTests(unittest.TestCase):
+    def test_search_home_terms_stems_and_filtered_counts(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {'COURSE_LIB': tmp}):
+            seed(Path(tmp))
+            data = workbench.home_data(tmp)
+            home = workbench.render_home(data)
+            self.assertIn('action="/_c" role="search"', home)
+            self.assertIn('class="desk-primary"', home)
+            for query in ('数学　线性映射', '线性映射 数学', '线性代数 线性映射'):
+                with self.subTest(query=query):
+                    result = workbench.render_courses(data, query=query)
+                    self.assertIn(STEM+'</b>', result)
+                    self.assertIn('1 份课件', result.split('清除搜索')[0].rsplit('<p',1)[-1])
+            missed = workbench.render_courses(data, query='消元 线性映射')
+            self.assertNotIn('class="material-row"', missed)
+            for filt,count in [('',2), ('started',1)]:
+                result = workbench.render_courses(data, filt=filt, query='矩阵')
+                self.assertEqual(result.count('class="material-row"'), count)
+                self.assertIn(f'{count} 份课件', result.split('清除搜索')[0].rsplit('<p',1)[-1])
+            course = workbench.render_courses(data, query='数学')
+            self.assertIn('线性代数', course)
+            self.assertNotIn('class="material-row"', course)
+
     def test_topic_only_and_cross_course_fallback(self):
         topic = {'name':'建模入门', 'kind':'topic', 'units':[{'id':'W1'}], 'units_done':0}
         home = workbench.render_home({'topics':[topic], 'courses':[], 'resume':None})
