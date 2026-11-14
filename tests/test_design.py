@@ -159,10 +159,10 @@ check("★ 引擎不可用时给静态表单，不让功能不可用",
 check("  静态表单里有全部答案字段",
       all(f'data-key="{k}"' in _page_off for k, _l, _h in design.ANSWER_FIELDS))
 _page_on = design_ui.render_page(LIB, True, "ok（model=fake）")
-check("★ 引擎可用时显示对话向导 + 隐藏摘要表单",
+check("★ 引擎可用时提供对话向导和可直接填写的目标表单",
       'class="card chat-panel"' in _page_on
       and 'class="card chat-panel" hidden' not in _page_on
-      and 'id="summary-form" class="summary-grid" hidden' in _page_on)
+      and 'id="summary-form" class="summary-grid">' in _page_on)
 check("  页面 JS 不写 innerHTML（模型输出只走 textContent）",
       "innerHTML" not in _page_on)
 check("  页面带 .prompt.md 下载与复制按钮",

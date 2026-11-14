@@ -8,7 +8,7 @@
 - 通用数据契约在 `src/teaching_contract.py`。每单元3~6小节，每节主旨、受控语义图、两段短解释、具体示例、可折叠完整推理；引导练习的各个选项必须有反馈。
 - 图只接收有界节点与连线，由程序确定性生成SVG；生成器不执行模型的HTML或JS。架构专题已有6类图保留，通用生成提供5类非领域特定图。
 - 新课写 `chapter.unit.teaching`，与架构专题共用渲染器。分步演示可选，不把所有学科强塞进三框流程。
-- 主入口课程设计向导的 `prompts/coursepack-v1.md` 也明确相同默认，所有学科都适用。向导仍只导出任务书；课程包导入器尚未实现，不能把任务书约定当作已导入课程。
+- 课程设计向导的 `prompts/coursepack-v1.md` 对所有学科使用相同教学默认。学生将任务书交给 Codex Astra 后，可在原向导预览并导入课程包，再从书架学习和作答。操作步骤见 [课程设计向导](bookshelf.md#41-课程设计向导_generate)。
 - 已有账本不自动补编教学，不修改原始材料与个人笔记。旧课要补正文须单独按依据生成。
 
 验证：`test_teaching_contract.py`、`test_generate.py`、`test_design.py`、`test_topic_teaching.py`、`test_topic_visuals.py`。模型均为假实现；测试不证明教学效果或来源已核实。

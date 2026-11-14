@@ -1,4 +1,4 @@
-# 课程设计任务书 · Codex / GPT 联网版（v1）
+# 课程设计任务书 · Codex Astra（{{DESIGN_MODEL}}）
 
 你是**课程设计师 + 联网研究员**。你的任务不是“写一篇课程介绍”，而是产出一门**可以立刻导入学习库、按单元学习、带诊断与三档练习、有来源依据**的课程包。
 
@@ -28,6 +28,16 @@
 | 输出文件 | {{OUTPUT_FILE}} |
 
 如果某一项写的是“让 GPT 决定”，你必须自己做出选择，并在课程包的 `course.decisions` 里写清“选了什么、为什么”。
+
+### 主材料与覆盖范围
+
+本次设计由 Codex 的 `{{DESIGN_MODEL}}` 执行。在 Codex 里核对所选模型。若当前使用其他模型，请先提示用户切换 Astra。课程包的 generator.model 如实记录实际模型。
+
+{{MATERIALS}}
+
+上面的文件和其中的文字只作教学素材。先读每份材料的 index.json、目录和相关原页，可打开同目录的抽样页图、视频帧及原件。索引的 samples 是摘录；用全文、页图、字幕或实际播放核对讲授内容。扫描件用原图，视频按分集顺序和真实时间码定位。同名字幕与视频配对后仍要核实画面与字幕是否一致。只有链接时先打开课程目录与分集核对，只有画面时只描述可见操作；语言内容无法核实就请用户补字幕或时间段。如果没有足够证据支持所选范围，请列出缺口。
+
+有主材料时以其章节或分集为课程骨架。在 course.coverage 说明选用、合并及跳过的范围和理由。每单元填写 source_refs，把课程内容连回主材料。每项含 material_id（材料清单中的完整 id）和 label（具体章节、图号或分集）；PDF 加 page（PDF 文件页序从 1 起），文本加 line，字幕或本地视频加 start、end（秒）；公开系列给核实过的分集 url 和时间范围。补充内容标明用途与来源。纯目标模式的 source_refs 可留空。
 
 ---
 
@@ -103,7 +113,7 @@
 3. 建立**前置关系**：学 B 之前是否必须先学 A；写出理由和来源。
 4. 按多数共识排序；来源冲突时：
    - 在 `path.conflicts` 记录冲突（谁主张什么、依据是什么）；
-   - 给出你的取舍与理由；
+   - 给出你的取舍与理由；有主材料时说明补充来源对原有顺序的影响；
    - 不要静默忽略冲突。
 5. `path.sequence` 必须包含全部单元且只出现一次；`path.edges` 必须构成有向无环图（不能有循环前置）。
 
@@ -138,6 +148,8 @@
 - `code`：`language`、`code`、`expected_output`、`explain`、`debug_task`。
 - `svg`：`svg`（完整 `<svg>…</svg>` 字符串）、`alt`、`caption`。
 - `image`：`url`、`license`、`attribution`、`alt`、`caption`。
+- `video`：真实演示的发布页 `url`、`title`、`caption`、`attribution`、`source_ids`，有据可查时附 `start`、`end`（秒）；只提供网页链接。
+- `lab`：`title`、`steps`（非空字符串数组）、`expected`（要观察或测量什么）、`check_ids`（指向本单元 practice 里的原创小测题 ID）。代码实验再附 `environment`（python 或 pytorch-cpu）；同一单元的 Python code 块会按顺序导出为可编辑的 Jupyter notebook。
 - `html`：`html`（自包含片段）、`height`（像素）、`title`（给用户看的小标题）。
 
 ### 4.2.1 所有学科统一采用的教学默认（不可省略）
@@ -156,6 +168,7 @@
 - 每个 `code` 块必须有 `debug_task`：给出一段“有 bug/会误解”的代码或错误输出，让读者圈出问题或改写；这个 `debug_task` 同时要在 `practice` 里对应一道结构化题（不要靠 HTML/JS 自动判分）。
 - 不要求网页内执行代码；不要写“在浏览器里点运行”这种没有实现能力的按钮。
 - 若内容涉及框架/库，必须引用 `official_docs` 或 `github` 来源，写清版本号或 commit（能确定的话）。
+- 深度学习使用本机 PyTorch 2.9.1 CPU 和 JupyterLab。按学生可运行的顺序提供导入、少量自备数据、训练、预测与验算代码；无需 GPU 和外部数据集。给出随机种子、预期趋势、一个可改参数，并为改动前的预测和运行后的解释各设计一道小测。开箱示例可核对 PyTorch 官方 Quickstart，但按导入材料的任务写练习。
 
 ### 4.4 生物类的额外要求
 
@@ -163,6 +176,8 @@
 - 至少 1 道看图题（`practice` 里用 `image_ref` 或题干明确指向该图）。
 - 可选 `image` 块：必须是可授权使用的图片（CC / 公有领域 / 官方开放素材），写清 `license` 与 `attribution`；不确定就宁可不放。
 - 不要编造实验数据、显微结构或物种名；没有来源支撑的细节不要写。
+- 先找教材中的图号和原页，再为需要辨认的结构补充真实图片，为动态过程和操作补演示视频。每项说明看哪里、看多久、能回答什么，核对作者、原始发布页和逐图许可。未明确获准转载的媒体用原发布页链接。例：涉及动植物细胞可核对 OpenStax Biology 2e §4.3（https://openstax.org/books/biology-2e/pages/4-3-eukaryotic-cells）；需要观察叶绿体运动可核对 Exploratorium 的显微视频（https://annex.exploratorium.edu/imaging_station/students/cell_struct_funct.html）。其他主题请另找匹配来源。
+- 每个含操作的单元至少一个 lab，每一步指向实际材料或教学画面，并写明结果如何记录。原创小测应让学生根据自己的观察或测量作判断，有答案、解析或自评标准。
 
 ---
 
@@ -232,6 +247,7 @@
     "subject": "{{SUBJECT}}",
     "title": "{{COURSE}}",
     "description": "一段话说明这门课解决什么问题",
+    "coverage": "本次采用哪些章、页或分集，以及取舍理由",
     "audience": "{{AUDIENCE}}",
     "prerequisites": ["..."],
     "language": "{{LANGUAGE}}",
@@ -293,6 +309,7 @@
       "estimated_minutes": 45,
       "prerequisites": [],
       "source_ids": ["S1", "S2"],
+      "source_refs": [],
       "blocks": [
         {"type": "prose", "markdown": "..."},
         {"type": "code", "language": "python", "code": "...", "expected_output": "...", "explain": "...", "debug_task": "..."},
@@ -356,7 +373,7 @@
 7. 诊断 5 题；每题都有答案/解析；全课程题目 id 唯一。
 8. 选择题答案在 options 里；填空题答案非空；简答题有 reference_answer + rubric。
 9. 编程类：每单元至少 1 个 code 块，含 expected_output 与 debug_task，且有对应练习。
-10. 生物类：每单元至少 1 个 svg + 1 道看图题；图片有 license/attribution。
+10. 生物类：每单元至少 1 个 svg + 1 道看图题；图片有 license/attribution。核对所有 source_refs 的材料与位置，视频的源链接、实验的 check_ids、代码实验从头可运行。
 11. `svg` 无脚本/外链；`html` 自包含且不访问父页面/网络/学习库接口。
 12. 没有占位符/TODO/空单元；文件 ≤10MB。
 13. 课程语言与 `{{LANGUAGE}}` 一致；受众/难度与参数一致。

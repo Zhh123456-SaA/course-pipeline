@@ -1,22 +1,15 @@
 # -*- coding: utf-8 -*-
-"""课程设计向导的后端：AI 访谈 → 答案表 → 确定性提示词 md。
-
-判据：../../.ai-memory/frontend-bookshelf-req.md 的后续设计（2026-10-19 第三轮）：
-- 学习库页面里由现有 DeepSeek 引擎当向导，一次问 1~2 个问题；
-- 访谈结束把对话整理成严格答案表（缺项标出来），再用**固定模板**填成 md；
-- md 写到 `<库>\\课程包\\<课程名>.prompt.md`，用户拿去交给 Codex/GPT；
-- 不写账本、不写课程包、不调用联网搜索（联网是 Codex 的事）。
-
-AI 只做“提问 / 整理你说的内容”，**不负责写最终 md** —— 模板保证每个字稳定，
-模型自由发挥迟早会把 schema、硬停规则、输出路径写漂。
-"""
+"""将学习目标、可选访谈及本机材料索引填入确定性的 Codex Astra 课程设计任务书。"""
 from __future__ import annotations
 
 import datetime
 import json
 import os
+import re
+import threading
 from typing import Any
 
+import design_materials
 import engine
 import selfstudy
 from ledger import atomic_write_text, backup_file
@@ -25,6 +18,8 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PROJ = os.path.dirname(HERE)
 TEMPLATE_PATH = os.path.join(PROJ, "prompts", "coursepack-v1.md")
 PROMPT_VERSION = "coursepack-v1"
+DESIGN_MODEL = "gpt-6-astra"
+SAVE_LOCK = threading.RLock()
 
 #: 答案表字段（顺序就是右侧摘要栏的顺序）。
 ANSWER_FIELDS: tuple[tuple[str, str, str], ...] = (
@@ -55,14 +50,14 @@ DEFAULTS: dict[str, Any] = {
     "units": 8,
     "language": "中文",
     "minutes_per_unit": 40,
-    "interactive": "按学科判断（编程类要有代码 + 预期输出 + 排错题；生物类要有 SVG 图 + 看图题）",
-    "media": "SVG 优先；需要真实图片时用授权图片（CC/公有领域）",
+    "interactive": "按内容安排观察、操作或代码实验，每次实验配原创小测与解析",
+    "media": "教材原图、课程视频片段优先；需要时补充有出处的实物图、显微照片或演示视频",
     "sources_pref": "",
     "extra": "",
 }
 
 #: 访谈向导的 system prompt。固定清单 + 一次 1~2 问，避免跑题。
-INTERVIEW_SYSTEM = """你是「学习库」里的课程设计访谈向导。你的任务不是现在写课程，而是通过简短对话把用户的需求问清楚，最后交给程序生成一份给 Codex/GPT 的课程设计任务书。
+INTERVIEW_SYSTEM = """你是「学习库」里的课程设计访谈向导。通过简短对话问清学习目标，最后交给程序生成一份给 Codex Astra 的课程设计任务书。教材和视频由页面单独导入。
 
 ## 必须问到的字段（缺一不可）
 1. subject：学科（如 物理 / 生物 / 编程 / 线性代数）
@@ -257,7 +252,7 @@ def _display(answers: dict, key: str) -> str:
     return text or "未指定（由 GPT 决定）"
 
 
-def render_markdown(library_root: str, answers: dict) -> str:
+def render_markdown(library_root: str, answers: dict, *, materials=None) -> str:
     """用固定模板填出最终 md。**同样输入必须字节一致**。"""
     answers = normalize_answers(answers)
     missing = missing_required(answers)
@@ -286,12 +281,11 @@ def render_markdown(library_root: str, answers: dict) -> str:
         "EXTRA": _display(answers, "extra"),
         "LIBRARY_ROOT": os.path.abspath(library_root),
         "OUTPUT_FILE": out_file,
+        "DESIGN_MODEL": DESIGN_MODEL,
+        "MATERIALS": design_materials.brief(library_root, [] if materials is None else materials),
     }
-    for key, value in values.items():
-        template = template.replace("{{" + key + "}}", str(value))
-    if "{{" in template:
-        raise ValueError("提示词模板里还有没替换的占位符，请检查模板")
-    return template
+    # 只处理模板自己的占位符，教材里的代码示例可能也含有双花括号。
+    return re.sub(r"\{\{([A-Z_]+)\}\}", lambda m: str(values[m[1]]), template)
 
 
 def prompt_path(library_root: str, course: str) -> str:
@@ -299,7 +293,7 @@ def prompt_path(library_root: str, course: str) -> str:
 
 
 def save_prompt(library_root: str, answers: dict, *, overwrite: bool = False,
-                rename: bool = False) -> dict:
+                rename: bool = False, materials=None) -> dict:
     """保存 md 到 `<库>\\课程包\\<课程名>.prompt.md`。
 
     同名默认不覆盖；`overwrite=True` 才覆盖（先备份）；`rename=True` 加时间戳。
@@ -309,26 +303,31 @@ def save_prompt(library_root: str, answers: dict, *, overwrite: bool = False,
     missing = missing_required(answers)
     if missing:
         raise ValueError("还缺必填项：" + "、".join(missing))
-    content = render_markdown(library_root, answers)
+    content = render_markdown(library_root, answers, materials=materials)
     course = answers["course"]
     path = prompt_path(library_root, course)
-    if os.path.exists(path):
-        if overwrite:
-            backup_file(path)
-        elif rename:
-            stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
-            path = prompt_path(library_root, course + "-" + stamp)
-            n = 2
-            while os.path.exists(path):
-                path = prompt_path(library_root, course + "-" + stamp + "-" + str(n))
-                n += 1
-        else:
-            return {"ok": False, "exists": True, "path": path,
-                    "filename": os.path.basename(path),
-                    "msg": "同名提示词已存在：可以覆盖，或另存为带时间戳的文件"}
-    atomic_write_text(path, content)
+    with SAVE_LOCK:
+        if os.path.exists(path):
+            if overwrite:
+                backup_file(path)
+            elif rename:
+                stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
+                path = prompt_path(library_root, course + "-" + stamp)
+                n = 2
+                while os.path.exists(path):
+                    path = prompt_path(library_root, course + "-" + stamp + "-" + str(n))
+                    n += 1
+            else:
+                return {"ok": False, "exists": True, "path": path,
+                        "filename": os.path.basename(path),
+                        "msg": "同名提示词已存在：可以覆盖，或另存为带时间戳的文件"}
+        atomic_write_text(path, content)
+    def ps(s):
+        return "'" + re.sub("[‘’‚‛']", lambda match: match[0] * 2, s) + "'"
+    instruction = "请读取当前目录的文件「" + os.path.basename(path) + "」，按任务书和原材料设计课程。"
     return {"ok": True, "content": content, "path": path,
             "filename": os.path.basename(path),
+            "command": f"codex --search -m {DESIGN_MODEL} -C {ps(os.path.dirname(path))} {ps(instruction)}",
             "download_url": "/_design/download?" + _quote(os.path.basename(path)),
             "bytes": len(content.encode("utf-8"))}
 

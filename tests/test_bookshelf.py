@@ -147,8 +147,8 @@ try:
     code, gen = get("/_generate")
     check("★ 生成页 200，且是「课程设计向导」", code == 200
           and "<h1>课程设计向导</h1>" in gen and 'href="/_import"' in gen)
-    check("向导写明可下载提示词，后续检索交给设计工具",
-          "下载课程设计提示词" in gen and "Codex" in gen and "检索资料" in gen)
+    check("向导可下载任务书，交给 Astra 后能导回课程包",
+          'id="prompt-download"' in gen and "Codex Astra" in gen and 'id="pack-import"' in gen)
     check("★ 有静态表单回退（引擎不可用时也能生成提示词）",
           'id="summary-form"' in gen and 'data-key="subject"' in gen)
     with patch.object(serve.generate, "_openai_chat", side_effect=ValueError("测试引擎未配置")), \

@@ -74,6 +74,9 @@ import visual_cache
 import catalog
 import design
 import design_ui
+import design_materials
+import coursepack
+import coursepack_ui
 import generate
 import lesson_html
 import mistakes
@@ -885,10 +888,20 @@ class Handler(BaseHTTPRequestHandler):
         直接给专题页，别让人看到一句"这门课还没有课页"就以为坏了。
         """
         st = workbench.course_stats(self.library_root, course)
+        if st.get("kind") == "pack":
+            body = coursepack_ui.render(self.library_root, course)
+            return self._send(200, body.encode("utf-8"), "text/html; charset=utf-8")
         if st.get("kind") == "topic":
             return self._topic(course)
         ok, _why = ui.engine_state()
-        body = workbench.render_subject(st, engine_ok=ok)
+        packs = []
+        for entry in os.scandir(self.library_root):
+            if entry.name.startswith(('.', '_')) or not os.path.isfile(os.path.join(entry.path, '.ledger', 'coursepack.json')):
+                continue
+            rec = workbench.course_stats(self.library_root, entry.name)
+            if rec.get('kind') == 'pack' and rec['meta']['subject'] == course:
+                packs.append(dict(kind='pack', name=entry.name, subject=course, stat=rec))
+        body = workbench.render_subject(st, engine_ok=ok, packs=sorted(packs, key=lambda p: p['name']))
         self._send(200, body.encode("utf-8"), "text/html; charset=utf-8")
 
     def _course_group(self, course: str, group: str) -> None:
@@ -966,6 +979,34 @@ class Handler(BaseHTTPRequestHandler):
                 return self._generate()
             if path == '/_design/download':
                 return self._design_download(parsed.query)
+            if path in ('/_design/material', '/_design/notebook') or path.startswith('/_p/'):
+                q = urllib.parse.parse_qs(parsed.query)
+                val = lambda key: (q.get(key) or [''])[0]
+                try:
+                    if path == '/_design/material':
+                        import mimetypes
+                        file = design_materials.original(self.library_root, val('id'))
+                        mime = mimetypes.guess_type(file.name)[0] or 'application/octet-stream'
+                        if file.suffix in ('.txt', '.md', '.vtt', '.srt'):
+                            mime = 'text/plain; charset=utf-8'
+                        return video_materials.send_file(self, file, mime)
+                    if path == '/_design/notebook':
+                        raw = coursepack.notebook(self.library_root, val('course'), val('unit'))
+                        self.send_response(200)
+                        self.send_header('Content-Type', 'application/x-ipynb+json')
+                        self.send_header('Content-Length', str(len(raw)))
+                        self.send_header('Content-Disposition', "attachment; filename*=UTF-8''" +
+                                         urllib.parse.quote(val('unit') + '.ipynb', safe=''))
+                        self.end_headers()
+                        self.wfile.write(raw)
+                        return
+                    match = re.fullmatch(r'/_p/([^/]+)(?:/([^/]+))?', path)
+                    if not match:
+                        raise ValueError('课程地址无效')
+                    body = coursepack_ui.render(self.library_root, match[1], match[2] or '')
+                    return self._send(200, body.encode('utf-8'), 'text/html; charset=utf-8')
+                except (ValueError, OSError) as exc:
+                    return self._json({'ok': False, 'msg': str(exc)}, 404)
             if path == '/_import':
                 q = urllib.parse.parse_qs(parsed.query)
                 body = selfstudy_ui.render_import(workbench.scan(self.library_root)['courses'],
@@ -1157,6 +1198,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:  # noqa: N802
         path = urllib.parse.urlparse(self.path).path
+        if path in ('/api/design-material', '/api/design-link', '/api/design-prompt',
+                    '/api/pack-preview', '/api/pack-import', '/api/pack-answer', '/api/pack-notebook'):
+            return self._course_design_post(path)
         if chatgpt_chat.route(self, 'POST', path):
             return
         if practice.route(self, 'POST', path):
@@ -1248,14 +1292,6 @@ class Handler(BaseHTTPRequestHandler):
                     return self._json(design.summarize(payload.get("messages")))
                 except ValueError as exc:
                     return self._json({"ok": False, "msg": str(exc)})
-            if path == "/api/design-prompt":
-                try:
-                    return self._json(design.save_prompt(
-                        self.library_root, payload.get("answers") or {},
-                        overwrite=bool(payload.get("overwrite")),
-                        rename=bool(payload.get("rename"))))
-                except ValueError as exc:
-                    return self._json({"ok": False, "msg": str(exc)})
             if path == "/api/topic-tutor":
                 try:
                     origin = self.headers.get("Origin")
@@ -1327,6 +1363,44 @@ class Handler(BaseHTTPRequestHandler):
         except Exception as exc:  # noqa: BLE001
             traceback.print_exc()
             return self._json({"ok": False, "msg": f"{type(exc).__name__}: {exc}",'billing':getattr(exc,'billing',None)}, 500)
+
+    def _course_design_post(self, path):
+        origin = self.headers.get('Origin')
+        if ((origin and urllib.parse.urlsplit(origin).netloc != self.headers.get('Host'))
+                or self.headers.get('Sec-Fetch-Site') == 'cross-site'):
+            return self._json({'ok': False, 'msg': '请从学习库页面操作'}, 403)
+        try:
+            size = int(self.headers.get('Content-Length') or 0)
+            if path == '/api/design-material':
+                query = urllib.parse.parse_qs(urllib.parse.urlsplit(self.path).query)
+                name = (query.get('name') or [''])[0]
+                row = design_materials.upload(self.library_root, name, self.rfile, size)
+                return self._json({'ok': True, 'material': row})
+            is_pack = path in ('/api/pack-preview', '/api/pack-import')
+            if not 0 < size <= (coursepack.LIMIT if is_pack else 256 * 1024):
+                return self._json({'ok': False, 'msg': '文件为空或超过大小限制'}, 413)
+            raw = self.rfile.read(size)
+            if len(raw) != size:
+                raise ValueError('上传不完整，请重试')
+            if is_pack:
+                return self._json(coursepack.accept(self.library_root, raw, confirm=path.endswith('-import')))
+            if self.headers.get_content_type() != 'application/json':
+                raise ValueError('需要 JSON 请求')
+            data = json.loads(raw)
+            if not isinstance(data, dict):
+                raise ValueError('请求格式不正确')
+            if path == '/api/design-link':
+                row = design_materials.add_link(self.library_root, data.get('url'))
+                return self._json({'ok': True, 'material': row})
+            if path == '/api/design-prompt':
+                return self._json(design.save_prompt(self.library_root, data.get('answers') or {},
+                    materials=data.get('materials'), overwrite=data.get('overwrite') is True,
+                    rename=data.get('rename') is True))
+            if path == '/api/pack-answer':
+                return self._json(coursepack.answer(self.library_root, data))
+            return self._json(coursepack.save_notebook(self.library_root, data['course'], data['unit']))
+        except (ValueError, OSError, KeyError, TypeError) as exc:
+            return self._json({'ok': False, 'msg': str(exc)}, 400)
 
     def _selfstudy_post(self, path: str) -> None:
         try:

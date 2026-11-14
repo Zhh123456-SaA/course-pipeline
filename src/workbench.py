@@ -22,6 +22,7 @@ import urllib.parse
 
 import catalog
 import conversations
+import coursepack
 import desk_home
 import selfstudy
 import exercises
@@ -309,6 +310,7 @@ def course_stats(library_root: str, course: str) -> dict:
     if problem:
         raise ValueError(problem)
     led = os.path.join(cdir, ".ledger")
+    pack = _load(os.path.join(led, "coursepack.json"))
     src = _load(os.path.join(led, "source.json"))
     kcs = _load(os.path.join(led, "kcs.json"))
     cards = _load(os.path.join(led, "cards.json"))
@@ -470,6 +472,12 @@ def course_stats(library_root: str, course: str) -> dict:
         "subject": str(kcs.get("subject") or ""),
         "summary": str(kcs.get("summary") or ""),
     }
+    pack_answers = {}
+    if pack:
+        kind = "pack"
+        meta.update(title=pack["course"]["title"], subject=pack["course"]["subject"])
+        units = [{"id": u["id"], "label": u["title"]} for u in pack["units"]]
+        pack_answers = _load(os.path.join(led, "coursepack_answers.json"))
 
     return {
         "name": course,
@@ -486,6 +494,7 @@ def course_stats(library_root: str, course: str) -> dict:
         "groups": groups,
         "meta": meta,
         "units": units,
+        "pack_answers": len(pack_answers),
         "units_done": sum(1 for u in units if (prog.get(u["id"]) or {}).get("done")),
         "pages": n_pages,
         "trace_pages": total_touched,
@@ -602,6 +611,11 @@ def _build_shelves(data: dict, library_root: str = "") -> list[dict]:
         return one
 
     for stat in data.get("courses") or []:
+        if stat["kind"] == "pack":
+            meta = stat["meta"]
+            bucket(meta["subject"])["courses"].append({"kind": "pack", "subject": meta["subject"],
+                "name": meta["title"], "stat": stat})
+            continue
         one = bucket(stat["name"])
         for group in stat.get("groups") or []:
             one["courses"].append({"kind": "course", "subject": stat["name"],
@@ -675,6 +689,9 @@ def _progress_or_start(touched: int, total: int, *, label: str = "学习痕迹")
 def _book_html(item: dict) -> str:
     name, subject = item["name"], item["subject"]
     stat = item["stat"]
+    if item.get("kind") == "pack":
+        return desk_home.book_card(title=name, subject=subject, href=coursepack.url(stat["name"]),
+                                   meta=f'{len(stat["units"])} 个单元 · 已作答 {stat["pack_answers"]} 题')
     if item.get("kind") == "topic":
         units = len(stat.get("units") or [])
         return desk_home.book_card(title=name, subject=subject, href="/_t/" + _q(stat["name"]),
@@ -691,6 +708,8 @@ def _book_html(item: dict) -> str:
 # ---------------------------------------------------------------- 兼容：老卡片
 
 def _card_url(c: dict) -> str:
+    if c.get("kind") == "pack":
+        return coursepack.url(c["name"])
     if c.get("kind") == "topic" and c.get("units"):
         return "/_t/" + _q(c["name"])
     if c.get("lessons") or c.get("pages"):
@@ -1023,16 +1042,17 @@ def _thread_html(t: dict, *, course: str, subject: str = "") -> str:
                more))
 
 
-def render_subject(c: dict, *, engine_ok: bool | None = None) -> str:
+def render_subject(c: dict, *, engine_ok: bool | None = None, packs=()) -> str:
     """先选课程；已有教材、旧课页和对话也可从这里找回。"""
     name, groups = c["name"], c.get("groups") or []
     out = ['<div class="crumbline"><a href="/_c">课程库</a> / 学科</div>',
            '<div class="directory-head"><h1>%s</h1>%s</div>'
            % (ui.esc(name), selfstudy_ui.import_link(name))]
-    if groups:
+    if groups or packs:
         out.append('<h2>课程</h2><div class="desk-course-grid">')
         out.extend(_book_html({"name": g["name"], "subject": name, "group": g, "stat": c})
                    for g in groups)
+        out.extend(_book_html(p) for p in packs)
         out.append('</div><p>' + ui.note_progress() + '</p>')
     material = _books_html(name, c)
     if material:
@@ -1041,7 +1061,7 @@ def render_subject(c: dict, *, engine_ok: bool | None = None) -> str:
                        + material + '</details>')
         else:
             out.append('<h2>开始学</h2>' + material)
-    elif not groups:
+    elif not groups and not packs:
         out.append(prepare_html(name))
     out.append('<details class="fold"><summary>学习记录</summary>')
     out.append('<p>' + ui.esc(_course_stat(c)) + '</p>')
@@ -1202,6 +1222,8 @@ COURSE_FILTERS = [
 
 
 def _course_match(c: dict, f: str) -> bool:
+    if c.get("kind") == "pack":
+        return bool(c.get("pack_answers")) if f == "started" else f != "pending"
     if f == "started":
         return bool(c.get("last_at") or c.get("trace_pages"))
     if f == "pending":

@@ -1,0 +1,85 @@
+import assert from 'node:assert/strict';
+import {createRequire} from 'node:module';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+const [base, fixture] = process.argv.slice(2);
+const {chromium} = createRequire(path.join(process.env.PLAYWRIGHT_NODE_MODULES, 'design.cjs'))('playwright');
+const browser = await chromium.launch({headless:true, executablePath:process.env.READER_BROWSER_EXECUTABLE || undefined});
+const out = process.env.DESIGN_SCREENSHOTS;
+const errors = [];
+const snap = async (page, name) => {
+  await page.evaluate(()=>document.fonts.ready);
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth <= innerWidth), name + ' overflow');
+  if(out){ await fs.mkdir(out,{recursive:true}); await page.screenshot({path:path.join(out,name+'.png')}); }
+};
+try {
+  const context = await browser.newContext({viewport:{width:1440,height:900},colorScheme:'light'});
+  const page = await context.newPage();
+  page.on('pageerror', err => errors.push(err.message));
+  await page.route('**/*', route => {
+    const u = new URL(route.request().url());
+    if(u.origin !== base) return route.abort();
+    if(['/api/design-chat','/api/design-summary'].includes(u.pathname)) throw Error('Unexpected model request');
+    return route.continue();
+  });
+  await page.goto(base+'/_more');
+  await page.getByRole('link',{name:/课程设计向导/}).click();
+  await page.locator('#book-files').setInputFiles({name:'入门教材.md',mimeType:'text/plain',
+    buffer:Buffer.from('# 第一章 训练\n比较参数更新前后的误差。')});
+  await page.getByText('文本教材 · 2 行有内容').waitFor();
+  await page.locator('#video-files').setInputFiles(['第10讲.vtt','第2讲.vtt'].map(name=>({
+    name,mimeType:'text/vtt',buffer:Buffer.from('WEBVTT\n\n00:01.000 --> 00:04.000\n记录损失并更新权重。\n')})));
+  await page.waitForFunction(()=>document.querySelectorAll('#material-list li').length===3);
+  assert.deepEqual(await page.locator('#material-list b').allTextContents(),['入门教材.md','第2讲.vtt','第10讲.vtt']);
+  await page.locator('#link-entry summary').click();
+  await page.getByLabel('网课链接').fill('https://example.org/course');
+  await page.locator('#source-link button').click();
+  await page.locator('#material-list li').nth(3).waitFor();
+  await page.getByLabel('移除 https://example.org/course').click();
+  await page.locator('#link-entry summary').click();
+  const fields={subject:'计算机',course:'第一次训练神经网络',goal:'读懂训练曲线并修改学习率',audience:'大学一年级'};
+  for(const [k,v] of Object.entries(fields))await page.locator('#ans-'+k).fill(v);
+  await page.reload();
+  assert.equal(await page.locator('#ans-course').inputValue(),fields.course);
+  assert.equal(await page.locator('#material-list li').count(),3);
+  await snap(page,'desktop-wizard');
+  await page.setViewportSize({width:390,height:844});
+  await snap(page,'mobile-wizard');
+  await page.getByRole('button',{name:'生成 Astra 提示词'}).click();
+  await page.locator('#prompt-result').waitFor();
+  assert.match(await page.locator('#astra-command').textContent(), /codex --search -m gpt-6-astra/);
+  const prompt=await page.locator('#prompt-text').textContent();
+  assert.ok(prompt.includes('记录损失并更新权重。') && prompt.includes('比较参数更新前后的误差。'));
+  const download=await context.request.get(base+await page.locator('#prompt-download').getAttribute('href'));
+  assert.equal(await download.text(),prompt);
+  await page.locator('#pack-import summary').click();
+  await page.locator('#pack-file').setInputFiles(fixture);
+  await page.locator('#pack-confirm').waitFor();
+  assert.match(await page.locator('#pack-status').textContent(),/1 个单元 · 2 道题/);
+  await page.locator('#pack-confirm').click();
+  await page.locator('#pack-open').click();
+  await page.getByRole('link',{name:'从两个样本开始训练'}).click();
+  await page.getByLabel('上升',{exact:true}).check();
+  await page.getByRole('button',{name:'检查答案'}).click();
+  await page.getByText(/再看一看 · 比较学习/).waitFor();
+  await page.getByLabel('下降',{exact:true}).check();
+  await page.getByRole('button',{name:'检查答案'}).click();
+  await page.getByText(/答对了 · 比较学习/).waitFor();
+  await page.reload();
+  assert.ok(await page.getByLabel('下降',{exact:true}).isChecked());
+  await page.locator('#save-lab').click();
+  await page.getByText(/已存入实验目录/).waitFor();
+  const href=await page.getByRole('link',{name:'下载 Jupyter 笔记本'}).getAttribute('href');
+  const nb=await (await context.request.get(base+href)).json();
+  assert.ok(nb.cells.some(cell => cell.cell_type==='code' && cell.source.join('').includes('loss.backward()')));
+  await page.locator('#q-U1-Q1').scrollIntoViewIfNeeded();
+  await snap(page,'mobile-quiz');
+  await page.setViewportSize({width:1440,height:900});
+  await page.evaluate(()=>window.scrollTo(0,0));
+  await snap(page,'desktop-unit');
+  await page.goto(base+'/_c?q='+encodeURIComponent('第一次训练'));
+  await page.getByRole('link',{name:/第一次训练神经网络/}).click();
+  await page.getByRole('heading',{name:'第一次训练神经网络',exact:true}).waitFor();
+  assert.deepEqual(errors,[]);
+  console.log('PASS desktop/mobile: multi-file import, persisted draft, Astra handoff, preview, bookshelf, grading and notebook');
+} finally {await browser.close();}

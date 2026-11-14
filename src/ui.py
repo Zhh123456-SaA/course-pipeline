@@ -490,7 +490,7 @@ def tools_page(engine_ok: bool | None = None, engine_why: str = "",
     tools = [
         ("/_threads", "i-chat", "对话记录", "按课程、课件或关键词找回问答"),
         ("/_import", "i-import", "导入课件", "从本机添加 PDF、PPT 或 Word 讲义"),
-        ("/_generate", "i-spark", "课程设计向导", "把学习目标整理成课程设计提示词"),
+        ("/_generate", "i-spark", "课程设计向导", "从教材、视频或学习目标设计 Astra 课程"),
         ("/_ai", "i-more", "AI 设置", "选择默认模型，管理连接"),
     ]
     rows = "".join(

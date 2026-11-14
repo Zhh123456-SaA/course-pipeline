@@ -286,6 +286,15 @@ def send_asset(handler, lib, query, *, frame=False):
     """支持视频定位的单区间 Range；路由不接受任意文件路径。"""
     val = lambda k: (query.get(k) or [''])[0]
     path = asset(lib, val('course'), val('material'), val('frame') if frame else '')
+    import mimetypes
+    mime = mimetypes.guess_type(path.name)[0] or ('image/jpeg' if frame else 'video/mp4')
+    if not frame and path.suffix == '.bin':
+        mime = 'video/mp4'
+    return send_file(handler, path, mime)
+
+
+def send_file(handler, path, mime):
+    """Stream an already resolved local asset, including browser Range requests."""
     size = path.stat().st_size
     start, end, status = 0, size - 1, 200
     raw = handler.headers.get('Range')
@@ -310,10 +319,6 @@ def send_asset(handler, lib, query, *, frame=False):
             handler.send_header('Content-Length', '0')
             handler.end_headers()
             return
-    import mimetypes
-    mime = mimetypes.guess_type(path.name)[0] or ('image/jpeg' if frame else 'video/mp4')
-    if not frame and path.suffix == '.bin':
-        mime = 'video/mp4'
     handler.send_response(status)
     for key, value in [('Content-Type', mime), ('Content-Length', str(end - start + 1)),
                        ('Accept-Ranges', 'bytes'), ('Cache-Control', 'no-store'), ('X-Content-Type-Options', 'nosniff')]:
