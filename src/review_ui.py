@@ -8,6 +8,7 @@ import course_review
 import review_handout
 import ui
 from conversations import reader_link
+from handouts_ui import url as handout_url
 from ledger import load_json
 
 e = ui.esc
@@ -86,7 +87,8 @@ def _page(lib,sub,name,cards,part):
     part = min(total,max(1,part))
     pdf = review_handout.published(lib,sub,name)
     if pdf:
-        actions = (f'<a class="rv-button" href="{e(url(sub,name,file="pdf"))}">打开 PDF</a>'
+        actions = (f'<a class="rv-button" href="{e(handout_url(sub,name))}">阅读讲义</a>'
+                   f'<a href="{e(url(sub,name,file="pdf"))}">打开 PDF</a>'
                    f'<a href="{e(url(sub,name,file="source"))}" download>下载 LaTeX 源稿和原图</a>')
     else:
         actions = '<span class="rv-small">首份讲义待生成</span>'

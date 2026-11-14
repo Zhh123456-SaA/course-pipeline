@@ -67,7 +67,7 @@ check("  课件页本轮不动（它自带令牌，是**已知例外**，不是�
 
 # ---------------------------------------------------------------- 2 导航
 
-check("四个主要入口及其固定顺序", [n[1] for n in ui.NAV] == ["学习台", "课程库", "复习", "更多"])
+check("主要入口包含讲义并保持固定顺序", [n[1] for n in ui.NAV] == ["学习台", "课程库", "复习", "讲义", "更多"])
 for key, label, href, _icon in ui.NAV:
     check(f"  导航「{label}」是真链接（href={href}）",
           f'<a class="nav" href="{href}"' in PAGE)
@@ -76,7 +76,7 @@ check("★ 当前页那栏被标成 aria-current（读屏与样式共用这一�
 check("  非当前页没有 aria-current",
       PAGE.count('aria-current="page"') == 2,      # 桌面 + 窄屏各一个
       str(PAGE.count('aria-current="page"')))
-check("窄屏底部同样有四个入口", "repeat(4,1fr)" in PAGE and len(ui.NAV) == 4)
+check("窄屏底部同样有五个入口", "repeat(5,1fr)" in PAGE and len(ui.NAV) == 5)
 check("专题在课程库下，刷题在复习下", 'href="/_c" aria-current="location"' in ui.nav_html("topics")
       and 'href="/_m" aria-current="location"' in ui.nav_html("practice"))
 

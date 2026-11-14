@@ -322,7 +322,7 @@ footer.pagefoot{margin-top:46px;padding-top:14px;border-top:1px solid var(--line
   .content{padding:22px 16px 34px}
   h1{font-size:26px}
   .grid2,.grid3{grid-template-columns:minmax(0,1fr)}
-  .mobnav{display:grid;position:fixed;z-index:9;inset:auto 0 0;grid-template-columns:repeat(4,1fr);
+  .mobnav{display:grid;position:fixed;z-index:9;inset:auto 0 0;grid-template-columns:repeat(5,1fr);
     background:var(--card);border-top:1px solid var(--line);padding:4px 4px max(4px,env(safe-area-inset-bottom))}
   .mobnav a{display:flex;min-height:48px;align-items:center;justify-content:center;flex-direction:column;
     gap:1px;border-radius:8px;color:var(--dim);font-size:11px}
@@ -352,13 +352,15 @@ NAV = [
     ("shelf", "学习台", "/", "i-shelf"),
     ("courses", "课程库", "/_c", "i-book"),
     ("review", "复习", "/_m", "i-activity"),
+    ("handouts", "讲义", "/_handouts", "i-book"),
     ("more", "更多", "/_more", "i-more"),
 ]
 _PARENT = {"topics": "courses", "practice": "review", "threads": "more",
            "settings": "more", "import": "more", "design": "more"}
 _SECTIONS = {
     "courses": (("courses", "课程", "/_c"), ("topics", "专题学习", "/_t")),
-    "review": (("review", "错题本", "/_m"), ("practice", "刷题校对", "/_practice")),
+    "review": (("review", "错题本", "/_m"), ("practice", "刷题校对", "/_practice"),
+               ("handouts", "复习讲义", "/_handouts")),
 }
 
 

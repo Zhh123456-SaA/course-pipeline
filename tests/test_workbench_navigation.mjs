@@ -46,7 +46,8 @@ try {
     });
     await page.goto(base);
     const nav = page.getByRole('navigation',{name:'主导航'});
-    assert.equal(await nav.getByRole('link').count(), 4);
+    assert.equal(await nav.getByRole('link').count(), 5);
+    assert.equal(await nav.getByRole('link',{name:'讲义',exact:true}).getAttribute('href'),'/_handouts');
     assert.equal(await page.locator('main .desk-primary').count(),1);
     const homeSearch=page.getByRole('searchbox',{name:'搜索课程或课件'});
     assert.ok(await homeSearch.isVisible());
