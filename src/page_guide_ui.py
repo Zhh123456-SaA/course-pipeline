@@ -14,7 +14,7 @@ CSS = '''
 '''
 
 PANEL = '''
-<details id="p-guide" open>
+<details id="p-guide">
  <summary>本页导读 <span id="guide-summary" class="guide-label">· 按需生成</span></summary>
  <p class="guide-label" id="guide-page">正在读取本页…</p>
  <button id="guide-generate" class="primary">用所选 AI 讲清本页</button><button id="guide-load">重新读取</button>

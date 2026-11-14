@@ -5,8 +5,8 @@ import ui
 
 def import_link(course='', group=''):
     query = urllib.parse.urlencode({'course': course, 'group': group})
-    return ('<a class="btn primary" href="/_import?%s">＋ 导入课件 · 边看边问</a>'
-            % ui.esc(query))
+    href = '/_import?' + query if course or group else '/_import'
+    return '<a class="btn ghost" href="%s">导入课件</a>' % ui.esc(href)
 
 
 IMPORT_JS = r"""
@@ -81,7 +81,7 @@ def render_import(courses, course='', group=''):
 <div id="import-results" aria-live="polite" style="max-width:780px;margin-top:20px"></div>
 <noscript>请启用 JavaScript 后选择课件导入。</noscript>
 <script>%s</script>''' % (ui.esc(course), options, ui.esc(group), groups, IMPORT_JS)
-    return ui.page('导入课件', 'courses', body, crumb='导入课件')
+    return ui.page('导入课件', 'import', body, crumb='导入课件')
 
 
 NOTES_PANEL = '''

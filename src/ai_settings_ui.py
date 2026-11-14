@@ -41,4 +41,4 @@ def render(lib):
 </script>'''
     import json
     body = body.replace('SETTINGS_DATA', json.dumps(state, ensure_ascii=False).replace('<', '\\u003c'))
-    return ui.page('AI 设置', '', body, crumb='AI 设置')
+    return ui.page('AI 设置', 'settings', body, crumb='AI 设置')

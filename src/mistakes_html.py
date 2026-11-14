@@ -359,13 +359,10 @@ def render_page(library_root: str, course: str, filt: str = "",
     shown = [r for r in rows if _match(r, filt)]
     title = f"我的错题 · {course}" if course else "错题与复习"
 
-    back = ('<a href="/">工作台</a> / '
-            f'<a href="/_c/{urllib.parse.quote(str(course))}">这门课</a> / '
-            if course else '<a href="/">工作台</a> / ')
+    back = (f'<p><a href="/_c/{urllib.parse.quote(str(course))}">返回这门课</a></p>'
+            if course else '')
     out = ['<div class="wrap">',
-           f'<h1>❌ {_esc(title)}</h1>',
-           f'<p class="sub">{back}错题本是「跨讲次」的一本书，'
-           '每节课页上也挂着本节那几条</p>',
+           f'<h1>{_esc(title)}</h1>', ui.section_nav("review"), back,
            f'<div class="card">共 <b>{c["n"]}</b> 条 · 待确认 {c["wait_confirm"]} · '
            f'待补 {c["pending"]} · 到期 {c["due"]} · 已复做做对 {c["mastered"]}</div>']
 
@@ -385,8 +382,10 @@ def render_page(library_root: str, course: str, filt: str = "",
             out.append('<div class="empty">这个筛选下没有条目。'
                        f'换一个筛选，或者 <a href="{page_url(course)}">看全部</a>。</div>')
 
-    out.append('<h2>手工新建</h2>')
-    out.append(_new_form())
+    out.append('<details class="fold"><summary>手工新建错题</summary>'
+               + _new_form() + '</details>')
+    out.append('<details class="fold"><summary>Anki 卡片复习</summary>'
+               '<p>在 Anki 中复习已导出的卡片。可以导入课程 cards 目录中的 TSV 文件。</p></details>')
     out.append(f'<script>window.__MCOURSE__ = {_json(course)};</script>')
     out.append(f'<script>{_JS}</script>')
     out.append('</div>')

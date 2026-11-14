@@ -473,7 +473,8 @@ def render_page(lib, selected_id=''):
         except (OSError, ValueError):
             warnings.append(path.parent.parent.name + '的刷题账本无法读取，原文件已保留')
     rows.sort(key=lambda row: row.get('at', ''), reverse=True)
-    parts = ['<h1>计算题刷题</h1><p class="lead">你写计算过程，电脑逐步核对思路。</p>',
+    parts = ['<h1>计算题刷题</h1>', ui.section_nav('practice'),
+             '<p class="lead">你写计算过程，电脑逐步核对思路。</p>',
              '<div class="card"><p>在 Pad 打开已准备的计算题单，写完后点“上传”。本页会自动显示新提交与校对结果，原始作答会保留。</p>',
              '<p>写完点“上传”，电脑会按 AI 设置逐题核对步骤；可选择 GPT 订阅或 DeepSeek API。AI 建议仍需核对，不是掌握证明。</p></div>']
     questions.sort(key=lambda q: (q['course'], q['qid']))

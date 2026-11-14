@@ -19,6 +19,7 @@ import tempfile
 import threading
 import urllib.parse
 import urllib.request
+from unittest.mock import patch
 
 try:
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -111,15 +112,13 @@ def q(s: str) -> str:
 try:
     # ---- 1 书架首页 ----
     code, home = get("/")
-    check("★ 首页 200 且是书架", code == 200 and "我的书架" in home
-          and 'class="shelf"' in home)
-    check("★ 物理自动分出「大学物理」和「普通物理实验」两本书",
-          "大学物理" in home and "普通物理实验" in home)
-    check("★ 两个新入口一眼分得开",
-          'href="/_import"' in home and 'href="/_generate"' in home
-          and "导入课件 · 边看边问" in home and "AI 生成新课程" in home)
-    check("★ 书卡带学习痕迹进度（不是掌握度）",
-          "学习痕迹 1/54 页" in home and "不等于掌握度" in home)
+    check("首页显示可点击的书签与课程", code == 200 and 'class="desk-primary"' in home
+          and 'class="study-card"' in home)
+    check("物理的两门课程均可选", "大学物理" in home and "普通物理实验" in home)
+    code, tools_page = get("/_more")
+    check("导入与设计有独立入口", code == 200 and 'href="/_import"' in tools_page
+          and 'href="/_generate"' in tools_page and "课程设计向导" in tools_page)
+    check("课程进度口径可见", "学习痕迹 1/54 页" in home and "不等于掌握度" in home)
 
     # ---- 2 三层页面 ----
     code, subj = get("/_c/" + q("物理"))
@@ -147,14 +146,16 @@ try:
     # ---- 4 导入 vs 生成 ----
     code, gen = get("/_generate")
     check("★ 生成页 200，且是「课程设计向导」", code == 200
-          and "课程设计向导" in gen and "AI 生成新课程" in gen and "导入课件" in gen)
-    check("★ 向导说明：只问需求、不联网、不生成课程内容",
-          "不调用联网搜索" in gen and "提示词" in gen and "Codex" in gen)
+          and "<h1>课程设计向导</h1>" in gen and 'href="/_import"' in gen)
+    check("向导写明可下载提示词，后续检索交给设计工具",
+          "下载课程设计提示词" in gen and "Codex" in gen and "检索资料" in gen)
     check("★ 有静态表单回退（引擎不可用时也能生成提示词）",
           'id="summary-form"' in gen and 'data-key="subject"' in gen)
-    code, res = post("/api/generate-course",
-                     {"subject": "物理", "course": "测试生成课",
-                      "goal": "测试目标", "units": 4})
+    with patch.object(serve.generate, "_openai_chat", side_effect=ValueError("测试引擎未配置")), \
+         patch.object(serve.generate, "status", return_value={"ok": False}):
+        code, res = post("/api/generate-course",
+                         {"subject": "物理", "course": "测试生成课",
+                          "goal": "测试目标", "units": 4})
     check("★ 未配置时 POST 生成返回 needs_config，不是 500",
           code == 200 and '"needs_config": true' in res.replace(" ", " ")
           and "测试生成课" not in os.listdir(LIB))

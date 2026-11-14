@@ -16,6 +16,7 @@ try{
   await page.goto(origin+'/_study/physics/motion',{waitUntil:'networkidle'});
   assert.equal(await page.locator('#q-channel').inputValue(),'default');
   assert.equal(await page.locator('#q-channel option[value="deepseek"]').count(),1);
+  await page.locator('#ask-settings>summary').click();
   await page.locator('#q-channel').selectOption('chatgpt');
   await page.locator('#qbox').fill('Explain the red part');
   await page.locator('#qsend').click();
@@ -25,6 +26,7 @@ try{
   assert.equal(await page.locator('#chatgpt-attachments img').count(),1);
   await page.locator('#chatgpt-answer').fill('unfinished reply draft');
   await page.reload({waitUntil:'networkidle'});
+  await page.locator('#ask-settings>summary').click();
   await page.locator('#q-channel').selectOption('chatgpt');
   await page.locator('#chatgpt-resume').click();
   await page.waitForFunction(()=>document.querySelector('#chatgpt-answer').value==='unfinished reply draft');
@@ -61,6 +63,7 @@ try{
   await page.locator('#chatgpt-close').click();
 
   await page.locator('[data-tab="ai"]').click();
+  await page.locator('#p-guide>summary').click();
   await page.locator('#guide-generate').click();
   await page.waitForFunction(()=>document.querySelector('#chatgpt-prompt').value.includes('任务：本页导读'));
   await page.locator('#chatgpt-answer').fill('A plain-language page guide.');
@@ -78,7 +81,9 @@ try{
   await page.waitForFunction(()=>document.querySelector('#chatgpt-status').textContent.includes('已导回并保存'));
   await page.locator('#chatgpt-close').click();
 
-  const originalSrc=await page.locator('#p1>img').getAttribute('src');
+  const slideImage=page.locator('#p1 .slide-surface img');
+  const originalSrc=await slideImage.getAttribute('src');
+  await page.locator('#chat-visual-panel>summary').click();
   await page.locator('#chat-redo-page').click();
   await page.waitForFunction(()=>document.querySelector('#chatgpt-prompt').value.includes('任务：图像与重排')&&document.querySelector('#chatgpt-image-action').value==='page');
   assert.equal(await page.locator('#chatgpt-answer').inputValue(),'');
@@ -87,10 +92,10 @@ try{
   await page.locator('#chatgpt-close').click();
   await page.waitForFunction(()=>document.querySelector('#p1').dataset.chatReplaced==='true');
   assert.equal(await page.locator('#mkbtn').isDisabled(),true);
-  assert.notEqual(await page.locator('#p1>img').getAttribute('src'),originalSrc);
+  assert.notEqual(await slideImage.getAttribute('src'),originalSrc);
   await page.screenshot({path:path.join(output,'chat-page-view.png'),fullPage:true});
   await page.locator('#chat-page-view').selectOption('original');
-  assert.equal(await page.locator('#p1>img').getAttribute('src'),originalSrc);
+  assert.equal(await slideImage.getAttribute('src'),originalSrc);
   assert.equal(await page.locator('#mkbtn').isDisabled(),false);
   await page.locator('#chat-redo-formula').click();
   await page.waitForFunction(()=>document.querySelector('#chatgpt-image-action').value==='formula');

@@ -657,10 +657,11 @@ _NET_JS = """
   function srvBadge(){
     var b = document.getElementById("srvbadge");
     if (!b) return;
+    b.dataset.state = SRV.checking ? "checking" : (SRV.on ? "connected" : "offline");
     if (SRV.checking){
       b.textContent = "正在检查本地连接，输入已保留…";
     } else if (SRV.on){
-      b.textContent = "✓ 已连接本地学习库；AI 调用结果会在回答中显示";
+      b.textContent = "本地已连接";
       b.style.background = "#e7f5ec"; b.style.color = "#15803d";
     } else {
       b.textContent = "○ " + (SRV.note || "本地服务暂未连接") + "；输入已保留，点发送可重新检查连接。";
@@ -914,6 +915,9 @@ _NET_JS = """
   }
   function offerImageTools(anchor, query, question, tid, page, answerKey, billingId, chatOnly){
     if (!anchor.parentNode) return;
+    var fold = document.createElement("details"); fold.className = "visual-tools";
+    var summary = document.createElement("summary"); summary.textContent = "配图与公式";
+    fold.appendChild(summary);
     var actions = document.createElement("div"); actions.className = "image-actions";
     var hint = document.createElement("small");
     hint.textContent = "示意图与图表由所选 AI 规划；公式重排与整页重做仍交给普通 Chat。";
@@ -934,7 +938,8 @@ _NET_JS = """
       };
       actions.appendChild(button);
     });
-    anchor.parentNode.insertBefore(actions,anchor.nextSibling);
+    fold.appendChild(actions);
+    anchor.parentNode.insertBefore(fold,anchor.nextSibling);
   }
   function findImages(anchor, query, question, tid, page, answerKey, billingId, mode, existing, done){
     var box = existing || document.createElement("div");
@@ -1053,9 +1058,9 @@ figure.pg img{width:100%;height:auto;display:block;background:#fff;user-select:n
    滚动立刻恢复 —— 手指滚课件和手指画框都要能用。 */
 #stage.marking .layer{touch-action:none}
 button.mk-on{background:#2f6f4e;border-color:#2f6f4e;color:#fff}
-figure.pg figcaption{position:absolute;left:10px;top:10px;font-size:12px;line-height:1.6;
-  background:rgba(0,0,0,.55);color:#fff;border-radius:99px;padding:2px 10px;
-  pointer-events:none;font-variant-numeric:tabular-nums}
+.slide-surface{position:relative}
+figure.pg figcaption{position:static;font-size:12px;line-height:1.6;text-align:center;
+  background:#262d31;color:#d5ded9;padding:3px 10px;font-variant-numeric:tabular-nums}
 figure.pg.tome figcaption{background:#2f6f4e}
 .layer{position:absolute;inset:0;cursor:crosshair}
 .mk{position:absolute;border:2px solid #f5c451;background:rgba(245,196,81,.22);
@@ -1401,7 +1406,10 @@ _SURVEY_JS = """
       cap.textContent = "第 " + p.n + " 页";
       var layer = document.createElement("div");
       layer.className = "layer"; layer.dataset.layer = String(p.n);
-      fig.appendChild(img); fig.appendChild(cap); fig.appendChild(layer);
+      var surface = document.createElement("div");
+      surface.className = "slide-surface";
+      surface.appendChild(img); surface.appendChild(layer);
+      fig.appendChild(surface); fig.appendChild(cap);
       frag.appendChild(fig);
     });
     stage.innerHTML = ""; stage.appendChild(frag);
@@ -1413,7 +1421,7 @@ _SURVEY_JS = """
     curPage = n; rememberReader({page:n});
     var input = document.getElementById("pinput"); if (input) input.value = String(n);
     var f = figOf(n);
-    if (f) f.scrollIntoView({ behavior:"smooth", block:"start" });
+    if (f) f.scrollIntoView({ behavior:"instant", block:"start" });
     if (plain) restoreDraft();
     updateCtx();
   }
@@ -1783,8 +1791,7 @@ _SURVEY_JS = """
       return;
     }
     if (t.dataset && t.dataset.gopage !== undefined){
-      var f = figOf(parseInt(t.dataset.gopage, 10));
-      if (f) f.scrollIntoView({ behavior:"smooth", block:"start" });
+      jumpTo(parseInt(t.dataset.gopage, 10));
       return;
     }
     if (t.id === "savemk"){ commitEditor(); return; }
@@ -1820,7 +1827,7 @@ _SURVEY_JS = """
       save(); render(); toast("已清空第 " + pn + " 页的标记");
       return;
     }
-    if (t.id === "topbtn"){ window.scrollTo({ top:0, behavior:"smooth" }); return; }
+    if (t.id === "topbtn" && PAGES.length){ jumpTo(PAGES[0].n); return; }
   });
 
   document.addEventListener("keydown", function(e){
@@ -1846,7 +1853,7 @@ _SURVEY_JS = """
           updateCtx();
         }
       });
-    }, { rootMargin: "-45% 0px -50% 0px" });
+    }, { root: document.getElementById("scroller"), rootMargin: "-1px 0px -90% 0px" });
     PAGES.forEach(function(p){ var f = figOf(p.n); if (f) io.observe(f); });
   }
 
@@ -1902,7 +1909,7 @@ _SURVEY_JS = """
   // 跳到某个框并**闪一下**（「回去接着聊」用）
   function focusRect(pg, r){
     var f = figOf(pg);
-    if (f) f.scrollIntoView({ behavior:"smooth", block:"start" });
+    if (f) f.scrollIntoView({ behavior:"instant", block:"start" });
     if (!r || r.length < 4) return false;
     var want = markKey({ p: pg, r: r });
     var all = marks(), hit = -1;
@@ -2147,7 +2154,7 @@ _SURVEY_JS = """
     buildAll(); render(); watchScroll();
     // 对话恢复后使用它原来的页/框；普通提问只从当前页取框，避免选中别页旧框。
     updateCtx();
-    srvPing(function(){ if (SRV.on){ toast("已连上服务：标记会直接进账本");
+    srvPing(function(){ if (SRV.on){
     loadMarks(); loadLadder(); } });
     var search = document.getElementById("thread-search");
     var only = document.getElementById("thread-current-page");
@@ -2183,7 +2190,8 @@ _SURVEY_JS = """
 
 
 def build_survey(course_label: str, chapter: dict, pages: list[dict],
-                 html_name: str = "", lesson_id: str = "") -> str:
+                 html_name: str = "", lesson_id: str = "", *, course_url: str = "",
+                 related_links: str = "") -> str:
     """生成「过课件」页：翻页看原件 + 拖框标记 + 框上提问。
 
     这一页**不出题、不给答案、不提炼** —— 它的唯一目的是让你产生两种信号：
@@ -2220,15 +2228,17 @@ def build_survey(course_label: str, chapter: dict, pages: list[dict],
 <main id="main">
   <div class="bar">
     <span class="hint">第</span>
-    <input id="pinput" value="1" inputmode="numeric">
+    <input id="pinput" value="1" inputmode="numeric" aria-label="跳到第几页">
     <span class="hint">/ {len(plist)} 页</span>
-    <span class="hint">滚轮往下 · <b>拖个框就能问</b></span>
-    <button id="mkbtn" title="平板/触摸屏：先点这里，再用手指拖框（画完一个自动退出）">✍️ 标框</button>
-    <button id="clrpage">清空本页</button>
-    <button id="topbtn">回顶部</button>
-    <button id="expbtn">导出</button>
-    <a href="/_c/{quote(course_label, safe='')}">返回课程</a>
-    <a href="/_threads?course={quote(course_label, safe='')}">全部对话记录</a>
+    <button id="mkbtn" title="打开后，在课件上拖动以标记选区">标框提问</button>
+    <a href="{esc(course_url or '/_c/' + quote(course_label, safe=''))}">返回课程</a>
+    {related_links}
+    <details class="reader-tools"><summary>阅读工具</summary><div class="reader-menu">
+      <button id="topbtn">回顶部</button>
+      <button id="expbtn">导出</button>
+      <a href="/_threads?course={quote(course_label, safe='')}">全部对话记录</a>
+      <button id="clrpage">清空本页</button>
+    </div></details>
     <span id="srvbadge"></span>
   </div>
   <div class="scroller" id="scroller">
@@ -2256,10 +2266,11 @@ def build_survey(course_label: str, chapter: dict, pages: list[dict],
     </div>
     <div class="composer">
       {billing_ui.HTML}
+      <details id="ask-settings"><summary>提问设置</summary>
       <div class="composer-tools"><label for="q-mode">回答方式</label><select id="q-mode"><option value="explain">直接讲清楚</option><option value="practice">先给提示，让我试试</option></select></div>
       <div class="composer-tools"><label for="q-channel">AI 来源</label><select id="q-channel"><option value="default">跟随全库设置</option><option value="deepseek">DeepSeek API（按量计费）</option><option value="codex">GPT 订阅（自动）</option><option value="chatgpt">Plus 普通 Chat（手动导回）</option></select><a href="/_ai" target="_blank" rel="noopener">AI 设置</a>
         <select id="q-chat-task" aria-label="普通Chat任务" hidden><option value="explain">讲解与追问</option><option value="quiz">出一道自测题</option><option value="note">整理笔记草稿</option></select>
-        <button id="chatgpt-resume" type="button" hidden>继续上次交接</button></div>
+        <button id="chatgpt-resume" type="button" hidden>继续上次交接</button></div></details>
       <div class="lrow">
         <textarea id="qbox" rows="2" maxlength="4000" aria-label="向 AI 提问" placeholder="这里哪里没看懂？Enter 发送，Shift+Enter 换行"></textarea>
         <button id="qsend" class="primary">发送</button>

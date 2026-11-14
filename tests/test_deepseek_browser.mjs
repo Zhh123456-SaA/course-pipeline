@@ -28,7 +28,8 @@ try{
   await page.setViewportSize({width:1380,height:980});
   await page.goto(origin+'/_study/fixture/slides',{waitUntil:'networkidle'});
   assert.equal(await page.locator('#q-channel').inputValue(),'default');
-  assert.match(await page.locator('#q-channel option[value="default"]').innerText(),/DeepSeek API/);
+  await page.locator('#ask-settings>summary').click();
+  assert.match(await page.locator('#q-channel option[value="default"]').textContent(),/DeepSeek API/);
   await page.locator('#qbox').fill('Explain why x equals 2.');
   const responsePromise=page.waitForResponse(r=>r.url().endsWith('/api/ask'));
   await page.locator('#qsend').click();

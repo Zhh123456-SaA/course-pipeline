@@ -1,6 +1,16 @@
 """原件阅读器的阅读布局与大图窗；不保存内容，不调用模型。"""
 
 CSS = r'''
+.reader-tools{position:relative}
+.reader-tools>summary,#ask-settings>summary{cursor:pointer;color:#c4d9ca;font-size:13px;padding:8px 5px}
+.reader-menu{position:absolute;z-index:6;top:100%;right:0;display:grid;min-width:140px;padding:6px;
+ background:#20282b;border:1px solid #4d5e56;border-radius:8px;box-shadow:0 5px 15px #0005}
+.reader-menu>*{text-align:left;padding:8px 10px}
+.reader-menu button{background:transparent;border:0}
+.visual-tools{margin:8px 0}
+.visual-tools>summary{cursor:pointer;font-size:13px;color:#b9d5c5;padding:7px 0}
+#ask-settings .composer-tools{flex-wrap:wrap}
+.composer{overflow-y:auto;max-height:60%}
 main#main{min-height:0;overflow:hidden}
 aside#side{width:clamp(390px,36vw,540px);flex:0 0 clamp(390px,36vw,540px)}
 body.reader-wide aside#side{width:min(66vw,960px);flex-basis:min(66vw,960px)}
@@ -46,8 +56,9 @@ dialog#figure-reader{width:calc(100vw - 32px);max-width:1680px;height:calc(100dv
 #figure-notes ol{padding-left:22px}#figure-notes li{margin:14px 0}#figure-notes blockquote{font-size:13px;color:#b7c6c0;margin:8px 0;border-left:2px solid #7fc9a0;padding-left:10px}
 #figure-notes a{color:#9bdbba}#figure-status{padding:7px 16px;border-top:1px solid #3b4551;color:#b2bcc6;font-size:12px;flex:none}
 @media(max-width:760px){
+ #srvbadge[data-state="connected"]{display:none}
  .wrap{flex-direction:column;height:100dvh}
- main#main{height:40%;min-height:150px;flex:none}
+ main#main{height:45%;min-height:150px;flex:none}
  main#main .scroller{min-height:0;padding:12px 12px 24px}
  aside#side,body.reader-wide aside#side{width:100%;flex:1;min-height:0;border-left:0;border-top:1px solid #424d58}
  body.reader-wide main#main{display:none}

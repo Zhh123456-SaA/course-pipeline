@@ -827,16 +827,9 @@ class Handler(BaseHTTPRequestHandler):
         self._send(200, raw, ctype)
 
     def _home(self) -> None:
-        """学习工作台（首页）。数据全从账本现算，见 workbench 模块。
-
-        **状态显示只报探测到的事实**（评估 §03 P2）：AI 引擎走 engine.available()；
-        Anki 只在真有卡片时才探一次 127.0.0.1:8765 —— 没卡片就没必要探，
-        探不到也不编一句"可用"。
-        """
+        """续学、选课只需账本；服务状态按需在更多页探测。"""
         d = workbench.home_data(self.library_root)
-        anki = ui.anki_open() if d.get("cards") else None
-        ok, why = ui.engine_state()
-        body = workbench.render_home(d, anki=anki, engine_ok=ok, engine_why=why)
+        body = workbench.render_home(d)
         self._send(200, body.encode("utf-8"), "text/html; charset=utf-8")
 
     def _courses(self, filt: str = "", query: str = "") -> None:
@@ -949,6 +942,10 @@ class Handler(BaseHTTPRequestHandler):
             # 选择学习什么东西而不是全都要回归 DSH」）
             if path in ("/", "/index.html"):
                 return self._home()
+            if path == "/_more":
+                ok, why = ui.engine_state()
+                body = ui.tools_page(ok, why, ui.anki_open())
+                return self._send(200, body.encode("utf-8"), "text/html; charset=utf-8")
             if path in ('/api/study-video-media', '/api/study-video-frame'):
                 try:
                     return video_materials.send_asset(self, self.library_root,

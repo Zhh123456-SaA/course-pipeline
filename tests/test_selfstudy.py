@@ -124,7 +124,8 @@ class SelfStudyTests(unittest.TestCase):
         self.assertIn('study-note-save', html)
         self.assertIn('/assets/', html)
         data = W.home_data(self.lib)
-        self.assertIn('/_import', W.render_home(data))
+        self.assertIn('/_more', W.render_home(data))
+        self.assertIn('/_import', W.render_courses(data))
         self.assertIn('/_study/', W.render_course(data['courses'][0]))
         self.assertEqual(W._card_url(data['courses'][0]), '/_c/' + S.quote('自主学习', safe=''))
 

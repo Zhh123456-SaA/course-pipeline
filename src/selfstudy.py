@@ -186,14 +186,12 @@ def render_reader(lib: str, course: str, stem: str, lesson: str = '', *,
                 pass
         pages.append(row)
     # 沿用既有 survey 的身份，静态页与动态页看到同一组框选和对话。
-    body = lesson_html.build_survey(course, {'id': stem, 'label': stem}, pages,
-                                    html_name=stem, lesson_id=lesson)
     import exercises
-    nav = exercises.reader_nav(lib, course, stem, exercise)
-    if nav:
-        anchor = '<a href="/_c/' + quote(course, safe='') + '">返回课程</a>'
-        body = body.replace(anchor, nav + '\n    ' + anchor, 1)
-    return body
+    group = catalog.course_of(course, stem, rec.get('group'), catalog.load_config(lib))
+    course_url = '/_c/' + quote(course, safe='') + '/' + quote(group, safe='')
+    return lesson_html.build_survey(course, {'id': stem, 'label': stem}, pages,
+                                    html_name=stem, lesson_id=lesson, course_url=course_url,
+                                    related_links=exercises.reader_nav(lib, course, stem, exercise))
 
 
 def page_context(lib: str, payload: dict) -> tuple[Path, str, int, dict]:

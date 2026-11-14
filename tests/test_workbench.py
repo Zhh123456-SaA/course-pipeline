@@ -111,45 +111,20 @@ check("  没有学习记录时不硬编一个「继续」（专题还没开始�
 # ---------------------------------------------------------------- 3 渲染
 
 html = W.render_home(h)
-for needle, what in (("学习工作台", "标题"), ("继续上次", "继续那一块"),
-                     ("我的课程", "课程栏"), ("专题学习", "专题栏"),
-                     ("复习出口", "复习栏"), ("#p56", "继续的链接"),
-                     ("/_c/%E7%94%9F%E7%89%A9", "课程卡链接")):
-    check(f"★ 首页有{what}", needle in html)
-check("★ 首页是书架式：学科书架 + 课程书 + 进度条",
-      'class="shelf"' in html and 'class="book"' in html
-      and "学习痕迹 2/132 页" in html and "我的书架" in html)
-check("★ 两个新入口分得开（导入课件 / AI 生成课程）",
-      'href="/_import"' in html and 'href="/_generate"' in html
-      and "导入课件 · 边看边问" in html and "AI 生成新课程" in html)
-check("★ 课程书卡片上带 AI 对话统计（按课件管理的入口）",
-      "💬 2 段对话" in html)
-check("★ 没有把页数占比说成掌握度（进度旁边写明「不是掌握度」）",
-      "不是掌握度" in html or "不等于掌握度" in html)
-
-# --- P0-1：首屏每个出口都得真的点得动（老版本复习块是个静态 div）---
-check("★ 复习出口是真链接（老版本写着「打开 Anki 复习」却点不动）",
-      '<a class="btn ghost" href="/_m">打开错题本 →</a>' in html)
-check("  四栏导航都在首屏（工作台 / 我的课程 / 专题学习 / 错题与复习）",
-      all(f'href="{_h}"' in html for _k, _t, _h, _i in ui.NAV))
-check("  不再有「打开 Anki 复习」这种点了没反应的按钮",
-      "打开 Anki 复习" not in html)
-check("  工作台写明「我们没有网页内的间隔重复」（已定：不做 SRS）",
-      "不做 SRS" in html)
-
-# --- P0-3：空状态说人话 ---
-_blank = W.render_home({"courses": [], "topics": [], "cards": 0,
-                        "resume": None, "mistakes": {}})
-check("★ 空库不再写「把讲义拖进来就会出现在这里」（真实流程不是拖拽）",
-      "拖进来就会出现" not in _blank)
-check("★ 空库给的是**真的下一步**（放进 source/ + 跑哪条命令）",
-      "source" in _blank and "run.py --course" in _blank, _blank[:120])
-check("  没有专题时给一句人话（不是空白栏）", "还没有专题" in _blank)
-_nolesson = W.render_home(
-    {"courses": [dict(d["courses"][0], lessons=[])], "topics": [],
-     "cards": 0, "resume": None, "mistakes": {}})
-check("★ 有账本但没课页：可直接阅读，并有主动导入入口",
-      "可直接过课件" in _nolesson and '/_import' in _nolesson and '/_c/' in _nolesson)
+for needle in ('<h1 class="desk-h1">学习台</h1>', "继续上次", "我的课程", "#p56",
+               '/_c/%E7%94%9F%E7%89%A9', 'class="study-card"', "学习痕迹 2/132 页"):
+    check(f"首页能续学或选课：{needle}", needle in html)
+check("首页只有一个主要行动", html.count('class="desk-primary"') == 1)
+check("课程和专题均有真实入口", '/_t/' in html and 'href="/_c"' in html)
+check("学习痕迹的口径清楚", "不等于掌握度" in html)
+check("低频工具集中在更多页", 'href="/_more"' in html
+      and all(f'href="{href}"' in ui.tools_page() for href in ('/_import', '/_generate', '/_ai', '/_threads')))
+check("复习能打开错题本", 'href="/_m"' in html)
+_blank = W.render_home({"courses": [], "topics": [], "cards": 0, "resume": None, "mistakes": {}})
+check("空库直接导入第一份材料", 'class="desk-primary" href="/_import"' in _blank)
+_nolesson = W.render_home({"courses": [dict(d["courses"][0], lessons=[])], "topics": [],
+                          "cards": 0, "resume": None, "mistakes": {}})
+check("已有材料但无记录时去选课", 'class="desk-primary" href="/_c"' in _nolesson and '/_c/' in _nolesson)
 
 # --- P1-1：卡片第一层是行动，统计退到第二层 ---
 _card = W.card_html(d["courses"][0])
@@ -167,24 +142,17 @@ check("  课程名/路径里的尖括号会被转义（不把用户的东西当 
            "cards": 0, "resume": None, "mistakes": {}}))
 
 cp = W.render_course(d["courses"][0])
-check("★ 课程页：行动在前 + 家底在后 + 各节课页入口 + 能回工作台",
-      "开始学" in cp and "这门课的家底" in cp and "过课件" in cp
-      and "先问后看" in cp and '<a href="/">工作台</a>' in cp)
-check("  课页列表里过课件排最前（那是最常用的入口）",
-      cp.index("过课件") < cp.index("先问后看"))
-check("★ 课页入口用**行为描述**，不是只报文件名（评估 §04）",
-      "翻页看原件" in cp and "先自己回忆" in cp)
-check("  家底排在行动后面（统计是次级信息）",
-      cp.index("开始学") < cp.index("这门课的家底"))
-check("  家底那一段不出现百分比（不拿页数占比冒充掌握率）",
-      "%" not in cp.split("这门课的家底")[1])
+check("学科页先列课程，再按需展开教材", 'class="study-card"' in cp and '按教材查看全部课页' in cp
+      and '学习记录' in cp and 'href="/_c"' in cp)
+check("历史课型和学习方式仍在原学科", '过课件' in cp and '先问后看' in cp
+      and '翻页看原件' in cp and '先自己回忆' in cp)
+check("课程优先于统计和记录", cp.index('class="study-card"') < cp.index('<summary>学习记录'))
 
 # _c / _t 两个列表页（四栏导航的落点）
 _ci = W.render_courses(d, "", "", engine_ok=False)
 check("★ 我的课程页有服务端筛选（链接 + ?f=，关掉 JS 也能用）",
       'href="/_c?f=pending"' in _ci and 'class="chip"' in _ci)
-check("  引擎不可用时页面照样打得开（只是状态写「不可用」）",
-      "AI 引擎：不可用" in _ci)
+check("引擎不可用也能浏览课程", '<h1>课程库</h1>' in _ci and 'href="/_more"' in _ci)
 check("★ 搜索走 URL（?q=），不是前端过滤",
       'action="/_c"' in _ci and 'name="q"' in _ci)
 check("  搜索真能筛：按课名过滤",
@@ -311,7 +279,7 @@ shutil.rmtree(LIB2, ignore_errors=True)
 
 # ---------------------------------------------------------------- 5 极端情况
 
-check("  空库不炸", "工作台" in W.render_home(W.home_data(LIB + "-不存在")))
+check("  空库不炸", "导入第一份课件" in W.render_home(W.home_data(LIB + "-不存在")))
 _w(f"{LIB}/坏账本/.ledger/kcs.json", "{ 这不是 json")          # 语法坏的
 _wj(f"{LIB}/坏账本2/.ledger/kcs.json", ["不是对象"])            # 合法 JSON 但不是对象
 check("★ 坏账本不炸（工作台不能因为一门课的数据烂掉就打不开）",

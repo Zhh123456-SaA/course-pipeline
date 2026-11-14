@@ -143,7 +143,7 @@ check("★ 每条能跳回它自己那门课的错题本（跨课程时不至于
 check("★ 页面带统一导航（四栏都是真链接，关掉 JS 也能走）",
       all(f'<a class="nav" href="{h}"' in ALL
           for _k, _t, h, _i in [("", "", "/", ""), ("", "", "/_c", ""),
-                                ("", "", "/_t", ""), ("", "", "/_m", "")]))
+                                ("", "", "/_more", ""), ("", "", "/_m", "")]))
 check("  全库那一本的筛选链接指向 /_m（不是 /_m/空）",
       'href="/_m?f=due"' in ALL, ALL[ALL.find("chips"):ALL.find("chips") + 200])
 
@@ -210,11 +210,10 @@ def _with_mistakes(records: bool) -> str:
 
 
 HOME_Y = _with_mistakes(True)
-check("★ 首页课程卡片上加了「❌ 错题 N 条（M 待补 / K 到期）」（Q7）",
-      "❌ 错题 2 条" in HOME_Y and "待补" in HOME_Y and "到期" in HOME_Y,
-      HOME_Y[HOME_Y.find("❌"):HOME_Y.find("❌") + 80].replace("\n", " "))
+check("首页只给真实的到期错题入口", 'href="/_m?f=due"' in HOME_Y
+      and "有 1 道错题到期" in HOME_Y and HOME_Y.count('class="desk-review-link"') == 1)
 HOME_N = _with_mistakes(False)
-check("★ 没有错题的课不加那一行（不给每张卡加噪音）", "❌ 错题" not in HOME_N)
+check("空错题本不占首页", 'class="desk-review-link"' not in HOME_N)
 _stats = W.course_stats(os.path.join(ROOT, "首页库有"), "某课")
 check("  计数从账本现算（course_stats 里带 mistakes）",
       _stats["mistakes"]["n"] == 2 and _stats["mistakes"]["due"] == 1
@@ -303,7 +302,7 @@ try:
           code == 200 and "还没有错题" in body, str(code))
     code, body = get("/")
     check("  首页上也有错题那一行（真起服务时）",
-          code == 200 and "❌ 错题" in body, str(code))
+          code == 200 and 'class="desk-review-link"' in body, str(code))
 finally:
     httpd.shutdown()
     httpd.server_close()

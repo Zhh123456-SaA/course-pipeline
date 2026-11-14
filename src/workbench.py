@@ -22,6 +22,8 @@ import urllib.parse
 
 import catalog
 import conversations
+import desk_home
+import selfstudy
 import exercises
 import extsources
 import mistakes
@@ -56,10 +58,6 @@ EVENT_LABEL = {
     "card": "出了卡片",
     "mistake": "记了错题",
 }
-
-#: 复习出口里 Anki 那段 —— **不假装**有网页内的间隔重复
-ANKI_NOTE = "间隔重复交给 Anki（它干了十几年了，我们不重造）"
-
 
 def _do_phrase(kind: str, page: int = 0, unit: str = "页") -> str:
     """「上次动手」的人话。**带得动位置就带上** —— 自评/作答/交设计没有页码，
@@ -275,6 +273,8 @@ def _traces_of(cdir: str, src_recs: dict, study_data: dict,
         if pg:
             trace["pages"].add(pg)
         trace["mistakes"] += 1
+        if rec.get("pending") or rec.get("due") or rec.get("state") == "待确认":
+            trace["needs_review"] = True
         _bump(trace, rec.get("at"), "mistake")
 
     # ⑥ 对话段：threads_of 的口径（同一 tid 的来回拼回一段）
@@ -378,6 +378,7 @@ def course_stats(library_root: str, course: str) -> dict:
             "annotations": _int(trace["annotations"]),
             "cards": _int(trace["cards"]),
             "mistakes": _int(trace["mistakes"]),
+            "needs_review": bool(trace.get("needs_review")),
             "last_at": str(trace["last_at"] or ""),
             "last_kind": str(trace["last_kind"] or ""),
             "last_chat": {
@@ -393,6 +394,13 @@ def course_stats(library_root: str, course: str) -> dict:
             "exercises": exercise_sets.get(stem, {}),
             "url": courseware_url(course, course_name, stem),
         }
+        static = next((one for one in row["lessons"] if one["mode"] == "survey"), None)
+        if os.path.isfile(os.path.join(led, "pages", stem + ".json")):
+            row["readable_url"] = row["reader_url"]
+        elif static:
+            row["readable_url"] = "/c/%s/lessons/%s" % (_q(course), _q(static["file"]))
+        else:
+            row["readable_url"] = ""
         row["continue_url"] = row["url"]
         if last_chat:
             row["continue_url"] = conversations.reader_link(
@@ -432,6 +440,7 @@ def course_stats(library_root: str, course: str) -> dict:
             "notes": sum(_int(s.get("notes")) for s in sources),
             "annotations": sum(_int(s.get("annotations")) for s in sources),
             "mistakes": sum(_int(s.get("mistakes")) for s in sources),
+            "needs_review": any(s.get("needs_review") for s in sources),
             "last_at": str(latest.get("last_at") or ""),
             "last_kind": str(latest.get("last_kind") or ""),
             "last_source": str(latest.get("stem") or ""),
@@ -649,11 +658,6 @@ def study_reader_url(course: str, stem: str) -> str:
     return "/_study/%s/%s" % (_q(course), _q(stem))
 
 
-def _short(text: object, n: int = 18) -> str:
-    value = re.sub(r"\s+", " ", str(text if text is not None else "")).strip()
-    return value if len(value) <= n else value[:n] + "…"
-
-
 def _when(value: object) -> str:
     """账本时间是 `YYYY-MM-DD HH:MM` 或 ISO；只取到分钟给人看。"""
     text = conversations.time_key(str(value or ""))
@@ -668,153 +672,20 @@ def _progress_or_start(touched: int, total: int, *, label: str = "学习痕迹")
     return ui.progress_html(touched, total, label=label)
 
 
-def _cover(key: object) -> str:
-    return ui.cover_style(key)
-
-
-# ---------------------------------------------------------------- 书架 / 书卡
-
 def _book_html(item: dict) -> str:
-    kind = item.get("kind")
-    if kind == "topic":
-        stat = item["stat"]
-        meta = stat.get("meta") or {}
-        generated = bool(meta.get("generated"))
-        title = item["name"]
+    name, subject = item["name"], item["subject"]
+    stat = item["stat"]
+    if item.get("kind") == "topic":
         units = len(stat.get("units") or [])
-        done = _int(stat.get("units_done"))
-        label = "AI 生成课程" if generated else "专题"
-        bits = ["%d 单元" % units]
-        if units:
-            bits.append("已交设计 %d/%d" % (done, units))
-        if stat.get("threads"):
-            bits.append("对话 %d 段" % stat["threads"])
-        prog = (_progress_or_start(done, units, label="已交设计")
-                if units else '<span class="hint">还没有单元</span>')
-        foot = []
-        if stat.get("turns"):
-            foot.append("💬 %d 轮 AI 对话" % stat["turns"])
-        if stat.get("last_at"):
-            foot.append("上次 %s" % _when(stat["last_at"]))
-        if not foot:
-            foot.append("还没有学习记录")
-        return ('<a class="book" href="/_t/%s" %s>'
-                '<span class="bk"><span class="book-kicker">%s</span>'
-                '<span class="book-title">%s</span>'
-                '<span class="book-meta">%s</span>'
-                '%s<span class="book-foot">%s<span class="spacer"></span>'
-                '<span class="book-badge">%s</span></span></span></a>'
-                % (_q(stat["name"]), _cover(title), ui.esc(label), ui.esc(title),
-                   ui.esc(" · ".join(bits)), prog, ui.esc(" · ".join(foot)), ui.esc(label)))
-
+        return desk_home.book_card(title=name, subject=subject, href="/_t/" + _q(stat["name"]),
+                                   meta=f"{units} 个单元", touched=stat.get("units_done") or 0,
+                                   total=units, topic=True)
     group = item.get("group") or {}
-    stat = item.get("stat") or {}
-    name = item["name"]
-    pages = _int(group.get("pages"))
-    touched = _int(group.get("trace_pages"))
-    cw = len(group.get("sources") or [])
-    if not cw and stat.get("pages"):
-        pages, touched = _int(stat.get("pages")), _int(stat.get("trace_pages"))
-        cw = len(stat.get("courseware") or [])
-    bits = []
-    if cw:
-        bits.append("%d 份课件" % cw)
-    if pages:
-        bits.append("%d 页" % pages)
-    if group.get("kcs"):
-        bits.append("%d 个知识点" % _int(group["kcs"]))
-    if group.get("lessons"):
-        bits.append("%d 节课页" % _int(group["lessons"]))
-    prog = _progress_or_start(touched, pages)
-    foot = []
-    if not (stat.get("lessons") or []) and pages:
-        foot.append("可直接过课件 · 框选问 AI")
-    if group.get("threads"):
-        foot.append("💬 %d 段对话" % _int(group["threads"]))
-    if group.get("mistakes"):
-        foot.append("❌ %d 条错题" % _int(group["mistakes"]))
-    if group.get("last_at"):
-        foot.append("上次 %s" % _when(group["last_at"]))
-    if not foot:
-        foot.append("还没开始" if cw else "还没导入课件")
-    badge = "课程" if cw else "待准备"
-    href = (course_group_url(item["subject"], name) if cw
-            else subject_url(item["subject"]))
-    return ('<a class="book" href="%s" %s>'
-            '<span class="bk"><span class="book-kicker">课程</span>'
-            '<span class="book-title">%s</span>'
-            '<span class="book-meta">%s</span>'
-            '%s<span class="book-foot">%s<span class="spacer"></span>'
-            '<span class="book-badge">%s</span></span></span></a>'
-            % (href, _cover(item["subject"] + "/" + name),
-               ui.esc(name), ui.esc(" · ".join(bits) or "还没有课件"), prog,
-               ui.esc(" · ".join(foot)), badge))
-
-
-def _shelf_html(shelf: dict, *, limit: int = 0) -> str:
-    items = list(shelf.get("courses") or []) + list(shelf.get("topics") or [])
-    if limit:
-        items = items[:limit]
-    books = "".join(_book_html(item) for item in items)
-    if not books:
-        return ""
-    n_courses = len(shelf.get("courses") or [])
-    n_topics = len(shelf.get("topics") or [])
-    bits = []
-    if n_courses:
-        bits.append("%d 门课程" % n_courses)
-    if n_topics:
-        bits.append("%d 个专题" % n_topics)
-    if shelf.get("courseware"):
-        bits.append("%d 份课件" % shelf["courseware"])
-    if shelf.get("pages"):
-        bits.append("%d 页" % shelf["pages"])
-    if shelf.get("threads"):
-        bits.append("%d 段对话" % shelf["threads"])
-    more = ""
-    if shelf.get("courses") and shelf["subject"] not in ("专题", "AI 生成课程"):
-        more = '<a class="more" href="%s">学科详情 →</a>' % subject_url(shelf["subject"])
-    elif shelf.get("topics"):
-        more = '<a class="more" href="/_t">专题列表 →</a>'
-    return ('<section class="shelf"><div class="shelf-head"><h3>%s</h3>'
-            '<span class="meta">%s</span>%s</div>'
-            '<div class="shelf-row">%s</div><div class="shelf-board" aria-hidden="true"></div>'
-            '</section>'
-            % (ui.esc(shelf.get("title") or shelf["subject"]),
-               ui.esc(" · ".join(bits)), more, books))
-
-
-def _shelves_html(d: dict, *, limit: int = 0) -> str:
-    shelves = d.get("shelves") or _build_shelves(d)
-    return "".join(_shelf_html(s, limit=limit) for s in shelves)
-
-
-def _entries_html() -> str:
-    """两个入口必须一眼分得开：导入课件答疑 / AI 生成新课程。"""
-    return (
-        '<div class="entries">'
-        '<a class="entry import" href="/_import">'
-        '<span class="eic"><svg><use href="#i-import"/></svg></span>'
-        '<span><b>导入课件 · 边看边问</b>'
-        '<small>有现成讲义（PDF / PPTX / Word）→ 上传后翻页、框选、问 AI、写笔记。'
-        '只在本机提取文字和页图，不调用 AI。</small></span>'
-        '<span class="go">→</span></a>'
-        '<a class="entry generate" href="/_generate">'
-        '<span class="eic"><svg><use href="#i-spark"/></svg></span>'
-        '<span><b>AI 生成新课程</b>'
-        '<small>没有讲义？给学科 / 课程名 / 目标，让聪明的模型生成单元骨架。'
-        '需要先配置模型接口；没配置会写清缺什么。</small></span>'
-        '<span class="go">→</span></a></div>')
-
-
-def _stats_strip(d: dict) -> str:
-    t = d.get("totals") or {}
-    cards = [("学科", t.get("subjects")), ("课程", t.get("courses")),
-             ("课件", t.get("courseware")), ("页", t.get("pages")),
-             ("对话段", t.get("threads"))]
-    return '<div class="stats">%s</div>' % "".join(
-        '<div class="stat"><b class="num">%s</b><span>%s</span></div>'
-        % (ui.esc(v if v is not None else 0), ui.esc(k)) for k, v in cards)
+    rows = group.get("sources") or []
+    href = course_group_url(subject, name) if rows else subject_url(subject)
+    return desk_home.book_card(title=name, subject=subject, href=href,
+                               meta=f"{len(rows)} 份课件" if rows else "课程资料",
+                               touched=_int(group.get("trace_pages")), total=_int(group.get("pages")))
 
 
 # ---------------------------------------------------------------- 兼容：老卡片
@@ -908,10 +779,6 @@ def card_html(c: dict) -> str:
 
 # ---------------------------------------------------------------- 准备说明
 
-def _needs_prepare(rows: list[dict]) -> bool:
-    return any(not c["lessons"] and c.get("kind") != "topic" for c in rows)
-
-
 def prepare_html(course: str = "") -> str:
     """「怎么把课弄进来」——**真的下一步**，不是「拖进来就会出现」。"""
     name = course or "课程名"
@@ -991,16 +858,34 @@ def _resume_of(c: dict) -> dict:
     return r
 
 
+def _resume_preview(library_root: str, course: str, stem: str, page: int) -> str:
+    """取书签原页的本地图片，无法读取时使用书封。"""
+    try:
+        root, rec, data = selfstudy.source(library_root, course, stem)
+        image = next((p.get("image") for p in data.get("pages") or []
+                      if isinstance(p, dict) and _int(p.get("no")) == page), None)
+        slug = rec.get("slug")
+        if not all(isinstance(s, str) and s and os.path.basename(s) == s
+                   and s not in (".", "..") for s in (slug, image)):
+            return ""
+        if selfstudy.contained(root / "assets", slug, image).is_file():
+            return "/assets/%s/%s/%s" % (_q(course), _q(slug), _q(image))
+    except (OSError, ValueError, TypeError, AttributeError):
+        pass
+    return ""
+
+
 def home_data(library_root: str) -> dict:
-    """工作台第一屏要的全部数据（**从账本现算**，不缓存）。"""
+    """以最近一次有时间戳的学习事件生成书签。"""
     data = scan(library_root)
     data["mistakes"] = mistakes.counts(library_root)
-    best = None
-    for c in data["courses"] + data["topics"]:
-        if c["last_at"] and (best is None or conversations.time_key(c["last_at"])
-                             > conversations.time_key(best["last_at"])):
-            best = c
-    data["resume"] = _resume_of(best) if best else None
+    best = max((c for c in data["courses"] + data["topics"] if c["last_at"]),
+               key=lambda c: conversations.time_key(c["last_at"]), default=None)
+    resume = _resume_of(best) if best else None
+    if resume and resume["kind"] == "course" and resume["anchor"]:
+        stem = study.stem_of(best.get("last_lesson") or "")
+        resume["preview_url"] = _resume_preview(library_root, best["name"], stem, resume["page"])
+    data["resume"] = resume
     return data
 
 
@@ -1018,132 +903,21 @@ def _lesson_row(course: str, one: dict) -> str:
                ui.esc(tag), small))
 
 
-def _head(title: str, lead: str) -> str:
-    return ('<h1>%s</h1><p class="lead">%s</p>'
-            % (ui.esc(title), ui.esc(lead)))
-
-
 # ---------------------------------------------------------------- 首页
-
-def _hero_resume(d: dict) -> str:
-    r = d.get("resume")
-    if not r:
-        return ('<section class="hero bookmark"><span class="kicker">继续上次</span>'
-                '<h2>还没有学习记录</h2>'
-                '<p class="lead">下面挑一本书开始；学过一次之后，'
-                '这里会记住你停在哪一页、哪一段对话。</p>'
-                '<div class="actions"><a class="btn" href="/_c">去书架挑一门 →</a>'
-                '<a class="link" href="/_threads">看旧对话</a></div></section>')
-    if r["kind"] == "topic":
-        where = ("%s %s" % (r["unit"], r["unit_label"])).strip() or "专题首页"
-        title = "%s · %s" % (ui.esc(r["course"]), ui.esc(where))
-    else:
-        bits = [r.get("group") or r["course"]]
-        if r.get("lesson_title") and r["lesson_title"] not in bits:
-            bits.append(r["lesson_title"])
-        if r["page"]:
-            bits.append("第 %d 页" % r["page"])
-        title = " · ".join(ui.esc(x) for x in bits)
-    note = "上次%s：%s" % (r["what"], ui.esc(r["at"]))
-    if r.get("lesson_title"):
-        note += " · %s" % ui.esc(r["lesson_title"])
-    if not r.get("anchor") and r["kind"] != "topic":
-        note += " · 这条记录没有页码，只能回到课页"
-    return ('<section class="hero bookmark"><span class="kicker">继续上次</span>'
-            '<h2>%s</h2><p class="lead">%s</p>'
-            '<div class="actions"><a class="btn" href="%s">继续学习 →</a>'
-            '<a class="link" href="/_c">看看其他书</a></div></section>'
-            % (title, note, ui.esc(r["url"])))
-
-
-def _hero_todo(d: dict) -> str:
-    """首屏第二格：「需要你处理的事」。没有就说没有 —— 不编一个 0 条的任务。"""
-    mk = d.get("mistakes") or {}
-    if mk.get("n"):
-        bits = []
-        if mk.get("wait_confirm"):
-            bits.append("%d 待确认" % mk["wait_confirm"])
-        if mk.get("pending"):
-            bits.append("%d 待补" % mk["pending"])
-        if mk.get("due"):
-            bits.append("%d 到期" % mk["due"])
-        return ('<section class="hero todo"><span class="kicker">需要你处理</span>'
-                '<h2>❌ 错题 %d 条</h2><p class="lead">%s</p>'
-                '<div class="actions"><a class="btn gold" href="/_m">去处理 →</a>'
-                '<a class="link" href="/_m?f=due">只看到期的</a></div></section>'
-                % (mk["n"], ui.esc(" · ".join(bits)) if bits else "在错题本里过一遍"))
-    return ('<section class="hero"><span class="kicker">需要你处理</span>'
-            '<h2>没有待处理的错题</h2>'
-            '<p class="lead">自测时点「❌ 不会」或「🤔 不确定」的题'
-            '会自动进错题本。</p>'
-            '<div class="actions"><a class="btn ghost" href="/_m">打开错题本 →</a>'
-            '</div></section>')
-
-
-def _review_panel(d: dict, *, anki: bool | None) -> str:
-    mk = d.get("mistakes") or {}
-    left = ('<div class="card"><span class="kicker">错题</span><h3>%s</h3>'
-            '<p class="lead">待确认 / 待补 / 到期 / 已做对 —— 四个筛选用的是'
-            '同一套服务端口径，页面上写的就是账本里算的。</p>'
-            '<div class="actions" style="margin-top:12px">'
-            '<a class="btn ghost" href="/_m">打开错题本 →</a></div></div>'
-            % ("%d 条在错题本里" % mk["n"] if mk.get("n") else "错题本是空的"))
-    cards = int(d.get("cards") or 0)
-    if cards:
-        if anki is True:
-            st = ('<p class="lead">Anki 已打开（AnkiConnect 在 127.0.0.1:8765）。'
-                  '推进去：<code>python run.py --course &lt;课&gt; cards --sync</code>'
-                  '</p>')
-        elif anki is False:
-            st = ('<p class="lead">Anki 现在没开 —— 卡片仍然导出了，'
-                  '也可以手工导入 TSV。</p>')
-        else:
-            st = ""
-        body = ('<h3>%d 张卡片</h3><p class="lead">%s。</p>%s'
-                '<p class="hint">工作台不内置间隔重复（已定：不做 SRS）。</p>'
-                % (cards, ANKI_NOTE, st))
-    else:
-        body = ('<h3>还没有卡片</h3><p class="lead">学过一轮、AI 给过完整讲解'
-                '之后会自动出卡。</p>')
-    return ('<h2>🔁 复习出口</h2><div class="grid2">%s'
-            '<div class="card"><span class="kicker">Anki 卡片</span>%s</div></div>'
-            % ("".join(left), body))
-
 
 def render_home(d: dict, *, anki: bool | None = None,
                 engine_ok: bool | None = None, engine_why: str = "") -> str:
-    """第一屏：书签 / 书架 / 两个新入口 / 复习出口。"""
-    shelves = d.get("shelves")
-    if not shelves:
-        shelves = _build_shelves(d)
-        d = dict(d, shelves=shelves, totals=_totals_of(d, shelves))
-    out = ['<div class="pagehead"><span class="kicker">学习工作台</span>',
-           _head("我的书架", "上次停在哪一页、接下来点哪本书 —— 都在这一页。"),
-           _issues_html(d),
-           '<div class="actions" style="margin-top:12px">'
-           '<a class="btn ghost" href="/_c">查看全部课程</a>'
-           '<a class="btn ghost" href="/_threads">对话记录</a></div></div>',
-           '<div class="grid2" style="margin-top:20px">',
-           _hero_resume(d), _hero_todo(d), "</div>",
-           _stats_strip(d),
-           '<p class="hint">进度条 = 有动手痕迹的页 / 总页数（提问 / 标记 / 笔记 / '
-           '批注 / 错题 / 卡片），不等于掌握度。</p>',
-           _entries_html()]
-    if shelves:
-        out.append('<h2>📚 书架<span class="more"><a href="/_c">我的课程 →</a></span></h2>')
-        out.append(_shelves_html(d))
-        if _needs_prepare(d.get("courses") or []):
-            out.append(prepare_html())
-    else:
-        out.append('<h2>📚 书架</h2>')
-        out.append(prepare_html())
-        out.append('<p class="hint">还没有专题；没有课件也可以让 AI 生成一门课程。</p>')
-    out.append(_review_panel(d, anki=anki))
-    out.append(ui.footer("<span>没有缓存：每次打开都从账本现算</span>"))
-    mk = d.get("mistakes") or {}
-    return ui.page("我的书架", "shelf", "".join(out), crumb="书架",
-                   engine_ok=engine_ok, engine_why=engine_why, anki=anki,
-                   review_count=int(mk.get("pending") or 0) + int(mk.get("due") or 0))
+    shelves = d.get("shelves") or _build_shelves(d)
+    items = [item for shelf in shelves for key in ("courses", "topics") for item in shelf[key]]
+    items.sort(key=lambda item: conversations.time_key(
+        (item.get("group") or item["stat"]).get("last_at") or ""), reverse=True)
+    cards = [_book_html(item) for item in items[:4]]
+    topics_only = bool(cards) and not any(shelf["courses"] for shelf in shelves)
+    body = desk_home.home_body(d.get("resume"), cards, issues_html=_issues_html(d),
+                               review_counts=d.get("mistakes"), topics_only=topics_only)
+    if any(_int((item.get("group") or {}).get("trace_pages")) for item in items[:4]):
+        body += '<p>' + ui.note_progress() + '</p>'
+    return ui.page("学习台", "shelf", body, css=desk_home.CSS)
 
 
 # ---------------------------------------------------------------- 学科页 / 课程页 / 课件页
@@ -1172,8 +946,9 @@ def _books_html(course: str, c: dict) -> str:
 def _source_html(course: str, s: dict) -> str:
     head = ('📄 %s <span class="pill">%d 页课件</span>'
             % (ui.esc(s["stem"]), s["pages"]))
-    direct = ('<a class="btn" href="%s">过课件 · 框选问 AI · 写笔记 →</a>'
-              % study_reader_url(course, s["stem"]))
+    url = s.get("readable_url", study_reader_url(course, s["stem"]))
+    direct = ('<a class="btn" href="%s">过课件 · 框选问 AI · 写笔记 →</a>' % ui.esc(url)
+              if url else selfstudy_ui.import_link(course, s.get("course") or ""))
     n = len(s["lessons"])
     if not n:
         return ('<div class="card" style="margin:9px 0">%s<p>%s</p>'
@@ -1249,126 +1024,78 @@ def _thread_html(t: dict, *, course: str, subject: str = "") -> str:
 
 
 def render_subject(c: dict, *, engine_ok: bool | None = None) -> str:
-    """学科页：一本书的封面 + 下面几门课程 + 全部课件入口。"""
-    name = c["name"]
-    out = ['<div class="crumbline"><a href="/">工作台</a> / 书架 / %s</div>' % ui.esc(name),
-           '<div class="subjecthead"><span class="icon">📚</span><div>',
-           _head(name, "按课程分开看；每本书下面才是课件与 AI 对话。"),
-           '</div></div>',
-           '<div class="actions" style="margin:14px 0">'
-           + selfstudy_ui.import_link(name)
-           + ('<a class="btn ghost" href="%s">对话记录</a>'
-              '<a class="btn ghost" href="/_generate">AI 生成新课程</a></div>'
-              % conversations.history_link(name)),
-           '<div class="stats"><div class="stat"><b class="num">%d</b><span>课程</span></div>'
-           '<div class="stat"><b class="num">%d</b><span>课件</span></div>'
-           '<div class="stat"><b class="num">%d</b><span>页</span></div>'
-           '<div class="stat"><b class="num">%d</b><span>对话段</span></div></div>'
-           % (len(c.get("groups") or []) if c.get("groups") else 1,
-              len(c.get("courseware") or []), c["pages"], c["threads"])]
-    if c.get("groups"):
-        out.append('<h2>📖 课程<span class="pill">按课件名 / 教材名自动分开</span></h2>')
-        out.append('<div class="shelf-row">%s</div><div class="shelf-board" aria-hidden="true"></div>'
-                   % "".join(_book_html({"kind": "course", "subject": name,
-                                         "name": g["name"], "group": g, "stat": c})
-                             for g in c["groups"]))
-    out.append('<h2>📖 开始学</h2>')
-    if c["lessons"] or c.get("courseware") or c.get("books") or c.get("ungrouped_sources"):
-        out.append(_books_html(name, c))
-    else:
+    """先选课程；已有教材、旧课页和对话也可从这里找回。"""
+    name, groups = c["name"], c.get("groups") or []
+    out = ['<div class="crumbline"><a href="/_c">课程库</a> / 学科</div>',
+           '<div class="directory-head"><h1>%s</h1>%s</div>'
+           % (ui.esc(name), selfstudy_ui.import_link(name))]
+    if groups:
+        out.append('<h2>课程</h2><div class="desk-course-grid">')
+        out.extend(_book_html({"name": g["name"], "subject": name, "group": g, "stat": c})
+                   for g in groups)
+        out.append('</div><p>' + ui.note_progress() + '</p>')
+    material = _books_html(name, c)
+    if material:
+        if groups:
+            out.append('<details class="fold"><summary>按教材查看全部课页</summary>'
+                       + material + '</details>')
+        else:
+            out.append('<h2>开始学</h2>' + material)
+    elif not groups:
         out.append(prepare_html(name))
-    mk = c.get("mistakes") or {}
-    if mk.get("n"):
-        out.append('<a class="card" href="/_m/%s" style="display:block;color:inherit">'
-                   '<h3>❌ 我的错题 %d 条</h3>'
-                   '<p class="lead">待确认 %d · 待补 %d · 到期 %d · 已复做做对 %d</p>'
-                   '</a>' % (_q(name), mk["n"], mk["wait_confirm"], mk["pending"],
-                             mk["due"], mk["mastered"]))
-    else:
-        out.append('<div class="card"><h3>❌ 我的错题</h3>'
-                   '<p class="lead">这门课还没有错题 —— 自测时点「❌ 不会」'
-                   '或「🤔 不确定」会自动进来。</p></div>')
-    out.append('<h2>💬 最近对话</h2>')
-    out.append(_recent_chat_html(c))
-    out.append('<h2>📊 这门课的家底</h2><div class="card"><p class="lead">%s</p>'
-               '<p class="hint">这些是账本里的原始计数，不是"掌握度" —— '
-               '进度只按「有动手痕迹的页」算。</p></div>'
-               % ui.esc(_course_stat(c)))
-    out.append(ui.footer())
-    return ui.page(name, "courses", "".join(out), crumb=name, engine_ok=engine_ok)
+    out.append('<details class="fold"><summary>学习记录</summary>')
+    out.append('<p>' + ui.esc(_course_stat(c)) + '</p>')
+    out.append('<p><a href="/_m/%s">本学科错题</a> · <a href="%s">对话记录</a></p>'
+               % (_q(name), ui.esc(conversations.history_link(name))))
+    if c.get("recent_threads"):
+        out.append(_recent_chat_html(c))
+    out.append('</details>')
+    return ui.page(name, "courses", "".join(out), css=desk_home.CSS, engine_ok=engine_ok)
 
 
-def _cw_card(subject: str, group: str, row: dict) -> str:
-    bits = ["%d 页" % row["pages"]]
-    if row.get("kcs"):
-        bits.append("%d 个知识点" % row["kcs"])
-    if row.get("exercises"):
-        bits.append("%d 道配套习题" % row["exercises"]["count"])
-    if row.get("lessons"):
-        bits.append("%d 节课页" % len(row["lessons"]))
-    chat = (row.get("last_chat") or {})
+def _cw_card(row: dict) -> str:
+    title = ui.esc(row["stem"])
+    meta = f'{_int(row.get("pages"))} 页'
     if row.get("threads"):
-        line = ('<span class="threadline">💬 %d 段对话%s</span>'
-                % (row["threads"], (" · 最近：" + _short(chat.get("title"), 26))
-                   if chat.get("title") else ""))
+        meta += f' · {row["threads"]} 段对话'
+    detail = ui.esc(row["url"])
+    read = ui.esc(row.get("readable_url") or row["url"])
+    exercise = row.get("exercises") or {}
+    links = []
+    if exercise:
+        label = ui.esc(exercise.get("title") or "配套习题")
+        links.append('<a class="exercise-entry" href="%s" aria-label="%s · %d 题">配套习题 · %d 题</a>'
+                     % (ui.esc(exercise["url"]), label, exercise["count"], exercise["count"]))
+    if row.get("readable_url"):
+        links.append(f'<a href="{detail}">详情</a>')
+        action = "阅读 →"
     else:
-        line = '<span class="threadline">还没有 AI 对话</span>'
-    return ('<a class="cw-card" href="%s" %s>'
-            '<span class="cwi">%s</span><span class="cwb"><b>%s</b>'
-            '<small>%s</small></span>'
-            '<span class="cwend">打开 →<br><span class="hint">%s</span></span>'
-            '<span class="cwprog">%s</span>%s</a>'
-            % (row["url"], _cover(row["stem"]), ui.esc(row["stem"][:2]),
-               ui.esc(row["stem"]), ui.esc(" · ".join(bits)),
-               ui.esc(_when(row.get("last_at")) if row.get("last_at") else "还没开始"),
-               _progress_or_start(row["trace_pages"], row["pages"]), line))
+        action = "查看资料 →"
+    extra = '<div class="material-links">' + "".join(links) + '</div>' if links else ""
+    return (f'<article class="material-row"><span class="cw-icon"><svg aria-hidden="true">'
+            f'<use href="#i-book"/></svg></span><a class="material-main" href="{read}">'
+            f'<span><b>{title}</b><small>{meta}</small></span><span class="read-label">{action}</span>'
+            f'</a>{extra}</article>')
 
 
 def render_course_group(c: dict, group_name: str, *, engine_ok: bool | None = None) -> str:
-    """课程页：这门课下面的课件 + 每份课件的对话段。"""
     group = next((g for g in c.get("groups") or [] if g.get("name") == group_name), None)
     if group is None:
-        raise KeyError("这门课不在当前学科里：%s" % group_name)
+        raise KeyError("这门课不在当前学科里：" + group_name)
+    name = c["name"]
     rows = group.get("sources") or []
-    out = ['<div class="crumbline"><a href="/">书架</a> / '
-           '<a href="%s">%s</a> / %s</div>'
-           % (subject_url(c["name"]), ui.esc(c["name"]), ui.esc(group_name)),
-           '<div class="subjecthead"><span class="icon">📖</span><div>',
-           _head(group_name, "先选课件，再决定「过课件 / 先问后看 / 先教后考」。"),
-           '</div></div>',
-           '<div class="actions" style="margin:14px 0">'
-           + selfstudy_ui.import_link(c["name"], group_name)
-           + ('<a class="btn ghost" href="%s">对话记录</a>'
-              '<a class="btn ghost" href="%s">返回学科</a></div>'
-              % (conversations.history_link(c["name"]),
-                 subject_url(c["name"]))),
-           '<div class="card"><span class="kicker">学习进度</span>'
-           '<h3>%s</h3><p class="lead">%s</p>%s<p class="hint">%s</p></div>'
-           % (("已动过 %d / %d 页" % (group.get("trace_pages"), group.get("pages")))
-              if group.get("pages") else "还没有课件页",
-              "进度只算「这一页有没有动手痕迹」（提问 / 标记 / 笔记 / 批注 / 错题 / 卡片），"
-              "不冒充掌握度。",
-              _progress_or_start(group.get("trace_pages"), group.get("pages")),
-              "对话 %d 段 · %d 轮 · 卡片 %d 张 · 错题 %d 条"
-              % (group.get("threads", 0), group.get("turns", 0),
-                 group.get("cards", 0), group.get("mistakes", 0)))]
-    sets = [r["exercises"] for r in rows if r.get("exercises")]
-    if sets:
-        out.append('<h2>配套习题</h2><p class="lead">先独立作答，'
-                   '再看详解；题目后的页码可直接回到原课件。</p><div class="actions">')
-        for one in sets:
-            out.append('<a class="btn ghost" href="%s">%s · %d 题 →</a>'
-                       % (ui.esc(one["url"]), ui.esc(one["title"]), one["count"]))
-        out.append('</div>')
+    out = ['<div class="crumbline"><a href="/_c">课程库</a> / <a href="%s">%s</a></div>'
+           % (subject_url(name), ui.esc(name)),
+           '<div class="directory-head"><h1>%s</h1>%s</div>'
+           % (ui.esc(group_name), selfstudy_ui.import_link(name, group_name)),
+           '<h2>课件目录 <span class="hint">%d 份</span></h2>' % len(rows)]
     if rows:
-        out.append('<h2>📄 课件<span class="more">%d 份 · %d 页</span></h2>'
-                   % (len(rows), group.get("pages", 0)))
-        out.append('<div class="cwlist">%s</div>'
-                   % "".join(_cw_card(c["name"], group_name, row) for row in rows))
+        out.append('<div class="material-list">' + "".join(_cw_card(r) for r in rows) + '</div>')
     else:
-        out.append('<h2>📄 课件</h2>')
-        out.append(prepare_html(c["name"]))
-    out.append('<h2>💬 这门课的 AI 对话</h2>')
+        out.append(prepare_html(name))
+    out.append('<details class="fold"><summary>学习记录与 AI 对话</summary>')
+    out.append(_progress_or_start(group.get("trace_pages") or 0, group.get("pages") or 0))
+    out.append('<p>%s</p>' % ui.note_progress())
     recent = []
     for row in rows:
         for thread in row.get("chat_list") or []:
@@ -1386,7 +1113,7 @@ def render_course_group(c: dict, group_name: str, *, engine_ok: bool | None = No
     else:
         out.append('<div class="empty">这门课还没有 AI 对话。打开任一份课件，'
                    '框一段或直接提问，记录会按课件收在这里。</div>')
-    out.append(ui.footer())
+    out.append('</details>')
     return ui.page(group_name, "courses", "".join(out), crumb=group_name,
                    engine_ok=engine_ok)
 
@@ -1395,15 +1122,11 @@ def render_courseware(c: dict, group_name: str, stem: str, *,
                       query: str = "", engine_ok: bool | None = None) -> str:
     """课件页：这份课件自己的进度 + 全部 AI 对话段（可按关键词筛）。"""
     group = next((g for g in c.get("groups") or [] if g.get("name") == group_name), None)
-    row = next((r for r in (c.get("courseware") or []) if r.get("stem") == stem), None)
+    row = next((r for r in (group or {}).get("sources") or [] if r.get("stem") == stem), None)
     if group is None or row is None:
         raise KeyError("找不到这份课件")
     terms = [x for x in (query or "").casefold().split() if x]
-    cw_bits = ["%d 页" % row["pages"]]
-    if row.get("kcs"):
-        cw_bits.append("%d 个知识点" % row["kcs"])
-    if row.get("lessons"):
-        cw_bits.append("%d 节课页" % len(row["lessons"]))
+    read_url = row.get("readable_url") or ""
     threads = []
     for thread in row.get("chat_list") or []:
         hay = " ".join([str(thread.get("title") or "")] + [
@@ -1411,41 +1134,29 @@ def render_courseware(c: dict, group_name: str, stem: str, *,
             for k in ("q", "a", "sel")]).casefold()
         if all(term in hay for term in terms):
             threads.append(thread)
-    out = ['<div class="crumbline"><a href="/">书架</a> / '
-           '<a href="%s">%s</a> / <a href="%s">%s</a> / %s</div>'
-           % (subject_url(c["name"]), ui.esc(c["name"]),
-              course_group_url(c["name"], group_name), ui.esc(group_name),
-              ui.esc(stem)),
-           '<div class="subjecthead"><span class="icon">📄</span><div>',
-           _head(stem, "这份课件自己的进度、课页与 AI 对话；聊天记录只从账本读。"),
-           '</div></div>',
-           '<div class="actions" style="margin:14px 0">'
-           '<a class="btn" href="%s">打开课件 · 翻页 / 框选 / 提问 →</a>'
-           '<a class="btn ghost" href="%s">返回课程</a>'
-           '<a class="btn ghost" href="/_threads?%s">在全部对话里搜</a>%s</div>'
-           % (row["reader_url"], course_group_url(c["name"], group_name),
-              urllib.parse.urlencode({"course": c["name"], "stem": stem}),
-              (('<a class="btn ghost exercise-entry" href="%s">配套习题 · %d 题 →</a>'
-                % (ui.esc(row["exercises"]["url"]), row["exercises"]["count"]))
-               if row.get("exercises") else '')),
-           '<div class="grid2" style="margin-top:16px">',
-           '<div class="card"><span class="kicker">学习进度</span>'
-           '<h3>痕迹 %d / %d 页</h3><p class="lead">提问 / 标记 / 笔记 / 批注 / '
-           '错题 / 卡片都算“动过手”；不是掌握度。</p>%s</div>'
-           % (row["trace_pages"], row["pages"],
-              _progress_or_start(row["trace_pages"], row["pages"])),
-           '<div class="card"><span class="kicker">这份课件的家底</span>'
-           '<h3>%s</h3>'
-           '<p class="lead">对话 %d 段 · %d 轮 · 笔记 %d 页 · 批注 %d 条 · '
-           '卡片 %d 张 · 错题 %d 条</p>'
-           '<p class="hint">最近动手：%s</p></div>'
-           % (ui.esc(" · ".join(cw_bits)),
-              row.get("threads", 0), row.get("turns", 0), row.get("notes", 0),
-              row.get("annotations", 0), row.get("cards", 0), row.get("mistakes", 0),
-              ui.esc(_when(row.get("last_at")) if row.get("last_at") else "还没开始")),
-           '</div>']
-    out.append('<h2>💬 这份课件的 AI 对话<span class="more">%d 段</span></h2>'
-               % len(threads))
+    out = ['<div class="crumbline"><a href="/_c">课程库</a> / <a href="%s">%s</a> / '
+           '<a href="%s">%s</a></div>'
+           % (subject_url(c["name"]), ui.esc(c["name"]), course_group_url(c["name"], group_name),
+              ui.esc(group_name)), '<h1>%s</h1>' % ui.esc(stem),
+           '<p class="lead">%d 页</p><div class="actions">' % row["pages"]]
+    if read_url:
+        out.append('<a class="btn" href="%s">阅读课件</a>' % ui.esc(read_url))
+    else:
+        out.append('<span class="hint">原页暂不可读，可重新导入课件。</span>'
+                   + selfstudy_ui.import_link(c["name"], group_name))
+    exercise = row.get("exercises") or {}
+    if exercise:
+        out.append('<a class="btn ghost exercise-entry" href="%s">配套习题 · %d 题 →</a>'
+                   % (ui.esc(exercise["url"]), exercise["count"]))
+    out.append('</div>')
+    if row.get("lessons"):
+        out.append('<details class="fold"><summary>其他课页与学习方式</summary>'
+                   + _lesson_rows(c["name"], row["lessons"]) + '</details>')
+    out.append('<details class="fold"><summary>学习记录</summary>%s<p>%s</p>'
+               '<p class="hint">笔记 %d 页 · 批注 %d 条 · 卡片 %d 张 · 错题 %d 条</p></details>'
+               % (_progress_or_start(row["trace_pages"], row["pages"]), ui.note_progress(),
+                  row.get("notes", 0), row.get("annotations", 0), row.get("cards", 0), row.get("mistakes", 0)))
+    out.append('<h2>这份课件的 AI 对话<span class="more">%d 段</span></h2>' % len(threads))
     out.append('<form class="history-search" action="%s" method="get" role="search">'
                '<label>问题或回答<input type="search" name="q" value="%s" '
                'placeholder="例如：脂筏、连续性方程"></label>'
@@ -1472,10 +1183,7 @@ def render_courseware(c: dict, group_name: str, stem: str, *,
                        '<a href="%s">清空筛选</a></div>'
                        % (ui.esc(query), courseware_url(c["name"], group_name, stem)))
         else:
-            out.append('<div class="empty">这份课件还没有 AI 对话。'
-                       '<a href="%s">打开课件</a>，框一段或直接提问。</div>'
-                       % row["reader_url"])
-    out.append(ui.footer())
+            out.append('<div class="empty">这份课件还没有 AI 对话。</div>')
     return ui.page(stem, "courses", "".join(out), crumb=stem, engine_ok=engine_ok)
 
 
@@ -1497,86 +1205,87 @@ def _course_match(c: dict, f: str) -> bool:
     if f == "started":
         return bool(c.get("last_at") or c.get("trace_pages"))
     if f == "pending":
+        if "needs_review" in c:
+            return c["needs_review"] or not (c.get("lessons") or c.get("pages"))
         mk = c.get("mistakes") or {}
-        return (bool(mk.get("pending") or mk.get("due"))
-                or bool(not (c.get("lessons") or c.get("pages"))))
+        return bool(mk.get("wait_confirm") or mk.get("pending") or mk.get("due")
+                    or not (c.get("lessons") or c.get("pages")))
     return True
 
 
 def render_courses(d: dict, filt: str = "", query: str = "", *,
                    engine_ok: bool | None = None) -> str:
-    """我的课程页：筛选用 URL + 服务端过滤（和错题本同一套写法）。"""
+    """按同一个查询集合计算筛选计数，资料名直接链接到命中的课件。"""
     shelves = d.get("shelves") or _build_shelves(d)
-    q = (query or "").casefold().strip()
-    shown: list[dict] = []
+    q = (query or "").strip()
+    needle = q.casefold()
+    if filt not in {f["k"] for f in COURSE_FILTERS}:
+        filt = ""
+
+    def query_url(kind="", text=""):
+        qs = urllib.parse.urlencode({k: v for k, v in (("f", kind), ("q", text)) if v})
+        return ui.esc("/_c" + ("?" + qs if qs else ""))
+
+    counts = {f["k"]: 0 for f in COURSE_FILTERS}
+    sections = []
     for shelf in shelves:
-        items = []
-        for item in shelf.get("courses") or []:
-            hay = " ".join([shelf["subject"], item.get("name") or ""]).casefold()
-            if q and q not in hay:
+        subject = shelf["subject"]
+        title = shelf.get("title") or subject
+        entries = []
+        for item in shelf["courses"]:
+            group = item.get("group") or {}
+            matches = [r for r in group.get("sources") or [] if needle and needle in r["stem"].casefold()]
+            if needle and not matches and not any(needle in s.casefold() for s in (subject, title, item["name"])):
                 continue
-            stat = item.get("group") or item.get("stat") or {}
-            if not _course_match(dict(stat, name=item.get("name")), filt):
+            stat = group or item["stat"]
+            for kind in counts:
+                if _course_match(stat, kind):
+                    counts[kind] += 1
+            if not _course_match(stat, filt):
                 continue
-            items.append(item)
-        if items:
-            shown.append(dict(shelf, courses=items, topics=[]))
+            card = _book_html(item)
+            if matches:
+                material = "".join(_cw_card(row) for row in matches)
+                card = '<div class="course-match">' + card + '<div class="material-list">' + material + '</div></div>'
+            entries.append(card)
+        if entries:
+            sections.append('<section class="shelf"><div class="shelf-head"><h2>%s</h2>'
+                            '<a class="more" href="%s">查看学科 →</a></div>'
+                            '<div class="desk-course-grid">%s</div></section>'
+                            % (ui.esc(title), subject_url(subject), "".join(entries)))
+
+    hidden = '<input type="hidden" name="f" value="%s">' % ui.esc(filt) if filt else ""
+    search = ('<form class="directory-search" method="get" action="/_c" role="search">'
+              '<input type="search" name="q" aria-label="搜索课程或课件" value="%s" '
+              'placeholder="搜索学科、课程或课件">%s<button class="btn" type="submit">搜索</button></form>'
+              % (ui.esc(q), hidden))
     chips = []
-    total_items = sum(len(s.get("courses") or []) for s in shelves)
     for f in COURSE_FILTERS:
-        n = 0
-        for shelf in shelves:
-            for item in shelf.get("courses") or []:
-                stat = item.get("group") or item.get("stat") or {}
-                if _course_match(dict(stat, name=item.get("name")), f["k"]):
-                    n += 1
-        qs = urllib.parse.urlencode({k: v for k, v in (("f", f["k"]), ("q", query)) if v})
-        href = "/_c" + ("?" + qs if qs else "")
-        cur = ' aria-current="true"' if f["k"] == filt else ""
+        kind = f["k"]
+        current = ' aria-current="true"' if kind == filt else ""
         chips.append('<a class="chip" href="%s"%s>%s %d</a>'
-                     % (href, cur, ui.esc(f["t"]), n))
-    out = ['<div class="pagehead"><span class="kicker">我的课程</span>',
-           _head("全部课程与课件", "自动按学科（库根目录）和课程（教材名 / 课件名）排好。"),
-           _issues_html(d),
-           '<div class="actions" style="margin-top:12px">'
-           + selfstudy_ui.import_link()
-           + '<a class="btn ghost" href="/_generate">✨ AI 生成新课程</a></div>',
-           '<div class="chips">%s</div>' % "".join(chips)]
-    if query:
-        out.append('<p class="hint">搜索「%s」：命中 %d 本 · <a href="/_c">清空</a></p>'
-                   % (ui.esc(query), sum(len(s.get("courses") or []) for s in shown)))
-    if shown:
-        out.append("".join(_shelf_html(s) for s in shown))
-    elif total_items:
-        out.append('<div class="empty" style="margin-top:14px">'
-                   '这个筛选下没有课程。换一个筛选，或者 <a href="/_c">看全部</a>。'
-                   '</div>')
+                     % (query_url(kind, q), current, ui.esc(f["t"]), counts[kind]))
+    out = ['<div class="directory-head"><h1>课程库</h1>%s</div>' % selfstudy_ui.import_link(),
+           ui.section_nav("courses"), _issues_html(d), search, '<div class="chips">' + "".join(chips) + '</div>']
+    if q:
+        out.append('<p>“%s” · %d 门课程　<a href="%s">清除搜索</a></p>' % (ui.esc(q), counts[filt], query_url(filt)))
+    out.extend(sections)
+    if sections:
+        out.append('<p>' + ui.note_progress() + '</p>')
+    elif q or filt:
+        out.append('<p class="empty">没有匹配的课程或课件。<a href="/_c">查看全部课程</a></p>')
     else:
-        out.append('<div style="margin-top:14px">%s</div>' % prepare_html())
-    out.append(ui.footer())
-    return ui.page("全部课程", "courses", "".join(out), crumb="我的课程",
-                   search=True, query=query, engine_ok=engine_ok)
+        out.append(prepare_html())
+    return ui.page("课程库", "courses", "".join(out), css=desk_home.CSS, engine_ok=engine_ok)
 
 
 def render_topics(d: dict, *, engine_ok: bool | None = None) -> str:
-    """专题/生成课程页：没有课件的学习路线。"""
-    out = ['<div class="pagehead"><span class="kicker">专题</span>',
-           _head("专题与 AI 生成课程",
-                 "没有课件的学习路线 —— 按单元读依据、交设计、接受评审。"),
-           '<div class="card" style="margin-top:16px">'
-           '<b>和课程有什么不同？</b> 课程以页和课件为主；专题以'
-           '「单元 → 设计 → 评审」为主。两条路共用同一本账本。</div>',
-           '<div class="actions" style="margin-top:14px">'
-           '<a class="btn" href="/_generate">✨ AI 生成新课程</a>'
-           '<a class="btn ghost" href="/_import">导入现成课件</a></div>']
-    if d["topics"]:
-        out.append('<div class="grid3" style="margin-top:16px">%s</div>'
-                   % "".join(card_html(c) for c in d["topics"]))
+    out = ['<div class="directory-head"><h1>专题学习</h1>'
+           '<a class="btn ghost" href="/_generate">设计新课程</a></div>', ui.section_nav("topics")]
+    topics = [item for shelf in (d.get("shelves") or _build_shelves(d)) for item in shelf["topics"]]
+    if topics:
+        out.append('<div class="desk-course-grid">' + "".join(_book_html(item) for item in topics) + '</div>')
     else:
-        out.append('<div class="empty" style="margin-top:16px">还没有专题。'
-                   '专题 = 没有课件、按单元路线学；也可以让 AI 生成一门。<br>'
-                   '<span class="hint">手工建一个：在终端里跑 '
-                   '<code>python run.py --course 架构设计 topic</code>。</span></div>')
-    out.append(ui.footer())
-    return ui.page("专题与生成课程", "shelf", "".join(out), crumb="专题",
+        out.append('<p class="empty">还没有专题。可以通过课程设计向导规划第一门课。</p>')
+    return ui.page("专题学习", "topics", "".join(out), css=desk_home.CSS,
                    engine_ok=engine_ok)

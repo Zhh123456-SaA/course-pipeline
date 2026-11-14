@@ -52,6 +52,7 @@ try {
   return json({note:null,ladder:[],kcs:[]});
  });
  await page.goto(url);
+ await page.locator('#ask-settings>summary').click();
  await page.locator('#q-channel').selectOption('deepseek'); // Explicit paid backend selection.
  await page.waitForFunction(()=>window.__srv && !window.__srv.checking && !window.__srv.on);
  await page.locator('#qbox').fill('连接恢复前的草稿');await page.locator('#qsend').click();
@@ -60,6 +61,7 @@ try {
  assert.equal(calls.filter(c=>c.path==='/api/ask').length,0,'reconnect never automatically sends the question');
  await page.locator('#qbox').fill('');
  await page.reload();await page.waitForFunction(()=>window.__threads?.length===3);
+ await page.locator('#ask-settings>summary').click();
  await page.locator('#q-channel').selectOption('deepseek');
  assert.equal(await page.locator('.tabs button').count(),4);
  assert.equal(await page.locator('#qbox').count(),1);
@@ -107,6 +109,7 @@ try {
  assert.doesNotMatch(await page.locator('#ladderflow').innerText(),/稍晚到达/);
  assert.equal(await page.locator('.thread.on').count(),0,'responses do not expand history cards');
  await page.reload();await page.waitForFunction(()=>window.__threads?.length===3);
+ await page.locator('#ask-settings>summary').click();
  await page.locator('#q-channel').selectOption('deepseek');
  assert.equal(await page.locator('#qbox').inputValue(),'另一段的新草稿');
  const before=calls.filter(c=>c.path==='/api/ask').length;
@@ -125,6 +128,7 @@ try {
  assert.match(await page.locator('#ladderflow').innerText(),/本题API累计估算.*0.0123/);
  // The complete Chat import flow is exercised against the real local backend in test_chatgpt_browser.mjs.
  const imageActions=page.locator('#ladderflow .image-actions').last();
+ await page.locator('#ladderflow .visual-tools>summary').last().click();
  for(const name of ['AI 生图','找参考图','AI 画图表','重排公式','重做本页'])
   assert.equal(await imageActions.getByRole('button',{name,exact:true}).count(),1,'selected AI diagram tools and manual Chat editing remain available');
  await imageActions.scrollIntoViewIfNeeded();

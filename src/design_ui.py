@@ -340,13 +340,9 @@ def render_page(library_root: str, engine_ok: bool, engine_why: str = "",
     subjects = subjects or []
     options = "".join('<option value="%s"></option>' % ui.esc(s) for s in subjects)
     body = [
-        '<div class="pagehead"><span class="kicker">课程设计向导</span>',
-        '<h1>AI 生成新课程</h1>',
-        '<p class="lead">先由学习库里的 AI 向导问你几个问题；确认摘要后，'
-        '生成一份 <code>.prompt.md</code>，你交给 Codex / GPT 去联网设计课程。</p>',
-        '<p class="hint">这一步**不调用联网搜索、不生成课程内容**：向导只负责问清楚；'
-        '真正查全球课程/教材/YouTube/GitHub 的是拿到提示词之后的 Codex。'
-        '<a href="/_import">已有课件？去导入 · 边看边答 →</a></p></div>',
+        '<div class="pagehead"><h1>课程设计向导</h1>',
+        '<p class="lead">填写学习目标和时间，确认后下载课程设计提示词，交给 Codex 或 GPT 检索资料、设计课程。</p>',
+        '<p class="hint">也可以从现成讲义开始。<a href="/_import">导入课件</a></p></div>',
         '<datalist id="subject-list">%s</datalist>' % options,
         '<div class="wizard">', _chat_panel(engine_ok, engine_why),
         '<aside class="card summary-panel"><span class="kicker">已确认</span>'
@@ -364,5 +360,5 @@ def render_page(library_root: str, engine_ok: bool, engine_why: str = "",
         '<script>%s</script>' % (_JS.replace("%ENGINE%", "true" if engine_ok else "false")),
         ui.footer("<span>答案只存浏览器本地，不写账本；提示词写到 课程包\\ 目录</span>"),
     ]
-    return ui.page("AI 生成新课程", "shelf", "".join(body), crumb="AI 生成课程",
+    return ui.page("课程设计向导", "design", "".join(body), crumb="课程设计向导",
                    engine_ok=engine_ok, engine_why=engine_why, css=CSS)

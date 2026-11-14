@@ -104,4 +104,4 @@ def render_page(library_root: str, subjects: list[str]) -> str:
         '<script>%s</script>' % _FORM_JS,
         ui.footer(),
     ]
-    return ui.page("AI 生成新课程", "shelf", "".join(body), crumb="AI 生成课程")
+    return ui.page("AI 生成新课程", "design", "".join(body), crumb="AI 生成课程")

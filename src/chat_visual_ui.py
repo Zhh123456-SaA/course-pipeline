@@ -11,7 +11,7 @@ figure.pg[data-chat-replaced="true"]>figcaption{color:#b7f4dd;background:#123c31
 '''
 
 PANEL = '''
-<details id="chat-visual-panel" open><summary>Chat 重做图页与公式</summary>
+<details id="chat-visual-panel"><summary>查看与重做图页</summary>
  <p><button id="chat-redo-page" type="button">Chat 重做本页</button><button id="chat-redo-formula" type="button">Chat 重排公式</button></p>
  <label for="chat-page-view">本页显示 </label><select id="chat-page-view"><option value="original">原始课件</option><option value="chat" disabled>Chat 重做页 · 待核对</option></select>
  <button id="chat-visual-refresh" type="button">读取导回产物</button>

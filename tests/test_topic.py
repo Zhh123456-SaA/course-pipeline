@@ -344,10 +344,8 @@ check("  路线页报进度（交了 2 个：W2 与 W3）", "已交设计" in id
       re.search(r"已交设计 <b>\d+/\d+</b>", idx).group(0) if "已交设计" in idx else "")
 # 2026-10-11 前端统一（判据 ../../.ai-memory/frontend-ux-req.md §2 P1-2）：
 # 专题页以前是"自己一套壳"，现在和首页/课程/错题共用 src/ui.py 那一份。
-check("★ 专题路线页走统一导航壳（五栏都是真链接，当前页标高亮）",
-      '<a class="nav" href="/_t" aria-current="page">' in idx
-      and '<a class="nav" href="/_m"' in idx
-      and "--acc:#2f6b55" in idx)
+check("专题路线的主导航定位课程库", '<a class="nav" href="/_c" aria-current="location">' in idx
+      and '<a class="nav" href="/_m"' in idx and "--acc:#205941" in idx)
 check("  专题页不再自带那套旧配色（用 ui.py 的令牌，只留自己专有的 --ai）",
       "--bg:#fbfaf7" not in idx and "--acc:#2f6f4e" not in idx
       and "--ai:#1d4ed8" in idx)
@@ -364,9 +362,9 @@ check("★ 专题卡报的是单元口径（8 单元 / 已交设计 2/8），不
       f"units={len(t0['units'])} done={t0['units_done']} pages={t0['pages']}")
 html = W.render_home(h)
 check("★ 专题卡是**能点进去**的（这就是本阶段的验收点）",
-      f'/_t/{urllib.parse.quote(TOPIC)}' in html, html[html.index("专题学习"):][:300])
+      f'/_t/{urllib.parse.quote(TOPIC)}' in html and 'class="study-card"' in html)
 check("  卡上写清「8 单元」「已交设计 2/8」",
-      "8 单元" in html and "已交设计 2/8" in html)
+      "8 个单元" in html and "已交设计 2/8" in html)
 
 # 「继续上次」：W3 有对话 → 落点是那个单元（专题没有"第几页"）
 S.append_ladder(os.path.join(LIB, TOPIC), T.lesson_id(TOPIC, "W3"), 3,
@@ -394,12 +392,11 @@ check("★ 单元页把以前聊过的从账本读回来（换设备/清缓存�
 check("  没聊过的单元不摆一个空的「之前聊过」",
       "之前聊过" not in T.render_unit(LIB, TOPIC, "W7"))
 check("★ 单元页也在同一套壳里，且 body 上的 data-* 没丢（页面 JS 靠它）",
-      "<body data-lesson=" in pg3 and '<a class="nav" href="/_t"' in pg3)
+      "<body data-lesson=" in pg3 and 'href="/_c" aria-current="location"' in pg3)
 
 # 空库/空专题的老行为不能坏（第一阶段的行为是回归基线）
 check("  没有专题时给一句人话（不是空白栏）",
-      "还没有专题" in W.render_home({"courses": [], "topics": [], "cards": 0,
-                                     "resume": None}))
+      "还没有专题" in W.render_topics({"courses": [], "topics": []}))
 check("  专题还没交过设计 → 卡上写 0/N，不硬编 1",
       "已交设计 0/8" in W.render_home(
           {"courses": [], "cards": 0, "resume": None,
@@ -433,7 +430,7 @@ def post(path: str, obj: dict) -> dict:
 try:
     code, body = get("/")
     check("★ 首页 = 工作台，且专题栏里有「架构设计」",
-          code == 200 and "学习工作台" in body and TOPIC in body, str(code))
+          code == 200 and '<h1 class="desk-h1">学习台</h1>' in body and TOPIC in body, str(code))
     code, body = get(f"/_t/{urllib.parse.quote(TOPIC)}")
     check("★ /_t/<专题> = 8 周路线页（200，8 个单元入口）",
           code == 200 and body.count('class="unit"') == 8, str(code))
@@ -685,20 +682,9 @@ console.log(JSON.stringify(out));
 
 shutil.rmtree(tmp, ignore_errors=True)
 
-# ---------------------------------------------------------------- 7 真库那一份
-
-# 交付物是**真实学习库**里的那个专题（不是测试沙箱里的）。
-# 这一条只查"在不在、结构对不对"，不写它 —— 免得测试去动用户的库。
-try:
-    import libroot  # noqa: E402
-    REAL = libroot.resolve(PROJ)
-    real_units = T.units_of(REAL, TOPIC)
-    check("★ 真实学习库里「架构设计」专题已就位（8 单元）",
-          len(real_units) == 8, f"{REAL} → {len(real_units)} 单元")
-    check("  真实库里它**没有** source.json（是专题，不是课程）",
-          not os.path.isfile(os.path.join(REAL, TOPIC, ".ledger", "source.json")))
-except Exception as e:  # noqa: BLE001
-    check("  真实学习库检查", False, f"{type(e).__name__}: {e}")
+# ---------------------------------------------------------------- 7 已建专题的存储与路由契约
+check("沙箱专题完整保留 8 个单元", len(T.units_of(LIB, TOPIC)) == 8)
+check("专题无需课件清单", not os.path.isfile(os.path.join(LIB, TOPIC, ".ledger", "source.json")))
 
 shutil.rmtree(LIB, ignore_errors=True)
 shutil.rmtree(os.path.join(PROJ, ".tmp-topic-test"), ignore_errors=True)

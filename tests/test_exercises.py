@@ -100,7 +100,8 @@ class ExerciseTests(unittest.TestCase):
         self.assertIn('配套习题',workbench.render_course_group(stats,'细胞生物学',engine_ok=False))
         self.assertIn('配套习题 · 2 题',workbench.render_courseware(stats,'细胞生物学',self.stem,engine_ok=False))
         other=workbench.render_courseware(stats,'生物','题库',engine_ok=False)
-        self.assertIn('打开课件',other)
+        self.assertIn('原页暂不可读', other)
+        self.assertNotIn('>阅读课件</a>', other)
 
     def test_http_routes_and_missing_pack(self):
         E.import_pack(self.lib,self.course,self.pack)

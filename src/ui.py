@@ -1,22 +1,7 @@
 # -*- coding: utf-8 -*-
-"""界面壳：**设计令牌 + 导航 + 页面骨架** —— 全站唯一一份。
+"""学习库共享界面，提供明暗主题、主导航、栏目导航、工具页和页面骨架。
 
-为什么单独一个模块（判据 ../../.ai-memory/frontend-ux-req.md §2 P1-2）：
-用户手上的《学习库体验评估与前端优化方案》把「**不同子系统像不同产品**」列为 P1 ——
-首页与错题本写死暗色、900px，课件页与专题页却跟着系统明暗走；
-颜色/字号/间距散在四个文件里各写一遍，**必然漂**（本项目已吃过这亏：
-「两处各写一份必然漂移」）。所以这里只做三件事：
-
-  1. TOKENS  —— 颜色/圆角/阴影。页面**只许引用，不许重定义** :root。
-  2. NAV / nav_html() —— 桌面左侧常驻 + 窄屏底部；每一项都是真 a href，
-     **关掉 JS 也能走**。
-  3. page()  —— 完整 HTML 骨架（导航 + 面包屑 + 状态条 + 内容）。
-
-2026-10-19「书架式学习库」：整体从 SaaS 绿改成**书房 / 书架**的暖色纸感。
-书脊色不是设计令牌，而是按学科/课程名派生的封面数据（`cover_style`），
-所以同一门课每次打开颜色一致，也不会在页面里重定义 :root。
-
-亮暗两套都尊重 prefers-color-scheme；所有动画尊重 prefers-reduced-motion。
+桌面左栏和移动底栏使用同一组真实链接。课程按名称取稳定书脊色。
 """
 from __future__ import annotations
 
@@ -38,28 +23,28 @@ def esc(s: object) -> str:
 #: ★ 全站唯一的颜色/圆角/阴影来源。别在页面里再写一份 :root。
 TOKENS = """
 :root{
-  --bg:#f3ede2; --bg2:#e9e0d0; --card:#fffdf8; --card2:#faf4e8;
-  --fg:#2b2620; --dim:#6c6055; --soft:#998b7b;
-  --line:#e3d8c6; --line2:#cbbba3;
-  --acc:#2f6b55; --acc-dark:#245443; --acc2:#e5f0e8;
-  --wood:#b48052; --wood2:#855a34; --gold:#b8893b; --gold2:#f6ead1;
-  --warn:#9c6412; --warn2:#fbf0d9; --bad:#a84a3f; --bad2:#f9e9e3;
-  --shadow:0 18px 50px rgba(72,53,32,.08); --shadow-sm:0 7px 20px rgba(72,53,32,.08);
-  --radius:16px;
+  --bg:#f7f8f3; --bg2:#edf0e8; --card:#fffffc; --card2:#f2f4ed;
+  --fg:#1b3028; --dim:#53645b; --soft:#627369;
+  --line:#d9dfd5; --line2:#b3c1b4;
+  --acc:#205941; --acc-dark:#173f30; --acc2:#e5eee4; --on-acc:#fff;
+  --wood:#847354; --wood2:#665638; --gold:#a77732; --gold2:#f4ecdc;
+  --warn:#885612; --warn2:#fbf0d9; --bad:#a04437; --bad2:#f9eae4;
+  --shadow:0 12px 36px rgba(25,47,39,.07); --shadow-sm:0 2px 6px rgba(25,47,39,.04);
+  --radius:12px;
 }
-@media (prefers-color-scheme:dark){
+@media(prefers-color-scheme:dark){
   :root{
-    --bg:#191612; --bg2:#221d17; --card:#241f19; --card2:#2b251e;
-    --fg:#efe7db; --dim:#b6a896; --soft:#8f8272;
-    --line:#3a3228; --line2:#4c4133;
-    --acc:#8fd3b3; --acc-dark:#a8e2c6; --acc2:#1e2d25;
-    --wood:#c69a6a; --wood2:#9d7046; --gold:#e1b96f; --gold2:#2f2718;
-    --warn:#f0c266; --warn2:#2c2416; --bad:#f0a49c; --bad2:#2d1b18;
-    --shadow:0 18px 50px rgba(0,0,0,.38); --shadow-sm:0 7px 20px rgba(0,0,0,.32);
-    --radius:16px;
+    --bg:#151e19; --bg2:#1d2922; --card:#202d26; --card2:#26362b;
+    --fg:#e8efe6; --dim:#b3c2b4; --soft:#9dad9e;
+    --line:#35483b; --line2:#526956;
+    --acc:#9addb5; --acc-dark:#b4e7c8; --acc2:#2c4032; --on-acc:#173323;
+    --wood:#c7ae81; --wood2:#9d8560; --gold:#d4b273; --gold2:#342c1d;
+    --warn:#e7bd80; --warn2:#362a1d; --bad:#f2ac9e; --bad2:#382521;
+    --shadow:none; --shadow-sm:none;
   }
 }
 """
+
 
 #: 书脊/封面配色。只作为**数据**写进 style 变量，不是第二份设计令牌。
 COVERS: tuple[tuple[str, str], ...] = (
@@ -107,8 +92,7 @@ def progress_html(touched: int, total: int, *, label: str = "学习痕迹",
 
 def note_progress() -> str:
     """口径说明只写这一处：任何显示进度条的地方都可以直接拼它。"""
-    return ('<span class="hint">进度 = 有动手痕迹的页 / 总页数；'
-            '只说明“看过哪儿”，不等于掌握度。</span>')
+    return '<span class="hint">学习痕迹按有提问、笔记等记录的页数计算，不等于掌握度。</span>'
 
 
 #: 骨架与通用组件。页面自己的 CSS 追加在后面（page(..., css=...)）。
@@ -124,42 +108,25 @@ button,input,select,textarea{font:inherit}
 :focus-visible{outline:3px solid var(--acc);outline-offset:2px;border-radius:8px}
 h1,h2,h3,.serif{font-family:"Palatino Linotype","Book Antiqua",Georgia,"Songti SC","STSong","SimSun",serif}
 
-/* ---------- 骨架：书房左栏常驻，窄屏换底部导航 ---------- */
-.app{display:grid;grid-template-columns:252px minmax(0,1fr);min-height:100vh}
-.sidebar{position:sticky;top:0;height:100vh;overflow:auto;
-  background:linear-gradient(180deg,var(--card) 0%,var(--card2) 100%);
-  border-right:1px solid var(--line);padding:24px 14px 18px;display:flex;flex-direction:column}
-.brand{display:flex;align-items:center;gap:12px;padding:0 10px 22px}
-.brand .bi{display:grid;place-items:center;width:40px;height:40px;flex:none;border-radius:12px;
-  background:linear-gradient(145deg,var(--wood),var(--wood2));color:#fff6e8;
-  box-shadow:0 6px 14px rgba(112,72,36,.28)}
-.brand b{font:700 19px/1.25 "Palatino Linotype",Georgia,"Songti SC",serif;
-  letter-spacing:.03em;display:block}
-.brand small{color:var(--soft);font-size:11px;letter-spacing:.08em}
-.navlabel{font-size:10.5px;letter-spacing:.16em;color:var(--soft);padding:0 12px 9px}
-.navlist{display:grid;gap:4px}
-.nav{display:flex;align-items:center;gap:11px;min-height:44px;padding:10px 13px;
-  border-radius:11px;color:var(--dim);font-weight:550}
-.nav:hover{background:var(--acc2);color:var(--fg);text-decoration:none}
-.nav[aria-current=page]{background:var(--acc2);color:var(--acc);font-weight:750;
-  box-shadow:inset 3px 0 0 var(--acc)}
-.nav svg{width:19px;height:19px;flex:none;fill:none;stroke:currentColor;
-  stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
-.nav .n{margin-left:auto;background:var(--bad2);color:var(--bad);border-radius:99px;
-  padding:0 7px;font-size:11px;font-variant-numeric:tabular-nums}
-.sideacts{display:grid;gap:7px;margin:18px 4px 4px;padding:14px 4px 0;
-  border-top:1px dashed var(--line2)}
-.sidebtn{display:flex;align-items:center;gap:9px;min-height:40px;padding:8px 11px;
-  border-radius:10px;border:1px solid var(--line);background:var(--card);
-  color:var(--fg);font-size:13.5px;font-weight:600}
-.sidebtn:hover{border-color:var(--acc);color:var(--acc);text-decoration:none}
-.sidebtn.primary{background:var(--acc);border-color:var(--acc);color:#fff}
-.sidebtn.primary:hover{background:var(--acc-dark);color:#fff}
-.sidebtn svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;
+/* 工作台全局导航 */
+.app{display:grid;grid-template-columns:212px minmax(0,1fr);min-height:100vh}
+.sidebar{position:sticky;top:0;height:100dvh;overflow:auto;background:var(--card);
+  border-right:1px solid var(--line);padding:30px 16px;display:flex;flex-direction:column}
+.brand{display:inline-flex;align-items:center;gap:12px;padding:0 10px;min-height:44px;
+  width:fit-content;color:var(--fg);font-size:21px;font-weight:720}
+.brand:hover{text-decoration:none}
+.brand .bi{display:grid;place-items:center;width:38px;height:38px;border-radius:10px;
+  background:var(--acc);color:var(--on-acc)}
+.brand svg,.navlist svg,.mobnav svg,.search svg,.tool-row svg,.cw-icon svg,.mobile-brand svg{
+  width:20px;height:20px;flex:none;fill:none;stroke:currentColor;stroke-width:1.65;
   stroke-linecap:round;stroke-linejoin:round}
-.sidefoot{margin-top:auto;border-top:1px solid var(--line);padding:15px 10px 0;
-  color:var(--soft);font-size:11.5px;line-height:1.9}
-.sidefoot .st{display:flex;align-items:center;gap:7px;color:var(--dim);font-size:12px}
+.navlist{display:grid;gap:6px;margin-top:46px}
+.nav{display:flex;align-items:center;gap:13px;min-height:46px;padding:8px 15px;
+  border-radius:8px;color:var(--dim);font-size:15px;font-weight:570}
+.nav:hover,.nav[aria-current=page],.nav[aria-current=location]{background:var(--acc2);color:var(--acc);text-decoration:none}
+.nav[aria-current]{font-weight:720}
+.nav .n{margin-left:auto}
+.mobile-brand{display:none}
 .dot{width:8px;height:8px;flex:none;border-radius:50%;background:var(--acc);
   box-shadow:0 0 0 3px var(--acc2)}
 .dot.off{background:var(--bad);box-shadow:0 0 0 3px var(--bad2)}
@@ -179,7 +146,41 @@ h1,h2,h3,.serif{font-family:"Palatino Linotype","Book Antiqua",Georgia,"Songti S
 .search svg{width:15px;height:15px;flex:none;fill:none;stroke:var(--soft);stroke-width:2}
 .search input{border:0;background:none;color:var(--fg);width:100%;min-width:0;outline:none}
 
-.content{padding:34px 32px 90px;width:100%;max-width:1160px}
+.content{padding:38px clamp(24px,4vw,60px) 70px;width:100%;max-width:1320px;margin:0 auto}
+.content h1,.content h2,.content h3{overflow-wrap:anywhere}
+.skip{position:absolute;left:16px;top:-100px;z-index:30;background:var(--card);padding:8px 14px}
+.skip:focus{top:8px}
+.section-nav{display:flex;gap:22px;border-bottom:1px solid var(--line);margin:12px 0 22px}
+.section-nav a{display:flex;align-items:center;min-height:44px;color:var(--dim);border-bottom:2px solid transparent}
+.section-nav [aria-current]{color:var(--acc);font-weight:700;border-color:var(--acc)}
+.directory-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.directory-search{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:16px 0}
+.directory-search input[type=search]{min-width:0;width:min(100%,360px);flex:1 1 230px;max-width:480px;border:1px solid var(--line2);background:var(--card);color:var(--fg);border-radius:8px;padding:10px 12px}
+.directory-search button{min-height:44px;padding:4px 18px}
+.tool-list,.material-list{margin:16px 0;border:1px solid var(--line);border-radius:var(--radius);background:var(--card);overflow:hidden}
+.tool-row,.material-row{display:flex;align-items:center;gap:16px;min-height:72px;padding:14px 20px;color:var(--fg)}
+.tool-row+.tool-row,.material-row+.material-row{border-top:1px solid var(--line)}
+.tool-row:hover,.material-row:hover{background:var(--card2);text-decoration:none}
+.tool-row svg,.cw-icon{color:var(--acc);flex:none}
+.tool-row b,.tool-row small,.material-main b,.material-main small{display:block}
+.tool-row small,.material-main small{font-size:13px;color:var(--dim)}
+.tool-arrow{margin-left:auto;color:var(--dim)}
+.material-main{display:flex;align-items:center;gap:12px;min-height:44px;flex:1;min-width:0;color:var(--fg);overflow-wrap:anywhere}
+.read-label{flex:none;margin-left:auto;color:var(--acc);font-size:13px}
+.material-links{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.material-links a{display:inline-flex;align-items:center;min-height:44px;font-size:13px}
+.fold{margin:18px 0;padding:4px 0;border-top:1px solid var(--line)}
+.fold>summary{padding:12px 0;cursor:pointer;color:var(--dim);font-weight:600}
+.tool-list .st{margin:6px 0}
+.service-details .st{display:flex;align-items:center;gap:10px}
+.section-title{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.section-title h2{margin:22px 0 8px}
+.section-title>a{font-size:14px}
+@media(max-width:550px){
+  .material-row{gap:9px;padding:10px 12px;flex-wrap:wrap}
+  .material-main{flex:1 1 100px}
+  .material-row:has(.exercise-entry) .material-links{width:100%;padding-left:29px}
+}
 .mobnav{display:none}
 
 /* ---------- 通用组件 ---------- */
@@ -206,7 +207,9 @@ h3{font-size:16px;margin:0 0 6px;font-weight:700}
 .btn.gold{background:var(--gold);box-shadow:0 6px 16px rgba(184,137,59,.2)}
 .btn.gold:hover{background:var(--wood2)}
 .btn:disabled{opacity:.48;cursor:not-allowed;box-shadow:none}
-.btn.primary{background:var(--acc);color:#fff}
+.btn,.btn:hover,.btn.primary{color:var(--on-acc)}
+.btn.ghost{color:var(--fg)}
+.search:focus-within{outline:2px solid var(--acc);outline-offset:2px}
 .pill{display:inline-block;background:var(--acc2);color:var(--dim);border-radius:99px;
   padding:2px 10px;font-size:11.5px;white-space:nowrap}
 .pill.warn{background:var(--warn2);color:var(--warn)}
@@ -224,134 +227,18 @@ h3{font-size:16px;margin:0 0 6px;font-weight:700}
 .crumbline a:hover{color:var(--acc)}
 .pagehead{margin-bottom:6px}
 
-/* ---------- 首页：书签 + 书架 ---------- */
-.hero{background:var(--card);border:1px solid var(--line);border-radius:var(--radius);
-  padding:22px 24px;box-shadow:var(--shadow-sm);display:flex;flex-direction:column;gap:8px}
-.hero.todo{border-color:var(--gold2);background:linear-gradient(180deg,var(--card),var(--card2))}
-.hero.bookmark{position:relative;border-left:5px solid var(--acc);overflow:hidden}
-.hero.bookmark::after{content:"";position:absolute;right:20px;top:-10px;width:22px;height:42px;
-  background:var(--acc);clip-path:polygon(0 0,100% 0,100% 100%,50% 74%,0 100%);opacity:.9}
-.hero h2{font-size:23px;margin:0;display:block;font-family:inherit}
-.hero .actions{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-top:auto;
-  padding-top:10px}
-.hero .actions .link{font-size:13.5px}
-.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(122px,1fr));gap:10px;
-  margin:18px 0 4px}
-.stat{background:var(--card);border:1px solid var(--line);border-radius:14px;
-  padding:12px 15px;box-shadow:var(--shadow-sm)}
-.stat b{display:block;font:700 25px/1.15 "Palatino Linotype",Georgia,serif;
-  font-variant-numeric:tabular-nums;color:var(--fg)}
-.stat span{display:block;color:var(--soft);font-size:11.5px;letter-spacing:.06em;
-  margin-top:2px}
-
-.shelf{margin:30px 0 38px}
-.shelf-head{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;
-  margin:0 2px 14px}
-.shelf-head h3{font:700 27px/1.2 "Palatino Linotype",Georgia,"Songti SC",serif;
-  margin:0;letter-spacing:.01em}
-.shelf-head .meta{color:var(--soft);font-size:12.5px}
+.shelf{margin:25px 0}
+.shelf-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:10px}
+.shelf-head h2,.shelf-head h3{margin:0}
+.course-match{grid-column:1/-1;border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;background:var(--card)}
+.course-match>.study-card{border:0;border-radius:0}
+.course-match .material-list{border:0;border-top:1px solid var(--line);border-radius:0;margin:0}
+.material-main:hover b{text-decoration:underline}
 .shelf-head .more{margin-left:auto;font-size:13px}
-.shelf-row{display:grid;grid-template-columns:repeat(auto-fill,minmax(212px,1fr));
-  gap:20px;align-items:end;padding:2px 4px 0}
-.shelf-board{height:13px;margin:-3px 0 0;border-radius:4px;
-  background:linear-gradient(180deg,var(--wood) 0%,var(--wood2) 70%,#5f3e22 100%);
-  box-shadow:0 9px 18px rgba(88,56,28,.22), inset 0 1px 0 rgba(255,238,214,.35)}
-
-.book{position:relative;display:flex;flex-direction:column;min-height:238px;
-  padding:18px 18px 15px 32px;border-radius:4px 13px 13px 4px;color:#fff;
-  background:linear-gradient(152deg,var(--cover) 0%,var(--cover-dark) 100%);
-  box-shadow:var(--shadow-sm), inset -12px 0 20px rgba(0,0,0,.14);
-  overflow:hidden;transition:transform .18s ease, box-shadow .18s ease}
-.book:hover{transform:translateY(-6px) rotate(-.35deg);text-decoration:none;color:#fff;
-  box-shadow:0 20px 34px rgba(72,53,32,.22), inset -12px 0 20px rgba(0,0,0,.14)}
-.book::before{content:"";position:absolute;left:0;top:0;bottom:0;width:15px;
-  background:linear-gradient(90deg,rgba(0,0,0,.34),rgba(255,255,255,.13));
-  border-right:1px solid rgba(255,255,255,.14)}
-.book::after{content:"";position:absolute;right:0;top:0;bottom:0;width:7px;
-  background:repeating-linear-gradient(180deg,rgba(255,255,255,.55) 0 1px,
-    rgba(0,0,0,.08) 1px 3px);opacity:.55}
-.book .bk{position:relative;z-index:1;display:flex;flex-direction:column;gap:5px;
-  height:100%;min-width:0}
-.book-kicker{font-size:10.5px;letter-spacing:.15em;color:rgba(255,255,255,.72);
-  text-transform:uppercase}
-.book-title{font:700 21px/1.32 "Palatino Linotype",Georgia,"Songti SC","STSong",serif;
-  color:#fff;margin:4px 0 2px;overflow-wrap:anywhere}
-.book-meta{font-size:12.5px;color:rgba(255,255,255,.78);line-height:1.55}
-.book .progress{margin-top:auto;padding-top:12px}
-.book .bar{background:rgba(255,255,255,.23)}
-.book .bar i{background:linear-gradient(90deg,#fff,#ffe6b8)}
-.book .plabel{color:rgba(255,255,255,.84)}
-.book-foot{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px;
-  padding-top:8px;border-top:1px solid rgba(255,255,255,.18);font-size:11.5px;
-  color:rgba(255,255,255,.82)}
-.book-foot .spacer{margin-left:auto}
-.book-badge{display:inline-block;border:1px solid rgba(255,255,255,.4);
-  border-radius:99px;padding:0 8px;font-size:10px;letter-spacing:.05em}
-.book.emptybook{background:linear-gradient(150deg,var(--card),var(--card2));color:var(--fg);
-  border:1px dashed var(--line2);box-shadow:none;min-height:200px;padding-left:22px}
-.book.emptybook::before,.book.emptybook::after{display:none}
-.book.emptybook .book-meta{color:var(--dim)}
-.book.emptybook .btn{margin-top:auto;align-self:flex-start}
-
-.progress{display:flex;align-items:center;gap:10px;margin-top:10px}
-.progress .bar{display:block;flex:1;height:8px;background:var(--line);border-radius:99px;
-  overflow:hidden;min-width:60px}
-.progress .bar i{display:block;height:100%;border-radius:99px;
-  background:linear-gradient(90deg,var(--acc),var(--gold))}
-.progress .plabel{font-size:11.5px;color:var(--soft);white-space:nowrap;
-  font-variant-numeric:tabular-nums}
-.progress.compact{margin-top:6px}
-.progress.compact .bar{height:6px}
-.progress.compact .plabel{font-size:11px}
-
-/* ---------- 两个新入口：导入 vs 生成 ---------- */
-.entries{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;
-  margin:26px 0 8px}
-.entry{display:flex;gap:14px;align-items:flex-start;background:var(--card);
-  border:1px solid var(--line);border-radius:var(--radius);padding:17px 18px;
-  color:inherit;box-shadow:var(--shadow-sm);transition:transform .16s ease}
-.entry:hover{transform:translateY(-3px);text-decoration:none;border-color:var(--acc)}
-.entry.import{border-top:4px solid var(--acc)}
-.entry.generate{border-top:4px solid var(--gold);
-  background:linear-gradient(160deg,var(--card),var(--gold2))}
-.entry .eic{display:grid;place-items:center;width:44px;height:44px;flex:none;
-  border-radius:13px;background:var(--acc2);color:var(--acc)}
-.entry.generate .eic{background:var(--gold2);color:var(--warn)}
-.entry .eic svg{width:23px;height:23px;fill:none;stroke:currentColor;stroke-width:1.7;
-  stroke-linecap:round;stroke-linejoin:round}
-.entry b{display:block;font-size:16px;margin-bottom:3px}
-.entry small{display:block;color:var(--dim);font-size:13px;line-height:1.6}
-.entry .go{margin-left:auto;color:var(--acc);font-size:20px;line-height:1;flex:none}
-.entry.generate .go{color:var(--warn)}
-
-/* ---------- 课程 / 课件 / 对话卡 ---------- */
-.subjecthead{display:flex;align-items:flex-start;gap:16px;flex-wrap:wrap;
-  margin-bottom:6px}
-.subjecthead .icon{display:grid;place-items:center;width:58px;height:58px;flex:none;
-  border-radius:16px;background:linear-gradient(150deg,var(--wood),var(--wood2));
-  color:#fff5e5;font-size:24px;box-shadow:0 8px 18px rgba(105,67,34,.25)}
-.cwlist{display:grid;gap:12px;margin-top:12px}
-.cw-card{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:14px;
-  align-items:center;background:var(--card);border:1px solid var(--line);
-  border-left:4px solid var(--cover,#2f6b55);border-radius:14px;padding:14px 17px;
-  color:inherit;box-shadow:var(--shadow-sm);transition:transform .16s ease}
-.cw-card:hover{transform:translateY(-2px);text-decoration:none;border-color:var(--acc)}
-.cw-card .cwi{display:grid;place-items:center;width:42px;height:52px;border-radius:4px 8px 8px 4px;
-  background:linear-gradient(150deg,var(--cover,#2f6b55),var(--cover-dark,#1d3049));
-  color:#fff;font:700 15px/1 "Palatino Linotype",Georgia,serif;
-  box-shadow:inset -4px 0 8px rgba(0,0,0,.18)}
-.cw-card .cwb{min-width:0}
-.cw-card .cwb b{display:block;font-size:15.5px;overflow-wrap:anywhere}
-.cw-card .cwb small{display:block;color:var(--dim);font-size:12.5px;margin-top:3px;
-  overflow-wrap:anywhere}
-.cw-card .cwend{text-align:right;color:var(--acc);font-size:13px;white-space:nowrap}
-.cw-card .cwend .hint{display:block;margin-top:3px;color:var(--soft)}
-.cw-card .progress{grid-column:2 / 4;margin-top:2px}
-.cw-card .cwprog{display:block;grid-column:2 / 4;min-width:0;width:100%}
-.cw-card .threadline{grid-column:2 / 4;color:var(--dim);font-size:12.5px;
-  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.cw-card .threadline b{color:var(--warn);font-weight:650}
-
+.shelf-head .meta{color:var(--dim);font-size:13px}
+.progress{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--dim)}
+.progress .bar{min-width:40px;max-width:140px;flex:1;height:5px;background:var(--line);border-radius:9px;overflow:hidden}
+.progress .bar i{display:block;height:100%;background:var(--acc)}
 .thread{background:var(--card);border:1px solid var(--line);border-radius:14px;
   padding:14px 16px;margin:10px 0;box-shadow:var(--shadow-sm)}
 .thread .th{display:flex;align-items:baseline;gap:9px;flex-wrap:wrap;
@@ -374,7 +261,7 @@ h3{font-size:16px;margin:0 0 6px;font-weight:700}
   border-radius:99px;border:1px solid var(--line);background:var(--card);
   color:var(--dim);font-size:13.5px}
 .chip:hover{border-color:var(--acc);color:var(--acc);text-decoration:none}
-.chip[aria-current=true]{background:var(--acc);border-color:var(--acc);color:#fff}
+.chip[aria-current=true]{background:var(--acc);border-color:var(--acc);color:var(--on-acc)}
 .rowlink{display:flex;align-items:center;gap:14px;background:var(--card);
   border:1px solid var(--line);border-radius:var(--radius);padding:14px 18px;
   margin:9px 0;color:inherit;box-shadow:var(--shadow-sm)}
@@ -416,35 +303,25 @@ footer.pagefoot{margin-top:46px;padding-top:14px;border-top:1px solid var(--line
 .history-search input,.history-search select{max-width:100%;padding:9px 12px;
   border:1px solid var(--line2);border-radius:9px;background:var(--card);color:var(--fg)}
 
-@media(max-width:980px){
-  .app{grid-template-columns:212px minmax(0,1fr)}
-  .content{padding:28px 22px 80px}
-  .topbar{padding:10px 22px}
-}
+@media(max-width:980px){.app{grid-template-columns:178px minmax(0,1fr)}.content{padding:26px 24px 70px}}
 @media(max-width:820px){
-  .app{display:block;padding-bottom:68px}
+  .app{display:block;padding-bottom:calc(64px + env(safe-area-inset-bottom))}
   .sidebar{display:none}
-  .topbar{flex-wrap:wrap;gap:10px;padding:11px 16px}
-  .tbright{width:100%;margin-left:0}
-  .search{flex:1;min-width:0}
-  .content{padding:22px 16px 54px}
-  h1{font-size:25px}
-  .grid2,.grid3,.entries{grid-template-columns:1fr}
-  .shelf-row{grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:13px}
-  .book{min-height:206px;padding:15px 13px 13px 25px}
-  .book-title{font-size:18px}
-  .mobnav{display:grid;position:fixed;z-index:9;left:0;right:0;bottom:0;
-    grid-template-columns:repeat(6,1fr);background:var(--card);
-    border-top:1px solid var(--line);padding:6px 2px max(6px,env(safe-area-inset-bottom))}
-  .mobnav a{position:relative;display:grid;justify-items:center;gap:2px;
-    color:var(--dim);font-size:10.5px;padding:4px 0;border-radius:8px}
-  .mobnav a[aria-current=page]{color:var(--acc);font-weight:750}
-  .mobnav svg{width:19px;height:19px;fill:none;stroke:currentColor;stroke-width:1.75;
-    stroke-linecap:round;stroke-linejoin:round}
-  .mobnav .n{position:absolute;top:0;right:calc(50% - 26px);background:var(--bad2);
-    color:var(--bad);border-radius:99px;padding:0 6px;font-size:10px}
-  .cw-card{grid-template-columns:38px minmax(0,1fr);}
-  .cw-card .cwend{grid-column:2;text-align:left}
+  .mobile-brand{display:inline-flex;align-items:center;gap:8px;min-height:44px;color:var(--fg);font-weight:700}
+  .mobile-brand svg{color:var(--acc)}
+  .crumb>a,.crumb .crumb-sep{display:none}
+  .crumb{min-width:0;flex:1}
+  .topbar{flex-wrap:wrap;gap:12px;min-height:54px;padding:4px 16px}
+  .tbright{max-width:100%}
+  .search{min-width:0}
+  .content{padding:22px 16px 34px}
+  h1{font-size:26px}
+  .grid2,.grid3{grid-template-columns:minmax(0,1fr)}
+  .mobnav{display:grid;position:fixed;z-index:9;inset:auto 0 0;grid-template-columns:repeat(4,1fr);
+    background:var(--card);border-top:1px solid var(--line);padding:4px 4px max(4px,env(safe-area-inset-bottom))}
+  .mobnav a{display:flex;min-height:48px;align-items:center;justify-content:center;flex-direction:column;
+    gap:1px;border-radius:8px;color:var(--dim);font-size:11px}
+  .mobnav a[aria-current]{color:var(--acc);background:var(--acc2);font-weight:700}
 }
 @media(prefers-reduced-motion:reduce){
   *,*:before,*:after{scroll-behavior:auto!important;transition:none!important;
@@ -462,60 +339,55 @@ _SPRITE = """<svg aria-hidden="true" width="0" height="0" style="position:absolu
 <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m16 16 5 5"/></symbol>\
 <symbol id="i-import" viewBox="0 0 24 24"><path d="M12 3v11m0 0 4-4m-4 4-4-4M4 17v3h16v-3"/></symbol>\
 <symbol id="i-spark" viewBox="0 0 24 24"><path d="m12 3 1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9zM19 16l.8 2.2L22 19l-2.2.8L19 22l-.8-2.2L16 19l2.2-.8z"/></symbol>\
+<symbol id="i-more" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></symbol>\
 <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></symbol>\
 </svg>"""
 
-#: ★ 四栏导航。**只写这一处** —— 桌面左侧与窄屏底部都从这里生成。
-NAV: list[tuple[str, str, str, str]] = [
-    ("shelf", "书架", "/", "i-shelf"),
-    ("courses", "我的课程", "/_c", "i-book"),
-    ("topics", "专题学习", "/_t", "i-map"),
-    ("threads", "对话记录", "/_threads", "i-chat"),
-    ("practice", "刷题校对", "/_practice", "i-activity"),
-    ("review", "错题与复习", "/_m", "i-activity"),
+NAV = [
+    ("shelf", "学习台", "/", "i-shelf"),
+    ("courses", "课程库", "/_c", "i-book"),
+    ("review", "复习", "/_m", "i-activity"),
+    ("more", "更多", "/_more", "i-more"),
 ]
+_PARENT = {"topics": "courses", "practice": "review", "threads": "more",
+           "settings": "more", "import": "more", "design": "more"}
+_SECTIONS = {
+    "courses": (("courses", "课程", "/_c"), ("topics", "专题学习", "/_t")),
+    "review": (("review", "错题本", "/_m"), ("practice", "刷题校对", "/_practice")),
+}
 
-#: 窄屏底部导航只放短标签（列宽不够）。
-_SHORT = {"shelf": "书架", "courses": "课程", "topics": "专题",
-          "threads": "对话", "practice": "刷题", "review": "复习"}
+
+def section_nav(active: str) -> str:
+    items = _SECTIONS[_PARENT.get(active, active)]
+    links = []
+    for key, label, href in items:
+        current = ' aria-current="page"' if key == active else ""
+        links.append(f'<a href="{href}"{current}>{label}</a>')
+    return '<nav class="section-nav" aria-label="栏目">' + "".join(links) + '</nav>'
 
 
-def nav_html(active: str = "", review_count: int = 0,
-             engine_ok: bool | None = None, engine_why: str = "",
-             anki: bool | None = None) -> str:
-    """桌面左侧栏。每一项都是真 a href（关掉 JS 也能走）。"""
+def _nav_links(active: str, mobile: bool = False) -> str:
     items = []
+    parent = _PARENT.get(active, active)
+    cls = "" if mobile else ' class="nav"'
     for key, label, href, icon in NAV:
-        cur = ' aria-current="page"' if key == active else ""
-        n = ('<span class="n num">%d</span>' % int(review_count)
-             if (key == "review" and review_count) else "")
-        items.append('<a class="nav" href="%s"%s><svg><use href="#%s"/></svg>%s%s</a>'
-                     % (href, cur, icon, esc(label), n))
-    return ('<aside class="sidebar"><div class="brand">'
-            '<span class="bi"><svg width="22" height="22"><use href="#i-shelf"/></svg></span>'
-            '<span><b>学习库</b><small>LIBRARY · 本机书房</small></span></div>'
-            '<div class="navlabel">我的书房</div>'
-            '<nav class="navlist">' + "".join(items) + '</nav>'
-            '<div class="sideacts">'
-            '<a class="sidebtn primary" href="/_import">'
-            '<svg><use href="#i-import"/></svg>导入课件 · 答疑</a>'
-            '<a class="sidebtn" href="/_generate">'
-            '<svg><use href="#i-spark"/></svg>AI 生成新课程</a>'
-            '<a class="sidebtn" href="/_ai">AI 设置 · DeepSeek / GPT</a></div>'
-            '<div class="sidefoot">'
-            + status_html(engine_ok, engine_why, anki) + '</div></aside>')
+        current = ""
+        if key == parent:
+            current = ' aria-current="page"' if key == active else ' aria-current="location"'
+        items.append(f'<a{cls} href="{href}"{current}><svg aria-hidden="true">'
+                     f'<use href="#{icon}"/></svg>{label}</a>')
+    return "".join(items)
 
 
-def mobnav_html(active: str = "", review_count: int = 0) -> str:
-    """窄屏底部导航（评估：窄屏保留四栏）。"""
-    items = []
-    for key, label, href, icon in NAV:
-        cur = ' aria-current="page"' if key == active else ""
-        n = ('<span class="n num">%d</span>' % int(review_count)
-             if (key == "review" and review_count) else "")
-        items.append('<a href="%s"%s><svg><use href="#%s"/></svg>%s%s</a>'
-                     % (href, cur, icon, esc(_SHORT.get(key, label)), n))
-    return '<nav class="mobnav" aria-label="主导航">' + "".join(items) + '</nav>'
+def nav_html(active: str = "") -> str:
+    return ('<aside class="sidebar"><a class="brand" href="/">'
+            '<span class="bi"><svg aria-hidden="true"><use href="#i-book"/></svg></span>'
+            '<b>学习库</b></a><nav class="navlist" aria-label="主导航">'
+            + _nav_links(active) + '</nav></aside>')
+
+
+def mobnav_html(active: str = "") -> str:
+    return '<nav class="mobnav" aria-label="主导航">' + _nav_links(active, mobile=True) + '</nav>'
 
 
 # ---------------------------------------------------------------- 状态（P2）
@@ -590,34 +462,39 @@ def page(title: str, active: str, content: str, *, crumb: str = "",
         box = ('<form class="search" method="get" action="/_c" role="search">'
                '<svg><use href="#i-search"/></svg>'
                '<input type="search" name="q" value="%s" '
-               'aria-label="搜索课程与专题" placeholder="搜课程 / 课件">'
+               'aria-label="搜索课程或课件" placeholder="搜索课程或课件">'
                '</form>' % esc(query))
-    # 顶栏徽章：有探测结果就如实报，没探测就不显示（P2：不拿文案冒充能力）
-    if not topbar_badge:
-        if engine_ok is True:
-            topbar_badge = "DeepSeek 已配置" if engine.backend_of({}) == 'deepseek' else "AI 引擎可用"
-        elif engine_ok is False:
-            topbar_badge = "AI 引擎不可用"
-    badge = ""
-    if topbar_badge:
-        badge = '<span class="%s">%s</span>' % (
-            "badge off" if engine_ok is False else "badge", esc(topbar_badge))
-    badge += '<a href="/_ai" class="chip" aria-label="AI 设置">AI 设置</a>'
-    cr = ('<div class="crumb">学习库 <span aria-hidden="true">/</span> <b>%s</b></div>'
-          % esc(crumb or title))
+    badge = '<span class="badge">%s</span>' % esc(topbar_badge) if topbar_badge else ""
+    cr = ('<a class="mobile-brand" href="/"><svg aria-hidden="true">'
+          '<use href="#i-book"/></svg>学习库</a><div class="crumb">'
+          '<a href="/">学习库</a><span class="crumb-sep"> / </span><b>%s</b></div>' % esc(crumb or title))
     return ('<!DOCTYPE html><html lang="zh-CN"><head><meta charset="utf-8">'
             '<meta name="viewport" content="width=device-width,initial-scale=1">'
-            '<meta name="color-scheme" content="light dark">'
-            '<title>%s · 学习库</title>'
-            '<style>%s%s%s</style></head><body%s>'
-            '%s<div class="app">%s<div class="main"><header class="topbar">%s'
-            '<div class="tbright">%s%s</div></header>'
-            '<main class="content">%s</main></div></div>%s%s</body></html>'
-            % (esc(title), TOKENS, CHROME, css + mathtext.CSS,
-               (" " + body_attr) if body_attr else "", _SPRITE,
-               nav_html(active, review_count, engine_ok, engine_why, anki),
-               cr, box, badge, content,
-               mobnav_html(active, review_count), mathtext.SCRIPT))
+            '<meta name="color-scheme" content="light dark"><title>%s · 学习库</title>'
+            '<style>%s%s%s</style></head><body%s>%s'
+            '<a class="skip" href="#main-content">跳到正文</a><div class="app">%s'
+            '<div class="main"><header class="topbar">%s<div class="tbright">%s%s</div></header>'
+            '<main id="main-content" class="content" tabindex="-1">%s</main></div></div>%s%s</body></html>'
+            % (esc(title), TOKENS, CHROME, css + mathtext.CSS, (" " + body_attr) if body_attr else "",
+               _SPRITE, nav_html(active), cr, box, badge, content, mobnav_html(active), mathtext.SCRIPT))
+
+
+def tools_page(engine_ok: bool | None = None, engine_why: str = "",
+               anki: bool | None = None) -> str:
+    tools = [
+        ("/_threads", "i-chat", "对话记录", "按课程、课件或关键词找回问答"),
+        ("/_import", "i-import", "导入课件", "从本机添加 PDF、PPT 或 Word 讲义"),
+        ("/_generate", "i-spark", "课程设计向导", "把学习目标整理成课程设计提示词"),
+        ("/_ai", "i-more", "AI 设置", "选择默认模型，管理连接"),
+    ]
+    rows = "".join(
+        f'<a class="tool-row" href="{href}"><svg aria-hidden="true"><use href="#{icon}"/></svg>'
+        f'<span><b>{label}</b><small>{detail}</small></span><span class="tool-arrow" aria-hidden="true">›</span></a>'
+        for href, icon, label, detail in tools)
+    body = ('<h1>更多</h1><div class="tool-list">' + rows + '</div>'
+            '<details class="fold service-details"><summary>服务状态</summary>'
+            + status_html(engine_ok, engine_why, anki) + '</details>')
+    return page("更多", "more", body)
 
 
 def footer(extra: str = "") -> str:
