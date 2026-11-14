@@ -1,0 +1,4 @@
+interface:
+  display_name: "前端体验量表"
+  short_description: "用真实任务评估网站界面，与同类产品比较，找出最值得改的一处并复测"
+  default_prompt: "用 $frontend-ux-audit 评审当前网站，按目标用户的主要任务打分，给出最大缺口、证据和改动的验收办法。"
