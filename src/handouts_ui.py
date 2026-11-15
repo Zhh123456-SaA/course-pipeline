@@ -10,6 +10,7 @@ import pypdfium2 as pdfium
 
 from design_materials import PDF_LOCK
 import review_handout
+import handout_scroll
 from selfstudy import contained
 import ui
 
@@ -143,33 +144,12 @@ def render_gallery(lib):
     return ui.page('复习讲义','handouts',''.join(out),crumb='复习讲义',css=CSS,anki=False)
 
 
-def _turn_links(item, page, count):
-    links = ['<nav class="handout-toolbar" aria-label="讲义翻页">']
-    for text, target in [('上一页',page-1),('下一页',page+1)]:
-        links.append(f'<a href="{ui.esc(_link(item,page=target))}">{text}</a>'
-                     if 1<=target<=count else f'<span aria-disabled="true">{text}</span>')
-    links.append('</nav>')
-    return ''.join(links)
-
-
 def render_reader(item, page, count):
-    form = ('<form action="/_handouts" method="get">'
-            + ''.join(f'<input type="hidden" name="{k}" value="{ui.esc(item[k])}">'
-                      for k in ('subject','course','edition'))
-            + f'<label for="handout-page-number">页码</label><input id="handout-page-number" name="page" '
-              f'type="number" min="1" max="{count}" value="{page}" required>'
-              '<button type="submit">跳转</button></form>')
-    out = ('<div class="handouts handout-reader"><a class="handout-back" href="/_handouts">← 返回讲义</a>'
-           f'<p class="handout-subject">{ui.esc(item["subject"])}</p>'
-           f'<h1>{ui.esc(item["course"])}复习讲义</h1><div class="handout-actions">'
-           f'<a href="{ui.esc(_link(item,asset="pdf"))}">打开 PDF</a>'
-           f'<a href="{ui.esc(_link(item,asset="source"))}" download>下载源稿</a></div>'
-           f'<div class="handout-toolbar"><span class="handout-counter">第 {page} / {count} 页</span>{form}</div>'
-           + _turn_links(item,page,count)
-           + f'<figure class="handout-paper"><img src="{ui.esc(_link(item,asset="page",page=page))}" '
-             f'alt="{ui.esc(item["course"])}复习讲义第 {page} 页"></figure>'
-           + _turn_links(item,page,count)+'</div>')
-    return ui.page(item['course']+'复习讲义','handouts',out,crumb=item['course']+'复习讲义',css=CSS,anki=False)
+    pages = handout_scroll.read_pages(item['directory'],item['course'])
+    out = handout_scroll.render_body(item,page,pages,_link)
+    out += '<script>'+handout_scroll.SCRIPT+'</script>'
+    return ui.page(item['course']+'复习讲义','handouts',out,crumb=item['course']+'复习讲义',
+                   css=CSS+handout_scroll.CSS,anki=False)
 
 
 def _download(handler,item,asset):
