@@ -30,3 +30,9 @@
 request ID：`course-exercises-20261113-01a1af52`。DeepSeek Flash 1/2次尝试，传输断流，`preflight.code=draft_empty`、`category=transport`，原草稿为空，无可复用代码；未付费重试。输入/输出token及货币费用均未知。按范围收窄为既有221题接入，由Codex完成必要适配和验证，未开发新的生成或导入管理界面。
 
 共享用量账本沿用 `CODEX_HOME/workflow-state/ledger.sqlite3`；任务草稿与验证产物保留在原任务资料目录。本地提交，不push。用户实际学习体验待验收。
+
+## 逐题复习标记（2026-11-20）
+
+题末可标“过关”或“不熟悉”，再次点击已选项撤销。顶部按状态筛选，数量对应整份题集。章节、题型、关键词可叠加；在课件阅读器返回本题时优先定位该题。记录由本机服务写入当前学科的 `.ledger/exercise_marks.json`，按课件和题号区分。标记是学习者的自评。
+
+已用第三章279题副本验证保存后刷新、切换、清除、筛选、错误反馈和课件往返，检查了桌面与390px手机截图。既有习题测试6组，标记测试3组。共享请求 course-exercises-20261113-01a1af52，本次单元 exercise-marks-nov20。Flash本轮1次，240秒后未返回正文，draft_empty/transport；本地检查确认原稿0字节，没有可复用内容。由主模型实现并核查，输入和输出token未报告。人工体验待使用者确认。

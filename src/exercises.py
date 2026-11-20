@@ -8,6 +8,7 @@ from urllib.parse import quote, urlencode
 from ledger import atomic_write_json, load_json
 import selfstudy
 import ui
+import exercise_marks
 
 LOCK = threading.RLock()
 ID = re.compile(r'[A-Za-z0-9_-]{1,64}\Z')
@@ -140,35 +141,44 @@ CSS = '''
 .exercise-answer{margin:16px 0}.exercise-answer>summary{cursor:pointer;color:var(--acc);font-weight:650;padding:8px 0}
 .exercise-reference{color:var(--dim);font-size:14px;padding-left:12px;border-left:2px solid var(--line)}
 .exercise-reference summary{cursor:pointer;padding:8px 0}.exercise-form button{align-self:end}
+.exercise-provenance summary{cursor:pointer;width:fit-content;padding:3px 0}
+.exercise-provenance p{margin:4px 0 12px}
 @media(max-width:520px){.exercise-row{padding:20px 0}.exercise-form label{flex-basis:140px}.exercise-stem{font-size:16px}}
 '''
 
 
-def render_page(lib, course, stem, *, section='', kind='', query='', focus=''):
+def render_page(lib, course, stem, *, section='', kind='', query='', focus='', review=''):
     pack = load_pack(lib, course, stem)
     if not pack:
         raise ValueError('这份课件尚未导入配套习题')
     _root, record, _pages = selfstudy.source(lib, course, stem)
     base = url(course, stem)
     items = pack['items']
+    marks = exercise_marks.load(lib, course, stem)
+    review = review if review in ('passed', 'unfamiliar', 'unmarked') else ''
     focus = focus if any(q['id'] == focus for q in items) else ''
     terms = query.casefold().split()
     rows = [q for q in items if (q['id'] == focus if focus else
+        (not review or marks.get(q['id'], 'unmarked') == review) and
         (not section or q['section'] == section) and (not kind or q['kind'] == kind) and
         all(t in ('\n'.join([q['question'], q['answer'], q.get('reference', '')])).casefold() for t in terms))]
     quote_course = '/_c/' + quote(course, safe='') + '/' + quote(record.get('group') or course, safe='')
     body = ['<div class="crumbline"><a href="/">书架</a> / <a href="%s">%s</a> / 配套习题</div>' % (quote_course, ui.esc(record.get('group') or course)),
-        '<h1>%s</h1><p class="lead">先独立作答；点页码回看课件，再展开答案核对原因。</p>' % ui.esc(pack['title']),
-        '<p class="hint exercise-provenance">%s</p>' % ui.esc(pack['provenance']),
+        '<h1>%s</h1><p class="lead">先作答，再对照详解。点“不熟悉”留到下轮复习；再点已选标记可撤销。</p>' % ui.esc(pack['title']),
+        '<details class="hint exercise-provenance"><summary>题库来源与说明</summary><p>%s</p></details>' % ui.esc(pack['provenance']),
         '<div class="actions"><a class="btn ghost" href="%s">打开课件</a><a class="btn ghost" href="%s">返回课程</a></div>' % (selfstudy.reader_url(course, stem), quote_course),
+        exercise_marks.bar(base, course, stem, review, marks, items, {'section':section, 'kind':kind, 'q':query}),
         '<form class="exercise-form" method="get" action="%s">' % ui.esc(base)]
+    if review:
+        body.append('<input type="hidden" name="review" value="%s">' % ui.esc(review))
     for name, label, current in [('section', '章节', section), ('kind', '题型', kind)]:
         values = list(dict.fromkeys(q[name] for q in items))
         body.append('<label>%s<select name="%s"><option value="">全部</option>' % (label, name))
         body.extend('<option value="%s"%s>%s</option>' % (ui.esc(v), ' selected' if v == current else '', ui.esc(v)) for v in values)
         body.append('</select></label>')
     body += ['<label>搜索题目或解析<input type="search" name="q" value="%s" placeholder="例如：胆固醇、Na+、桥粒"></label>' % ui.esc(query),
-        '<button class="btn" type="submit">筛选</button><a class="btn ghost" href="%s">全部题目</a></form>' % ui.esc(base),
+        '<button class="btn" type="submit">筛选</button>' +
+        ('<a class="btn ghost" href="%s">清除筛选</a>' % ui.esc(base) if any((review, section, kind, query, focus)) else '') + '</form>',
         '<p class="hint exercise-count">当前 %d / %d 题%s</p>' % (len(rows), len(items), ' · 正在返回原题' if focus else '')]
     if not rows:
         body.append('<p class="empty">没有匹配的题目，请调整筛选条件或返回全部题目。</p>')
@@ -185,6 +195,7 @@ def render_page(lib, course, stem, *, section='', kind='', query='', focus=''):
             link = selfstudy.reader_url(course, stem) + '?' + urlencode({'exercise': q['id']}) + '#p' + str(page)
             body.append('<a class="exercise-page" href="%s">P%d</a>' % (ui.esc(link), page))
         body += ['</div><details class="exercise-answer"><summary>查看答案与详解</summary><p class="exercise-text">%s</p>' % ui.esc(q['answer']),
-            '<details class="exercise-reference"><summary>对照原参考答案（可能有误，请结合详解核对）</summary><p class="exercise-text">%s</p></details></details></article>' % ui.esc(q.get('reference', ''))]
-    body.append(ui.footer())
-    return ui.page(pack['title'], 'courses', ''.join(body), css=CSS, crumb=pack['title'])
+            '<details class="exercise-reference"><summary>对照原参考答案（可能有误，请结合详解核对）</summary><p class="exercise-text">%s</p></details></details>' % ui.esc(q.get('reference', '')),
+            exercise_marks.row(q['id'], marks.get(q['id'], '')), '</article>']
+    body.append(exercise_marks.SCRIPT)
+    return ui.page(pack['title'], 'courses', ''.join(body), css=CSS + exercise_marks.CSS, crumb=pack['title'])

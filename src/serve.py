@@ -101,6 +101,7 @@ import video_materials
 import practice
 import chatgpt_chat
 import exercises
+import exercise_marks
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -1036,7 +1037,7 @@ class Handler(BaseHTTPRequestHandler):
                     body = exercises.render_page(self.library_root, *exercise_page.groups(),
                         section=(q.get('section') or [''])[0],
                         kind=(q.get('kind') or [''])[0], query=(q.get('q') or [''])[0],
-                        focus=(q.get('focus') or [''])[0])
+                        focus=(q.get('focus') or [''])[0], review=(q.get('review') or [''])[0])
                 except (ValueError, OSError) as exc:
                     return self._json({'ok': False, 'msg': str(exc)}, 404)
                 return self._send(200, body.encode('utf-8'), 'text/html; charset=utf-8')
@@ -1204,6 +1205,22 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:  # noqa: N802
         path = urllib.parse.urlparse(self.path).path
+        if path == '/api/exercise-mark':
+            origin = self.headers.get('Origin')
+            if ((origin and urllib.parse.urlsplit(origin).netloc != self.headers.get('Host'))
+                    or self.headers.get('Sec-Fetch-Site') == 'cross-site'
+                    or self.headers.get_content_type() != 'application/json'):
+                return self._json({'ok': False, 'msg': '请在学习库页面保存标记'}, 403)
+            try:
+                if not 0 < int(self.headers.get('Content-Length') or 0) <= 8192:
+                    return self._json({'ok': False, 'msg': '标记请求大小不符'}, 400)
+                mark = self._body()
+                if not isinstance(mark, dict):
+                    raise ValueError('标记格式不正确')
+                return self._json(exercise_marks.save(self.library_root, mark.get('course'),
+                    mark.get('stem'), mark.get('qid'), mark.get('status')))
+            except (ValueError, OSError) as exc:
+                return self._json({'ok': False, 'msg': str(exc)}, 400)
         if path in ('/api/design-material', '/api/design-link', '/api/design-prompt',
                     '/api/pack-preview', '/api/pack-import', '/api/pack-answer', '/api/pack-notebook'):
             return self._course_design_post(path)

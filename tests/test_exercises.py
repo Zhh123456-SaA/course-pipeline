@@ -11,7 +11,7 @@ import unittest
 from http.server import ThreadingHTTPServer
 from urllib.error import HTTPError
 from urllib.parse import quote
-from urllib.request import urlopen
+from urllib.request import Request, urlopen
 from unittest.mock import patch
 
 PROJ=Path(__file__).resolve().parents[1]
@@ -112,6 +112,21 @@ class ExerciseTests(unittest.TestCase):
             base='http://127.0.0.1:'+str(server.server_port)
             with urlopen(base+E.url(self.course,self.stem)) as response:
                 self.assertIn('当前 2 / 2 题',response.read().decode())
+            mark = dict(course=self.course, stem=self.stem, qid='1-1-1', status='unfamiliar')
+            endpoint = base + '/api/exercise-mark'
+            raw = json.dumps(mark).encode()
+            with self.assertRaises(HTTPError) as blocked:
+                urlopen(Request(endpoint, data=raw, headers={'Content-Type':'application/json','Origin':'https://other.invalid'}))
+            self.assertEqual(blocked.exception.code, 403)
+            with urlopen(Request(endpoint, data=raw, headers={'Content-Type':'application/json'})) as response:
+                self.assertEqual(json.load(response)['status'], 'unfamiliar')
+            with urlopen(base+E.url(self.course,self.stem)+'?review=unfamiliar') as response:
+                page = response.read().decode()
+                self.assertIn('当前 1 / 2 题', page)
+                self.assertIn('id="q1-1-1"', page)
+                self.assertNotIn('id="q2-5-1"', page)
+            with urlopen(base+E.url(self.course,self.stem)+'?review=passed&focus=2-5-1') as response:
+                self.assertIn('id="q2-5-1"', response.read().decode())
             path=selfstudy.reader_url(self.course,self.stem)+'?exercise=1-1-1'
             with urlopen(base+path) as response:self.assertIn('exercise-return',response.read().decode())
             with self.assertRaises(HTTPError) as caught:urlopen(base+E.url(self.course,'题库'))
