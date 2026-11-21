@@ -1032,14 +1032,14 @@ def render_subject(c: dict, *, engine_ok: bool | None = None, packs=()) -> str:
     return ui.page(name, "courses", "".join(out), css=desk_home.CSS, engine_ok=engine_ok)
 
 
-def _cw_card(row: dict) -> str:
+def _cw_card(row: dict, *, show_exercises: bool = True) -> str:
     title = ui.esc(row.get("title") or row["stem"])
     meta = f'{_int(row.get("pages"))} 页'
     detail = ui.esc(row["url"])
     read = ui.esc(row.get("readable_url") or row["url"])
     exercise = row.get("exercises") or {}
     links = []
-    if exercise:
+    if show_exercises and exercise:
         label = ui.esc(exercise.get("title") or "配套习题")
         links.append('<a class="exercise-entry" href="%s" aria-label="%s · %d 题">配套习题 · %d 题</a>'
                      % (ui.esc(exercise["url"]), label, exercise["count"], exercise["count"]))
@@ -1071,7 +1071,7 @@ def render_course_group(c: dict, group_name: str, *, engine_ok: bool | None = No
         for section in sections:
             label = ui.esc(section["title"])
             items = '<div class="material-list">' + "".join(
-                _cw_card(r) for r in section["sources"]) + '</div>'
+                _cw_card(r, show_exercises=False) for r in section["sources"]) + '</div>'
             if section["folded"]:
                 count = len(section["sources"])
                 out.append(f'<details class="fold"><summary>{label} · {count} 份</summary>'

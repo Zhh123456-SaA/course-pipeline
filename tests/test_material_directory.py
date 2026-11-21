@@ -44,6 +44,7 @@ class MaterialDirectoryTests(unittest.TestCase):
         self.assertEqual(catalog.material_title(subject, stems[1], config), "细胞膜")
         self.assertEqual(catalog.material_title(subject, stems[0], config), stems[0])
         rows[1]["title"] = catalog.material_title(subject, stems[1], config)
+        rows[1]["exercises"] = {"title": "章节练习", "url": "/exercise-fixture", "count": 3}
         stats = {"name": subject, "groups": groups, "courseware": rows}
         html = workbench.render_course_group(stats, course, engine_ok=False)
         self.assertLess(html.index(">细胞膜</b>"), html.index(stems[0]))
@@ -51,6 +52,9 @@ class MaterialDirectoryTests(unittest.TestCase):
         self.assertIn('<summary>参考图册', html)
         self.assertNotIn("旧习题", html)
         self.assertNotIn("未导入", html)
+        self.assertFalse('<a class="exercise-entry"' in html)
+        detail = workbench.render_courseware(stats, course, stems[1], engine_ok=False)
+        self.assertTrue('href="/exercise-fixture"' in detail)
         legacy = workbench.render_courseware(stats, course, "旧习题", engine_ok=False)
         self.assertIn("<h1>旧习题</h1>", legacy)
         self.assertEqual(
