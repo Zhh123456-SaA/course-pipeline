@@ -93,6 +93,7 @@ def folders(library_root: str, course: str) -> list[dict]:
             # 教材名默认取文件夹名：用户口中就是「细胞生物学导论那个文件夹」
             "name": str(one.get("name") or "").strip() or os.path.basename(d.rstrip("\\/")),
             "exclude": [str(x) for x in (ex if isinstance(ex, list) else [ex])],
+            "include": one.get("include"),
             "exists": os.path.isdir(d),
         })
     return out
@@ -101,13 +102,16 @@ def folders(library_root: str, course: str) -> list[dict]:
 def files_in(folder: dict) -> list[dict]:
     """文件夹里**能当课件读**的文件（只扫一层，跟 `source\\` 一个规矩）。
 
-    排除三类：不支持的类型（.md/.html/…）、Office 自己留的 `~$` 锁文件、
-    `exclude` 命中的。**只读**：不建目录、不写文件。
+    设置 `include` 时只摄取列出的确切文件名，再应用 `exclude`。
+    Office 锁文件及不支持的类型始终跳过。**只读**：不建目录、不写文件。
     """
     d = folder.get("dir") or ""
     if not d or not os.path.isdir(d):
         return []
     pats = folder.get("exclude") or []
+    include = folder.get("include")
+    allowed = ({item.casefold() for item in include if isinstance(item, str)}
+               if isinstance(include, list) else None)
     out: list[dict] = []
     try:
         names = sorted(os.listdir(d))
@@ -115,6 +119,8 @@ def files_in(folder: dict) -> list[dict]:
         return []
     for name in names:
         if name.startswith("~$"):    # Office 打开时的锁文件，不是课件
+            continue
+        if allowed is not None and name.casefold() not in allowed:
             continue
         p = os.path.join(d, name)
         if not os.path.isfile(p) or not _supported(p):

@@ -414,7 +414,10 @@ def course_stats(library_root: str, course: str) -> dict:
     books: list[dict] = []
     by_book: dict[str, dict] = {}
     ungrouped: list[dict] = []
+    hidden = catalog.hidden_source_stems(course, config)
     for row in rows:
+        if row["stem"] in hidden:
+            continue
         if not row["group"]:
             ungrouped.append(row)
             continue
@@ -1109,7 +1112,19 @@ def render_course_group(c: dict, group_name: str, *, engine_ok: bool | None = No
            '<div class="directory-head"><h1>%s</h1>%s</div>'
            % (ui.esc(group_name), selfstudy_ui.import_link(name, group_name)),
            '<h2>课件目录 <span class="hint">%d 份</span></h2>' % len(rows)]
-    if rows:
+    sections = group.get("material_sections") or []
+    if sections:
+        for section in sections:
+            label = ui.esc(section["title"])
+            items = '<div class="material-list">' + "".join(
+                _cw_card(r) for r in section["sources"]) + '</div>'
+            if section["folded"]:
+                count = len(section["sources"])
+                out.append(f'<details class="fold"><summary>{label} · {count} 份</summary>'
+                           f'{items}</details>')
+            else:
+                out.append(f'<section aria-label="{label}"><h3>{label}</h3>{items}</section>')
+    elif rows:
         out.append('<div class="material-list">' + "".join(_cw_card(r) for r in rows) + '</div>')
     else:
         out.append(prepare_html(name))
@@ -1143,7 +1158,10 @@ def render_courseware(c: dict, group_name: str, stem: str, *,
     """课件页：这份课件自己的进度 + 全部 AI 对话段（可按关键词筛）。"""
     group = next((g for g in c.get("groups") or [] if g.get("name") == group_name), None)
     row = next((r for r in (group or {}).get("sources") or [] if r.get("stem") == stem), None)
-    if group is None or row is None:
+    if row is None:
+        row = next((r for r in c.get("courseware") or []
+                    if r.get("stem") == stem and r.get("course") == group_name), None)
+    if row is None:
         raise KeyError("找不到这份课件")
     terms = [x for x in (query or "").casefold().split() if x]
     read_url = row.get("readable_url") or ""

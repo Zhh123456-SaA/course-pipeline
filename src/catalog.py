@@ -272,28 +272,74 @@ def _source_order(source: dict) -> tuple[str, str]:
     return (_stem_of(source), _text(source.get("file")))
 
 
+def _materials(subject: str, config: dict | None) -> dict:
+    raw = config.get("materials") if isinstance(config, dict) else None
+    entry = raw.get(subject) if isinstance(raw, dict) else None
+    return entry if isinstance(entry, dict) else {}
+
+
+def hidden_source_stems(subject: str, config: dict | None = None) -> set[str]:
+    """从课程目录中隐藏的旧资料，原账本及其阅读入口仍可用。"""
+    raw = _materials(subject, config).get("hide")
+    return {_text(stem) for stem in raw if _text(stem)} if isinstance(raw, list) else set()
+
+
+def material_sections(subject: str, rows: list[dict], config: dict | None = None) -> list[dict]:
+    """指定的分节和课件顺序。未指定的课件有稳定的默认顺序。"""
+    rules = _materials(subject, config).get("sections")
+    if not isinstance(rules, list):
+        return []
+    remaining: dict[str, list[dict]] = {}
+    for row in sorted(rows, key=_source_order):
+        remaining.setdefault(_stem_of(row), []).append(row)
+    sections = []
+    for rule in rules:
+        if not isinstance(rule, dict):
+            continue
+        title = _text(rule.get("title"))
+        stems = rule.get("stems")
+        if not title or not isinstance(stems, list):
+            continue
+        selected = []
+        for stem in map(_text, stems):
+            if stem:
+                selected.extend(remaining.pop(stem, []))
+        if selected:
+            sections.append({"title": title, "sources": selected,
+                             "folded": rule.get("folded") is True})
+    if sections and remaining:
+        sections.append({"title": "其他课件", "folded": False,
+                         "sources": [row for bucket in remaining.values() for row in bucket]})
+    return sections
+
+
 def group_sources(subject: str, sources: list[dict],
                   config: dict | None = None) -> list[dict]:
     """把一份 `source.json` 的课件按课程分桶，顺序稳定、可重复渲染。
 
     `sources` 每项至少 `{"stem", "file", "group"}`（就是账本的一行）。
-    返回 `[{"name": 课程名, "sources": [原 dict, 按 stem 排序]}]`；
+    返回各课程的 sources，有配置时同时带上 material_sections。
     课程顺序：配置 courses 声明顺序 → 内置规则顺序 → 名称。
     **原 dict 原样带回**（页数等字段不动），非 dict 项跳过。
     """
     buckets: dict[str, list[dict]] = {}
+    hidden = hidden_source_stems(subject, config)
     for source in sources or []:
-        if not isinstance(source, dict):
+        if not isinstance(source, dict) or _stem_of(source) in hidden:
             continue
         course = course_of(subject, _stem_of(source),
                             source.get("group", ""), config)
         buckets.setdefault(course, []).append(source)
-    return [
-        {"name": name,
-         "sources": sorted(buckets[name], key=_source_order)}
-        for name in sorted(buckets,
-                           key=lambda n: _course_order(_text(subject), n, config))
-    ]
+    groups = []
+    for name in sorted(buckets, key=lambda n: _course_order(_text(subject), n, config)):
+        rows = sorted(buckets[name], key=_source_order)
+        group = {"name": name, "sources": rows}
+        sections = material_sections(subject, rows, config)
+        if sections:
+            group["material_sections"] = sections
+            group["sources"] = [row for section in sections for row in section["sources"]]
+        groups.append(group)
+    return groups
 
 
 def _library_courses(library_root: str, config: dict, *, strict: bool = False) -> dict[str, set[str]]:
