@@ -252,7 +252,7 @@ class Reliability(unittest.TestCase):
              patch.object(W, "find_images", side_effect=AssertionError("no automatic search")), \
              patch.object(serve.illustrations,'find_for_answer',side_effect=AssertionError("no visual planner")), \
              patch.object(serve.study, "append_images") as append:
-            got = handler.do_POST()
+            got = serve.find_question_image(handler.library_root, payload)
         self.assertTrue(got["ok"])
         self.assertTrue(got['handoff'])
         self.assertEqual(got['action'], 'page')

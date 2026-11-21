@@ -424,8 +424,6 @@ def status_html(engine_ok: bool | None = None, engine_why: str = "",
     else:
         eng = ('<div class="st"><span class="dot%s"></span>AI 引擎：%s</div>'
                % ("" if engine_ok else " off", "可用" if engine_ok else "不可用"))
-        if engine_ok and engine.backend_of({}) == 'deepseek':
-            eng = '<div class="st"><span class="dot"></span>DeepSeek：已配置，连通待验证</div>'
     bits = ['<div class="st"><span class="dot"></span>本机服务：已连上</div>', eng]
     if anki is not None:
         bits.append('<div class="st"><span class="dot%s"></span>Anki：%s</div>'
@@ -490,10 +488,8 @@ def page(title: str, active: str, content: str, *, crumb: str = "",
 def tools_page(engine_ok: bool | None = None, engine_why: str = "",
                anki: bool | None = None) -> str:
     tools = [
-        ("/_threads", "i-chat", "对话记录", "按课程、课件或关键词找回问答"),
         ("/_import", "i-import", "导入课件", "从本机添加 PDF、PPT 或 Word 讲义"),
         ("/_generate", "i-spark", "课程设计向导", "从教材、视频或学习目标设计 Astra 课程"),
-        ("/_ai", "i-more", "AI 设置", "选择默认模型，管理连接"),
     ]
     rows = "".join(
         f'<a class="tool-row" href="{href}"><svg aria-hidden="true"><use href="#{icon}"/></svg>'

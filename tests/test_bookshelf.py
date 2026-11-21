@@ -125,23 +125,13 @@ try:
     check("★ 学科页 200，列出两门课程", code == 200
           and "大学物理" in subj and "普通物理实验" in subj)
     code, course = get("/_c/%s/%s" % (q("物理"), q("大学物理")))
-    check("★ 课程页列出课件与 AI 对话", code == 200 and DYN in course
-          and "张力为什么沿绳？" in course)
+    check("课程页列出课件，隐藏单独的问答管理", code == 200 and DYN in course
+          and "张力为什么沿绳？" not in course)
     code, cw = get("/_c/%s/%s/%s" % (q("物理"), q("大学物理"), q(DYN)))
-    check("★ 课件页收这份课件的对话，能回到原页", code == 200
-          and "这份课件的 AI 对话" in cw and "张力为什么沿绳？" in cw
+    check("课件详情保留阅读入口", code == 200
+          and "这份课件的 AI 对话" not in cw
           and "/_study/%E7%89%A9%E7%90%86/" in cw)
-    code, cwq = get("/_c/%s/%s/%s?q=%s" % (q("物理"), q("大学物理"), q(DYN),
-                                           q("不存在")))
-    check("★ 课件内筛选是服务端 GET（空结果说人话）",
-          code == 200 and "没有匹配" in cwq)
-
-    # ---- 3 对话记录按课件筛 ----
-    code, th = get("/_threads?stem=" + q(DYN))
-    check("★ 对话记录页能按课件筛", code == 200 and "张力为什么沿绳？" in th)
-    code, th2 = get("/_threads?stem=" + q(LAB))
-    check("  不匹配的课件筛不出来", code == 200 and "张力为什么沿绳？" not in th2)
-    check("  对话记录页标明所属课件", DYN in th)
+    check("更多页只链接活跃工具", all(link not in tools_page for link in ('/_ai', '/_threads')))
 
     # ---- 4 导入 vs 生成 ----
     code, gen = get("/_generate")

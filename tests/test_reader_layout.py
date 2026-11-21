@@ -27,7 +27,7 @@ class ReaderLayoutTests(unittest.TestCase):
     def test_one_composer_and_one_explanation_entry(self):
         html = page()
         self.assertEqual(re.findall(r'<button[^>]+data-tab="([^"]+)"', html),
-                         ['ai', 'threads', 'kcs', 'notes'])
+                         [])
         self.assertEqual(html.count('id="qbox"'), 1)
         self.assertNotIn('id="guide-question"', html)
         self.assertNotIn('id="guide-dialogue"', html)
@@ -39,7 +39,7 @@ class ReaderLayoutTests(unittest.TestCase):
         self.assertIn('<details id="p-guide"', html)
         self.assertLess(html.index('id="explain-scroll"'), html.index('<details id="p-guide"'))
         self.assertLess(html.index('<details id="p-guide"'), html.index('id="ladderflow"'))
-        self.assertIn('用普通 Chat 讲清本页', html)
+        self.assertIn('讲清本页', html)
 
     def test_figure_reader_keeps_controls_and_annotations(self):
         html = page()
@@ -48,19 +48,12 @@ class ReaderLayoutTests(unittest.TestCase):
                         'figure-close', 'figure-notes', 'reader-width']:
             self.assertIn(f'id="{control}"', html)
 
-    def test_reader_follows_settings_and_offers_explicit_backends(self):
+    def test_reader_has_one_provider_and_optional_image(self):
         html = page()
-        self.assertIn('<select id="q-channel"><option value="default">跟随全库设置</option>', html)
-        self.assertIn('<option value="codex">GPT 订阅（自动）</option>', html)
-        self.assertIn('<option value="deepseek">DeepSeek API（按量计费）</option>', html)
-        self.assertIn('<option value="chatgpt">Plus 普通 Chat（手动导回）</option>', html)
         self.assertIn('id="qsend" class="primary">发送</button>', html)
-        self.assertIn('id="q-chat-task" aria-label="普通Chat任务" hidden', html)
-        self.assertIn('id="chatgpt-resume" type="button" hidden', html)
-        self.assertIn('AI 生图', html)
-        self.assertIn('找参考图', html)
-        self.assertIn('重排公式', html)
-        self.assertIn('重做本页', html)
+        self.assertIn('id="q-image" type="checkbox" checked', html)
+        for control in ['q-channel', 'q-chat-task', 'chatgpt-resume', 'offerImageTools']:
+            self.assertNotIn(control, html)
 
     def test_render_is_byte_identical(self):
         self.assertEqual(page().encode('utf-8'), page().encode('utf-8'))

@@ -139,11 +139,12 @@ class CourseReviewTest(unittest.TestCase):
         self.write_study()
         self.assertNotEqual(reread()['prompt'],'画出受力图。')
 
-    def test_web_paths_and_folded_article(self):
+    def test_review_hides_history_directory_but_preserves_saved_article(self):
         import review_ui
         import mistakes_html
         home = mistakes_html.render_page(str(self.lib),'',engine_ok=False)
-        self.assertIn('普通物理实验',home)
+        self.assertNotIn('href="/_review?', home)
+        self.assertIn('href="/_handouts"', home)
         cards = review.collect(self.lib)[self.qkey]
         html = review_ui._page(self.lib,*self.qkey,cards,1)
         self.assertIn('<details class="rv-solution"><summary><span class="rv-open">展开解析</span>',html)

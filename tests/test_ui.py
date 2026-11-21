@@ -98,8 +98,6 @@ check("★ 没探测就写「未探测」——不写「可用」也不写「不
 from unittest.mock import patch
 with patch.object(ui.engine, "backend_of", return_value="codex"):
     _ok = ui.status_html(engine_ok=True)
-with patch.object(ui.engine, "backend_of", return_value="deepseek"):
-    check("DeepSeek 状态表明是否已验证", "已配置，连通待验证" in ui.status_html(engine_ok=True))
 check("  引擎在线 → 可用", "AI 引擎：可用" in _ok and " off" not in _ok)
 _bad = ui.status_html(engine_ok=False, engine_why="没配 llm_api_key")
 check("★ 引擎不在 → 不可用 + 说清原因（不假装正常）",

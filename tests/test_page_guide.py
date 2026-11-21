@@ -263,6 +263,18 @@ class PageGuideTests(unittest.TestCase):
         self.assertEqual(chat.call_args.kwargs['retries'], 0)
         self.assertEqual(G.read(self.lib, self.ctx)['conversation'][0]['q'], '这张图怎么读')
 
+    def test_text_only_question_skips_image_without_losing_page_text(self):
+        with patch('engine.available', return_value=(True, '')), \
+             patch('serve.crop_region', side_effect=AssertionError('text-only request cropped image')), \
+             patch('engine.chat', return_value=('根据文字可知这是启始信号。', {})) as chat:
+            result = V.ask_once(self.lib, dict(self.ctx, question='这里的术语是什么意思',
+                attach_image=False, channel='deepseek', session='text-only-test', learning_mode='explain'))
+        self.assertTrue(result['ok'])
+        self.assertTrue(result['visual_context']['omitted'])
+        self.assertEqual(chat.call_args.kwargs['images'], [])
+        self.assertEqual(chat.call_args.kwargs['backend'], 'codex')
+        self.assertIn('本轮没有发送图片', chat.call_args.args[1])
+
     def test_selection_followup_does_not_request_another_page_lecture(self):
         self.generate()
         with patch('engine.available', return_value=(True, '')), patch('engine.chat', return_value=('只补充选区内箭头的方向。', {})) as chat, \
@@ -289,22 +301,15 @@ class PageGuideTests(unittest.TestCase):
         self.assertEqual(len(captured.get('images') or []), 1)
         self.assertTrue(str(captured['images'][0]).endswith('p001.png'))
 
-    def test_text_single_attempt_does_not_change_shared_settings(self):
-        @dataclass
-        class Settings:
-            llm_retries: int = 3
-        original = Settings()
-        result = SimpleNamespace(text='test', model='fixture', usage={}, finish_reason='stop', truncated=False, elapsed_s=.1)
-        client = SimpleNamespace(settings=original, chat=lambda *a, **k: result)
-        # Use the actual wrapper while restoring the original no-network test guard afterwards.
+    def test_legacy_backend_value_cannot_retry_or_switch_models(self):
         self.no_chat.stop()
         try:
-            with patch('engine.client', return_value=client):
-                engine.chat('system', 'user', retries=0, backend='deepseek')
+            with patch('codex_cli.run', side_effect=TimeoutError('fixture')) as run:
+                with self.assertRaises(TimeoutError):
+                    engine.chat('system', 'user', retries=5, backend='deepseek')
+            run.assert_called_once()
         finally:
             self.no_chat.start()
-        self.assertEqual(client.settings.llm_retries, 3)
-        self.assertEqual(original.llm_retries, 3)
 
     def test_visual_single_attempt_reads_image_without_retrying(self):
         @dataclass
@@ -344,9 +349,9 @@ class PageGuideTests(unittest.TestCase):
             with self.assertRaises(urllib.error.HTTPError) as exc: opener.open(req)
             self.assertEqual(exc.exception.code, 416)
             html = opener.open(base + '/_study/biology/membrane').read().decode()
-            self.assertIn('用普通 Chat 讲清本页', html); self.assertNotIn('id="guide-question"', html)
+            self.assertIn('讲清本页', html); self.assertNotIn('id="guide-question"', html)
             self.assertIn('id="qbox"', html); self.assertIn('id="figure-reader"', html)
-            self.assertIn('study-note-save', html); self.assertIn('后制讲解', html)
+            self.assertNotIn('study-note-save', html); self.assertIn('后制讲解', html)
         finally:
             srv.shutdown(); srv.server_close(); thread.join(timeout=2)
 

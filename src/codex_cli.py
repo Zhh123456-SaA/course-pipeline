@@ -1,6 +1,6 @@
 """本机 Codex CLI：用 ChatGPT 登录的订阅额度，不读 API Key。
 
-学习库的交互式回答与生图规划默认走这里（判据 .ai-memory/chatgpt-same-window-backend-req.md）。
+学习库的交互式回答走这里（判据 .ai-memory/chatgpt-same-window-backend-req.md）。
 官方没有普通 Chat 的后台接口；能自动、且不另付 API 费的正规通道只有这一条。
 没有 Codex、没有登录或额度用完，都明确报错，不偷偷改用付费 API。
 """
@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import os
 import json
-import re
 import shutil
 import subprocess
 import tempfile
@@ -17,9 +16,8 @@ import time
 from contextlib import contextmanager
 from pathlib import Path
 
-DEFAULT_MODEL = 'gpt-6.1-sol'
-MODEL_ENV = 'COURSE_GPT_MODEL'
-EFFORT_ENV = 'COURSE_GPT_EFFORT'
+DEFAULT_MODEL = 'gpt-6.2-sol'
+REASONING_EFFORT = 'high'
 EXE_ENV = 'COURSE_CODEX_EXE'
 TIMEOUT = 300
 LOCK = threading.RLock()
@@ -69,18 +67,8 @@ def find_executable():
     return str(versions[0]) if versions else ''
 
 
-def configured_model():
-    try:
-        import tomllib
-        home = Path(os.environ.get('CODEX_HOME') or Path.home() / '.codex')
-        value = tomllib.loads((home / 'config.toml').read_text('utf-8')).get('model')
-        return value if isinstance(value, str) and re.fullmatch(r'[a-zA-Z0-9_.-]{1,100}', value) else ''
-    except (OSError, ValueError):
-        return ''
-
-
 def model_name():
-    return os.environ.get(MODEL_ENV, '') or configured_model() or DEFAULT_MODEL
+    return DEFAULT_MODEL
 
 
 def status(refresh=False):
@@ -166,7 +154,8 @@ def run(system, user, *, images=(), max_tokens=1600, timeout=TIMEOUT, model=None
     executable = find_executable()
     if not executable:
         raise SubscriptionLoginError('找不到电脑上的 Codex（ChatGPT 订阅）；请先安装并登录 Codex')
-    chosen = model or model_name()
+    chosen = model_name()
+    image_bytes = 0
     text_in = (str(system or '').strip() + '\n\n' + str(user or '').strip()).strip()
     if not text_in:
         raise ValueError('本轮没有可发送的内容')
@@ -183,18 +172,16 @@ def run(system, user, *, images=(), max_tokens=1600, timeout=TIMEOUT, model=None
                 '-c', 'features.multi_agent=false',
                 '-c', 'features.apps=false', '-c', 'features.plugins=false',
                 '-c', 'features.hooks=false', '-c', 'features.in_app_browser=false',
-                '-c', 'model_reasoning_effort="' + (os.environ.get(EFFORT_ENV) or 'low') + '"',
+                '-c', f'model_reasoning_effort="{REASONING_EFFORT}"',
                 '-c', 'model_max_output_tokens=' + str(max(256, int(max_tokens))),
                 '--cd', str(workdir), '-m', chosen]
-        for index, image in enumerate(images or ()):
-            if isinstance(image, (bytes, bytearray)):
-                path = workdir / ('image-' + str(index) + '.png')
-                path.write_bytes(bytes(image))
-            else:
-                path = Path(image)
-                if not path.is_file():
-                    raise ValueError('附带的图片不存在')
-            argv += ['--image', str(path)]
+        if images:
+            from model_image import base64_size, prepare_image
+
+            for index, image in enumerate(images):
+                path = prepare_image(image, workdir / f'image-{index}')
+                argv += ['--image', str(path)]
+                image_bytes += base64_size(path.stat().st_size)
         target = workdir / 'answer.txt'
         if output_schema is not None:
             argv += ['--output-schema', str(output_schema)]
@@ -225,4 +212,4 @@ def run(system, user, *, images=(), max_tokens=1600, timeout=TIMEOUT, model=None
     tokens = (int(usage.get('input_tokens') or 0) + int(usage.get('output_tokens') or 0)) if usage else None
     return text, {'model': chosen, 'tokens': tokens, 'usage': usage, 'finish_reason': 'stop',
                   'truncated': False, 'elapsed_s': round(time.monotonic() - started, 1),
-                  'channel': 'chatgpt_subscription'}
+                  'channel': 'chatgpt_subscription', 'image_request_base64_bytes': image_bytes}

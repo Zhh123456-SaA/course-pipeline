@@ -81,7 +81,6 @@ import generate
 import lesson_html
 import mistakes
 import mistakes_html
-import review_ui
 import handouts_ui
 import reconcile
 import study
@@ -541,9 +540,8 @@ def ask_once(library_root: str, payload: dict) -> dict:
     backend = engine.backend_of(payload)
     ok, why = engine.available(backend)
     if not ok:
-        label = 'GPT 订阅' if backend == 'codex' else 'DeepSeek API'
         return {"ok": False, "code": "ai_config", "channel": backend,
-                "msg": f"{label}暂不可用：{why}"}
+                "msg": f"GPT 订阅暂不可用：{why}"}
 
     # ★ 他画了框 → **先把框里那一小块读出来**，再拿它去追问。
     #   不做这一步，AI 只能拿整页文字瞎问 ——
@@ -557,7 +555,8 @@ def ask_once(library_root: str, payload: dict) -> dict:
                                          payload.get("rect"), course)
     if rect is None and page and course:
         rect = [0, 0, 100, 100]  # 未框选时读取当前整页；不会沿用另一页的图。
-    if rect and page and course and backend in engine.BACKENDS:
+    attach_image = payload.get("attach_image") is not False
+    if rect and page and course and attach_image:
         # 订阅通道：直接把裁图附给模型，省掉一次付费视觉调用，模型也能看到版面关系。
         page_picture, _full, _box, why_crop = crop_region(
             library_root, course, page, rect, stem=study.stem_of(lesson))
@@ -572,26 +571,11 @@ def ask_once(library_root: str, payload: dict) -> dict:
         with _LOCK:
             hist.append({"role": "user", "text":
                          f"[框选区域] 第 {page} 页 rect={rect}：{how}"})
-    elif rect and page and course:
-        region = read_region(library_root, course, page, rect,
-                             page_text, question, stem=study.stem_of(lesson),
-                             single_attempt=payload.get("learning_mode") in ("explain", "practice"))
-        if region.get("ok"):
-            parts = [x for x in (region.get("transcript"),
-                                 region.get("latex"),
-                                 region.get("explanation")) if x]
-            selection = "【框里读出来的内容】\n" + "\n".join(parts)
-            how = "已把框里那一块读出来（见上文【他框选的那一块】）"
-        else:
-            # ★ 读失败**必须说出来**。以前这里静默跳过：模型手里没有图，却照样编
-            #   「图上画的是…」（实测它断言「图上根本没画 PI3K」，而图上写着「PI3 激酶」）。
-            #   沉默是「自信地判错你」的温床 —— 也正是这次难查 7 轮的原因。
-            how = (f"**这个框没读出来**（{region.get('msg') or '未知原因'}）"
-                   f"—— 你看不到那张图，别装作看得见；要依据只在整页文字里找，"
-                   f"并在回答里如实告诉他你看不到图")
+    elif not attach_image:
+        region = {"ok": False, "msg": "本轮仅发送文字", "omitted": True}
         with _LOCK:
             hist.append({"role": "user", "text":
-                         f"[框选区域] 第 {page} 页 rect={rect}：{how}"})
+                         "本轮没有发送图片。仅根据已有文字回答，不能核对原图细节。"})
 
     # ★ 硬兜底：这一段已经连续反问够多轮了 → 这一轮必须讲（见 ASK_CAP）。
     asks = consecutive_asks(hist)
@@ -654,7 +638,7 @@ def ask_once(library_root: str, payload: dict) -> dict:
             # ★ 有值 = 模型说"这一问值得配张图"，页面据此去 /api/find-image
             "img_query": img_query,
             "channel": backend,
-            "visual_context": {"ok": bool(region.get("ok")),
+            "visual_context": {"ok": bool(region.get("ok")), "omitted": not attach_image,
                                "msg": region.get("msg") or ("已读取原图，自动识别仍需核对" if region.get("ok") else "未读取原图"),
                                "page": page, "scope": "page" if rect == [0, 0, 100, 100] else "selection"},
             "saved": persisted,
@@ -952,8 +936,6 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if path == '/_handouts':
                 return handouts_ui.route(self, urllib.parse.parse_qs(parsed.query))
-            if path == '/_review':
-                return review_ui.route(self, urllib.parse.parse_qs(parsed.query))
             if chatgpt_chat.route(self, 'GET', path, urllib.parse.parse_qs(parsed.query)):
                 return
             if practice.route(self, 'GET', path, urllib.parse.parse_qs(parsed.query)):
@@ -972,16 +954,6 @@ class Handler(BaseHTTPRequestHandler):
                         urllib.parse.parse_qs(parsed.query), frame=path.endswith('-frame'))
                 except (ValueError, OSError) as exc:
                     return self._json({'ok': False, 'msg': str(exc)}, 404)
-            if path == '/_threads':
-                q = urllib.parse.parse_qs(parsed.query)
-                try:
-                    number = int((q.get('page') or ['1'])[0])
-                except ValueError:
-                    number = 1
-                body = conversations.render_page(self.library_root,
-                    query=(q.get('q') or [''])[0], course=(q.get('course') or [''])[0],
-                    stem=(q.get('stem') or [''])[0], page=number)
-                return self._send(200, body.encode('utf-8'), 'text/html; charset=utf-8')
             if path == '/_generate' or path == '/_design':
                 return self._generate()
             if path == '/_design/download':
@@ -1107,12 +1079,6 @@ class Handler(BaseHTTPRequestHandler):
                                    "backend": engine.backend_of({}),
                                    "model": engine.model_name(),
                                    "library": self.library_root})
-            if path == '/_ai':
-                import ai_settings_ui
-                return self._send(200, ai_settings_ui.render(self.library_root).encode('utf-8'), 'text/html; charset=utf-8')
-            if path == '/api/ai-settings':
-                import ai_config
-                return self._json({'ok': True, 'settings': ai_config.public(self.library_root)})
             # 「我问过 AI 的」—— 用户问「我在哪里查看我和 ai 的交互和反问呢」
             if path == "/api/ladder":
                 q = urllib.parse.parse_qs(parsed.query)
@@ -1228,33 +1194,11 @@ class Handler(BaseHTTPRequestHandler):
             return
         if practice.route(self, 'POST', path):
             return
-        if path=='/api/find-image' and int(self.headers.get('Content-Length') or 0)>23*1024*1024:
-            return self._json({'ok':False,'msg':'图片或请求超过大小限制'},413)
         if path.startswith('/api/study-'):
             return self._selfstudy_post(path)
         payload = self._body()
         course = str(payload.get("course") or self.course or "")
         try:
-            if path == '/api/ai-settings':
-                import ai_config
-                import ipaddress
-                origin = self.headers.get('Origin')
-                host = urllib.parse.urlsplit('//' + self.headers.get('Host', '')).hostname
-                local_host = host == 'localhost'
-                try:
-                    local_host = local_host or ipaddress.ip_address(host or '').is_loopback
-                    local_peer = ipaddress.ip_address(self.client_address[0]).is_loopback
-                except ValueError:
-                    local_peer = False
-                if (not local_host or not local_peer
-                    or (origin and urllib.parse.urlsplit(origin).netloc != self.headers.get('Host'))
-                    or self.headers.get('Sec-Fetch-Site') == 'cross-site'
-                    or self.headers.get_content_type() != 'application/json'):
-                    return self._json({'ok': False, 'msg': '请在电脑本机的学习库页面保存 AI 设置。'}, 403)
-                try:
-                    return self._json(ai_config.save(self.library_root, payload))
-                except ai_config.ConfigError as exc:
-                    return self._json({'ok': False, 'msg': str(exc)}, 400)
             if path=='/api/budget-opening':
                 origin=self.headers.get('Origin')
                 if origin and urllib.parse.urlparse(origin).netloc!=self.headers.get('Host'):
@@ -1294,11 +1238,6 @@ class Handler(BaseHTTPRequestHandler):
                     str(payload.get("qid") or "design")))
                 return self._json(reconcile.reconcile(
                     self.library_root, form8, str(payload.get("target") or "game")))
-            # ★ 自动配图（判据 .ai-memory/web-images-req.md）：
-            #   搜 → 白名单 → 真下载 → 内容寻址落盘 → 视觉闸门 → 记账本。
-            #   图存进**用户自己的库**（<课程>/assets/web/），所以断网也看得见。
-            if path == "/api/find-image":
-                return self._json(find_question_image(self.library_root,payload))
             # 🧪 跑靶子的一条检查（**只跑 targets.py 里白名单的命令**，跑完比对目录指纹）。
             #    带上 course 是为了让 library_root 一致；靶子目录从 <库>\.targets.json 解析。
             if path == "/api/check":

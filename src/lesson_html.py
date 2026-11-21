@@ -705,11 +705,11 @@ _NET_JS = """
     function lost(){
       SRV.on = false; SRV.note = "本次请求连接中断"; srvBadge();
       done({ok:false, code:"service_network", result_unknown:true,
-        msg:"本次连接中断，问题已保留。请求可能已到达，请先查看对话记录；不会自动重发。"});
+        msg:"本次连接中断，问题已保留。请求可能已到达，可刷新当前页查看结果；不会自动重发。"});
     }
     var t = setTimeout(function(){
       done({ok:false, code:"request_timeout", result_unknown:true,
-        msg:"本次请求等待超时，结果可能仍在生成。问题已保留，请先查看对话记录；不会自动重发。"});
+        msg:"本次请求等待超时，结果可能仍在生成。问题已保留，可刷新当前页查看结果；不会自动重发。"});
       if (controller) controller.abort();
     }, 390000);
     try {
@@ -801,35 +801,23 @@ _NET_JS = """
         var d = document.createElement("div");
         d.className = "turn ctx";
         var visual = j.visual_context || {};
-        d.textContent = (j.chatgpt_chat ? "普通 Chat 用户导入 · " + visual.msg :
-          (j.channel === "codex"
-            ? (visual.ok ? "GPT 订阅本轮已收到原图；自动识别仍需核对" : "本次没能附上原图：" + (visual.msg || "只依据文字回答"))
-            : (visual.ok ? "已读取本次原图，自动识别仍需核对" : "本次原图未读出：" + (visual.msg || "不能据此判断图中标记"))))
+        d.textContent = (visual.omitted ? "本轮仅发送文字" : (visual.ok
+          ? "本轮已附上原图"
+          : "本次未附上原图：" + (visual.msg || "只依据文字回答")))
           + (j.saved === false ? " · 对话保存失败，请复制保留回答"
               + (j.save_diagnostic_id ? " · 诊断编号：" + j.save_diagnostic_id : "") : "");
         if (wait.parentNode) wait.parentNode.insertBefore(d, wait.nextSibling);
       }
-      var costNode;
-      // GPT 订阅回答不产生 API 费用，不显示「￥0」的收费行；原接口才记费用。
-      if (window.BudgetUI && j && wait.parentNode && j.channel !== "codex")
-        costNode = window.BudgetUI.append(wait.parentNode,j.billing);
-      // 辅助图由用户主动请求；回答后不自动检索或生图。
-      if (j && j.ok) offerImageTools(costNode || wait, j.img_query || q, j.question || q, tid, ctx.page, j.answer_key || "", (j.billing || {}).id || "", !!j.chatgpt_chat);
       if (flow.dataset.tid === tid) scroller.scrollTop = scroller.scrollHeight;
-      // 当前正文已显示，历史列表仍按用户要求保持默认折叠。
       if (j && j.ok && j.tid && window.__curTid === tid){
         window.__curTid = j.tid;
       }
       if (window.__updateReaderContext) window.__updateReaderContext();
-      // 追问完刷新下面「我的对话」那一块（它从账本读的）
+      // 追问完同步当前页的选区和续问上下文。
       if (window.__reloadLadder) window.__reloadLadder();
     }
-    var chat = window.ChatGPTChat;
-    var channel = (document.getElementById("q-channel") || {}).value || "default";
-    var useChat = channel === "chatgpt";
-    request.channel = channel;
-    if (useChat) request.kind = (document.getElementById("q-chat-task") || {}).value || "explain";
-    var sent = useChat ? (chat ? chat.run(request, finish) : false) : srvPost("/api/ask", request, finish);
+    request.attach_image = !document.getElementById("q-image") || document.getElementById("q-image").checked;
+    var sent = srvPost("/api/ask", request, finish);
     if (!sent){
       delete window.__pendingTids[tid];
       wait.textContent = "本地服务暂未连接，问题已保留；点发送可重新检查连接。";
@@ -912,99 +900,6 @@ _NET_JS = """
     }
     images.forEach(function(it){ target.appendChild(figureOf(it)); });
     parent.appendChild(box);
-  }
-  function offerImageTools(anchor, query, question, tid, page, answerKey, billingId, chatOnly){
-    if (!anchor.parentNode) return;
-    var fold = document.createElement("details"); fold.className = "visual-tools";
-    var summary = document.createElement("summary"); summary.textContent = "配图与公式";
-    fold.appendChild(summary);
-    var actions = document.createElement("div"); actions.className = "image-actions";
-    var hint = document.createElement("small");
-    hint.textContent = "示意图与图表由所选 AI 规划；公式重排与整页重做仍交给普通 Chat。";
-    actions.appendChild(hint);
-    [["generate", "AI 生图", "auto"], ["search", "找参考图", "auto"],
-     ["diagram", "AI 画图表", "auto"], ["formula", "重排公式", "chat"],
-     ["page", "重做本页", "chat"]].forEach(function(option){
-      var button = document.createElement("button"); button.textContent = option[1];
-      button.onclick = function(){
-        if (option[2] === "auto"){
-          findImages(anchor, query, question, tid, page, answerKey, billingId, option[0]);
-          return;
-        }
-        if (!window.ChatGPTChat){ hint.textContent = "请重新打开学习库以载入普通 Chat 交接。"; return; }
-        var context = window.__chatVisualContext ? window.__chatVisualContext(page, tid) : {
-          course:window.__COURSE__ || "",lesson:document.body.dataset.lesson || "",page:page,tid:tid,rect:[0,0,100,100]};
-        window.ChatGPTChat.run(Object.assign(context,{kind:"visual",action:option[0],question:question || query || "请对照原件处理本题"}));
-      };
-      actions.appendChild(button);
-    });
-    fold.appendChild(actions);
-    anchor.parentNode.insertBefore(fold,anchor.nextSibling);
-  }
-  function findImages(anchor, query, question, tid, page, answerKey, billingId, mode, existing, done){
-    var box = existing || document.createElement("div");
-    box.className = "turn figs";
-    if (!existing && anchor.parentNode) anchor.parentNode.insertBefore(box, anchor.nextSibling);
-    function retryTools(j){
-      var btn = document.createElement("button");
-      btn.textContent = "重新找图";
-      btn.onclick = function(){ request(true); };
-      box.appendChild(btn);
-      var links = (j && j.search_links) || [];
-      for (var n = 0; n < links.length; n++){
-        if (String(links[n].url || "").indexOf("https://") !== 0) continue;
-        var a = document.createElement("a");
-        a.href = links[n].url; a.target = "_blank"; a.rel = "noopener noreferrer";
-        a.textContent = " · " + links[n].label;
-        box.appendChild(a);
-      }
-    }
-    function request(force){
-      box.textContent = (mode || "search") === "search"
-        ? "🖼 正在找图…" : "🖼 正在用所选 AI 画示意图…";
-      var ok = srvPost("/api/find-image", {
-      course: window.__COURSE__ || "", lesson: document.body.dataset.lesson || "",
-      page: page || 0, tid: tid || "", query: query, concept: question || "", force: force === true,
-      answer_key: answerKey || ""
-      ,manual: true, mode: mode || "search", billing_parent: billingId || "",
-      channel: (document.getElementById("q-channel") || {}).value || "default"
-    }, function(j){
-      box.textContent = "";
-      if (done) done();
-      function showCost(){ if (window.BudgetUI && j && !window.BudgetUI.update(j.billing)) window.BudgetUI.append(box,j.billing); }
-      if (j && j.query) query = j.query;
-      if (!j || !j.ok){
-        box.textContent = "（没找成图：" + ((j && j.msg) || "未知错误") + "）";
-        retryTools(j);
-        showCost();
-        return;
-      }
-      var imgs = j.images || [];
-      if (!imgs.length){
-        box.textContent = "（这次没找到能用的图 —— 候选被白名单 / 可达性 / 核对挡掉了）";
-        retryTools(j);
-        showCost();
-        return;
-      }
-      for (var i = 0; i < imgs.length; i++) box.appendChild(figureOf(imgs[i]));
-      // 说清楚这些图的来路：自动搜的、存在你库里、来源已标
-      var note = document.createElement("div");
-      note.className = "hint";
-      note.textContent = "（图是自动搜来并**存进你学习库**的，来源标在每张下面；"
-                       + "授权请自行确认，仅供个人学习）";
-      if (imgs.some(function(it){ return it.kind === "generated"; }))
-        note.textContent = "（这张教学示意图依据本轮讲解生成，非教材原图；请结合原件核对结构与注解）";
-      else if (imgs.some(function(it){ return it.kind === "annotated"; }))
-        note.textContent = "（原图已保留；编号和注解为 AI 辅助标注，请结合原件核对）";
-      if (j.visual_error) note.textContent += " · " + j.visual_error;
-      box.appendChild(note);
-      showCost();
-      if (window.__reloadLadder) window.__reloadLadder();
-    });
-      if (!ok){ if (done) done(); box.textContent = "（没连上本地服务：配图要在「启动学习库.bat」的服务在跑时才可用）"; }
-    }
-    request(false);
-    return box;   // 返回它：测试要真跑一遍看里面长什么样
   }
 """
 
@@ -1193,23 +1088,11 @@ _SURVEY_JS = """
   var requestedThread = params.get("thread") || "";
   var explicitPage = /^#p(\\d+)$/.exec(location.hash || "");
   // 每次打开默认折叠；手动展开只在本次阅读期间保留。
-  window.__openTids = {};
 
   function rememberReader(change){
     var view = st.__reader || {};
     Object.keys(change).forEach(function(k){ view[k] = change[k]; });
     st.__reader = view; save();
-  }
-
-  function filterThreads(threads, query, page){
-    var terms = String(query || "").toLowerCase().trim().split(/\\s+/).filter(Boolean);
-    return threads.filter(function(th){
-      if (page && Number(th.page) !== Number(page)) return false;
-      var words = [th.title || ""];
-      (th.turns || []).forEach(function(t){ words.push(t.q || "", t.a || "", t.sel || ""); });
-      var text = words.join(" ").toLowerCase();
-      return terms.every(function(term){ return text.indexOf(term) >= 0; });
-    });
   }
 
   function draftKey(tid, page){
@@ -1279,7 +1162,7 @@ _SURVEY_JS = """
     var flow = document.getElementById("ladderflow");
     if (flow){ flow.innerHTML = ""; flow.dataset.tid = ""; }
     rememberReader({activeTid:"", page:curPage});
-    clearReaderTarget(); restoreDraft(); updateCtx(); showTab("ai");
+    clearReaderTarget(); restoreDraft(); updateCtx();
   }
 
   function threadOfMark(mark){
@@ -1305,7 +1188,6 @@ _SURVEY_JS = """
     if (thread){ resumeThread(thread.tid); return; }
     selectMark(index);
     if (!Array.isArray(window.__threads)) window.__pendingMark = mark;
-    showTab("ai");
     var box = document.getElementById("qbox");
     if (box) box.focus();
   }
@@ -1343,11 +1225,9 @@ _SURVEY_JS = """
         if (!requestedThread){
           var savedPage = Number(initialView.page || 0);
           if (savedPage && PAGES.some(function(p){ return p.n === savedPage; })) jumpTo(savedPage);
-          if (initialView.tab) showTab(initialView.tab);
         }
       } else {
         rememberReader({activeTid:""});
-        showTab("threads"); toast("之前的对话已不在记录中，可搜索其他对话");
       }
     } else {
       if (explicitPage) rememberReader({activeTid:""});
@@ -1355,7 +1235,6 @@ _SURVEY_JS = """
         return t.page === curPage && (t.tid === "page:p" + curPage || t.tid === "guide:p" + curPage);
       });
       if (pageThread) resumeThread(pageThread.tid, true);
-      if (initialView.tab) showTab(initialView.tab);
     }
     restoreDraft();
     clearReaderTarget();
@@ -1443,7 +1322,6 @@ _SURVEY_JS = """
     var byPage = {};
     marks().forEach(function(m, i){ (byPage[m.p] || (byPage[m.p] = [])).push({ m:m, i:i }); });
     PAGES.forEach(function(p){ drawPage(p.n, byPage[p.n] || []); });
-    renderThreads();
   }
 
   function drawPage(n, list){
@@ -1483,146 +1361,6 @@ _SURVEY_JS = """
   //   和下面的对话卡片**说的是同一件事**，留着只会让人左右对照。
   //   去掉的只是**清单**：拖框照旧（那是给 AI 指"看这一小块"的方式），
   //   框上的编号、悬停显示的 AI 回话、🗑 删除按钮全都还在课件上。
-  function renderThreads(){
-    var box = document.getElementById("thlist");
-    var all = window.__threads || [];
-    var search = document.getElementById("thread-search");
-    var only = document.getElementById("thread-current-page");
-    var ths = filterThreads(all, search ? search.value : "", only && only.checked ? curPage : 0);
-    box.innerHTML = "";
-
-    if (!all.length){
-      box.innerHTML = '<div class="hint">还没有对话。在左边课件上<b>拖一个框</b>，'
-        + '拖完直接打字问就行 —— 问过的每一段来回都会收成一段对话，'
-        + '以后能点开重读、也能接着往下问。</div>';
-      return;
-    }
-    if (!ths.length){
-      var empty = document.createElement("div"); empty.className = "hint";
-      empty.textContent = "没有找到匹配的对话，试着清除筛选或查看全部对话记录。";
-      box.appendChild(empty); return;
-    }
-
-    // ★ 用户原话：「我希望制作成**子对话**的形式……**可以之后再调出来读**」。
-    //   按**一段一段的对话**收起来：标题 = 这段的第一问，点一下就展开
-    //   从头读到尾；还能「回去接着聊」（跳回那一页 + 把老的来回
-    //   喂回给 AI，所以几个月后它照样知道你们聊过什么）。
-    var th0 = document.createElement("div");
-    th0.className = "histhead";
-    var hb = document.createElement("button");
-    hb.id = "thall"; hb.className = "mini";
-    hb.textContent = (window.__allOpen ? "全部收起" : "全部展开");
-    th0.textContent = ths.length + " / " + all.length + " 段对话 · 最近交谈在前";
-    th0.appendChild(hb);
-    box.appendChild(th0);
-    var op = window.__openTids || {};
-    ths.forEach(function(th){ box.appendChild(threadCard(th, !!op[th.tid])); });
-  }
-
-  // 一段子对话 = 一张卡片：标题（第一问）+ 几轮 + 展开后的完整来回
-  function threadCard(th, open){
-    var d = document.createElement("div");
-    d.className = "thread" + (open ? " on" : "");
-    d.dataset.th = th.tid;
-    var h = document.createElement("div");
-    h.className = "thead"; h.dataset.tid = th.tid;
-    h.innerHTML = '<span class="caret">' + (open ? "▾" : "▸") + "</span>"
-      + '<span class="p">第 ' + (th.page || "?") + " 页</span>"
-      + '<span class="tt">' + esc(th.title || "（没写问题）") + "</span>";
-    var meta = document.createElement("div");
-    meta.className = "tmeta";
-    meta.textContent = th.n + " 轮 · " + (th.at_end || th.at || "")
-      + (th.gave_answer ? " · 给了完整讲解" : "");
-    var body = document.createElement("div");
-    body.className = "tbody";
-    (th.turns || []).forEach(function(x, ti){
-      var q = document.createElement("div");
-      q.className = "tq";
-      q.innerHTML = '<span class="who">我问</span>' + esc(x.q || "");
-      // 每一轮也能单独删（打错字、AI 答得离谱的那一轮）
-      var dx = document.createElement("button");
-      dx.className = "mini danger x"; dx.dataset.delTurn = String(ti + 1);
-      dx.dataset.tid = th.tid; dx.dataset.page = String(th.page || 0);
-      dx.textContent = "✕";
-      q.appendChild(dx);
-      body.appendChild(q);
-      if (x.a){
-        var a = document.createElement("div");
-        a.className = "ta";
-        a.innerHTML = '<span class="who">AI</span>' + esc(x.a);
-        body.appendChild(a);
-      }
-      if (window.BudgetUI) window.BudgetUI.append(body,x.billing);
-      if ((x.images || []).length) appendTurnFigures(body, x.images);
-    });
-    var bar = document.createElement("div");
-    bar.className = "tbar";
-    // ★ 用户反馈：「『回到这一页』和『接着问』功能重复」—— 对的，它们是同一件事的
-    //   两半（回去 + 接着聊）。合成一个：跳过去、闪一下当时的框、把这段对话摆回
-    //   面板、光标进输入框。顺带修掉一个隐性问题：以前「接着问」不会跳页，
-    //   你在第 80 页点第 27 页那段接着聊，新的一轮会被记到第 80 页上去。
-    var re = document.createElement("button");
-    re.className = "mini"; re.dataset.resume = th.tid;
-    re.textContent = "回去接着聊";
-    // 删掉整段（用户：「框是临时的能删，对话是永久的反而不能删，很奇怪」）
-    var del = document.createElement("button");
-    del.className = "mini danger"; del.dataset.delTh = th.tid;
-    del.dataset.delPage = String(th.page || 0);
-    del.textContent = "删这段";
-    bar.appendChild(re); bar.appendChild(del);
-    body.appendChild(bar);
-    d.appendChild(h); d.appendChild(meta); d.appendChild(body);
-    return d;
-  }
-
-  // 删掉一轮来回 / 整段对话（都要先问一句 —— 账本是唯一真相源）
-  // 注意：提示语里**不能出现换行转义**（Python 三引号会把它变成真换行，
-  // 嵌进 JS 就成了语法错、整块脚本不执行 —— test_page_js 抓过两次）。
-  function delTurn(tid, page, idx){
-    if (!confirm("删掉这一轮（我问 + AI 回）？账本会先备份一份再删，删错了还能捞回来。"))
-      return;
-    srvPost("/api/turn-del", {
-      course: window.__COURSE__ || "", lesson: document.body.dataset.lesson || "",
-      tid: tid, page: page, index: idx
-    }, function(j){
-      if (j && j.ok){ toast("已删掉 1 轮"); if (window.__reloadLadder) window.__reloadLadder(); }
-      else { toast((j && j.msg) || "没删掉"); }
-    });
-  }
-
-  function delThread(tid, page){
-    if (!confirm("删掉这一整段对话？账本会先备份一份再删；"
-                 + "笔记里那份要下次重跑 render 才会跟着消失。"))
-      return;
-    srvPost("/api/thread-del", {
-      course: window.__COURSE__ || "", lesson: document.body.dataset.lesson || "",
-      tid: tid, page: page
-    }, function(j){
-      if (j && j.ok){
-        toast("已删掉这一段（" + j.removed + " 轮）");
-        var view = st.__reader || {}, drafts = view.drafts || {};
-        delete drafts[draftKey(tid, page)];
-        delete (window.__openTids || {})[tid];
-        if (window.__curTid === tid){
-          window.__curTid = ""; window.__resumeTid = ""; window.__curSid = "";
-          var flow = document.getElementById("ladderflow");
-          if (flow){ flow.innerHTML = ""; flow.dataset.tid = ""; }
-          view.activeTid = ""; updateCtx(); restoreDraft();
-        }
-        rememberReader({activeTid:view.activeTid || "", drafts:drafts});
-        if (window.__reloadLadder) window.__reloadLadder();
-      } else { toast((j && j.msg) || "没删掉"); }
-    });
-  }
-
-  // 展开 / 收起一段对话（记住状态，重新渲染后不还原）
-  function toggleThread(tid){
-    var op = window.__openTids = window.__openTids || {};
-    op[tid] = !op[tid];
-    rememberReader({tab:"threads"});
-    if (window.__redraw) window.__redraw();
-  }
-
   // 「接着问」：把这段老对话**摆回面板**，光标进输入框，接着往下说
   // 「回去接着聊」：跳回那一页 + 闪一下当时的框 + 把这段对话摆回面板 + 光标进输入框。
   // （以前是「回到这一页」和「接着问」两个按钮，用户指出功能重复 —— 合并。）
@@ -1644,8 +1382,7 @@ _SURVEY_JS = """
       flow.dataset.tid = tid;
       var fh = document.createElement("div");
       fh.className = "turn ctx";
-      fh.textContent = "这是第 " + (th.page || "?") + " 页的那段对话（"
-        + th.n + " 轮，从账本读回来的）—— 接着往下说就行。";
+      fh.textContent = "第 " + (th.page || "?") + " 页的讲解";
       flow.appendChild(fh);
       (th.turns || []).forEach(function(x){
         var q = document.createElement("div");
@@ -1656,12 +1393,7 @@ _SURVEY_JS = """
           a.className = "turn ai"; a.textContent = x.a;
           flow.appendChild(a);
         }
-        if (window.BudgetUI) window.BudgetUI.append(flow,x.billing);
         if ((x.images || []).length) appendTurnFigures(flow, x.images);
-        if (x.a && typeof offerImageTools === "function"){
-          var last = flow.children[flow.children.length - 1];
-          offerImageTools(last,x.q || "",x.q || "",tid,th.page || 1,"",(x.billing || {}).id || "",x.a.indexOf('【ChatGPT 普通Chat') === 0);
-        }
       });
       var scroller = document.getElementById("explain-scroll") || flow;
       scroller.scrollTop = scroller.scrollHeight;
@@ -1671,7 +1403,6 @@ _SURVEY_JS = """
     rememberReader({activeTid:tid, page:curPage});
     clearReaderTarget();
     updateCtx(); restoreDraft();
-    showTab("ai");
     var qb = document.getElementById("qbox");
     if (qb && !restoring){ qb.focus(); }
     if (!restoring) toast("回到第 " + (th.page || "?") + " 页接着聊 —— 前面的来回 AI 还记得");
@@ -1724,8 +1455,8 @@ _SURVEY_JS = """
     // 平板：画完一个框自动退出标框模式（滚动立刻恢复，不用手动点回去）
     if (markMode) setMarkMode(false);
     var qb = document.getElementById("qbox");
-    if (qb){ showTab("ai"); qb.focus(); }
-    else if (!ok) toast("已记下（本地 —— 没连上服务，最后要导出）");
+    if (qb) qb.focus();
+    if (!ok) toast("已记下（本地 —— 没连上服务，最后要导出）");
   });
 
   // ---- 编辑器 ----
@@ -1754,29 +1485,6 @@ _SURVEY_JS = """
 
   document.addEventListener("click", function(e){
     var t = e.target;
-    // ★ 子对话卡片：点标题展开/收起；点「接着问」把老对话摆回来继续聊。
-    //   这两个分支必须**排在** `dataset.gopage` 前面 —— 卡片里的按钮
-    //   也带 gopage，顺序反了就会被当成"只是跳页"，永远点不到「接着问」。
-    var dth = t.closest && t.closest("[data-del-th]");
-    if (dth){ delThread(dth.dataset.delTh, parseInt(dth.dataset.delPage, 10)); return; }
-    var dtn = t.closest && t.closest("[data-del-turn]");
-    if (dtn){
-      delTurn(dtn.dataset.tid, parseInt(dtn.dataset.page, 10),
-              parseInt(dtn.dataset.delTurn, 10));
-      return;
-    }
-    var thd = t.closest && t.closest(".thead");
-    if (thd && thd.dataset.tid !== undefined){ toggleThread(thd.dataset.tid); return; }
-    var rsm = t.closest && t.closest("[data-resume]");
-    if (rsm){ resumeThread(rsm.dataset.resume); return; }
-    if (t.id === "thall"){
-      var ths2 = window.__threads || [];
-      var wantAll = !window.__allOpen;
-      var op2 = window.__openTids = {};
-      ths2.forEach(function(x){ op2[x.tid] = wantAll; });
-      window.__allOpen = wantAll;
-      render(); return;
-    }
     if (t.dataset && t.dataset.askmk !== undefined){
       var r = t.closest(".mk").getBoundingClientRect();
       showEditor(parseInt(t.dataset.askmk, 10), r.left, r.bottom + 8); return;
@@ -1847,8 +1555,6 @@ _SURVEY_JS = """
           rememberReader({page:curPage});
           var pi = document.getElementById("pinput");
           if (pi && document.activeElement !== pi) pi.value = String(curPage);
-          var only = document.getElementById("thread-current-page");
-          if (only && only.checked) renderThreads();
           if (!window.__curTid && activeMark < 0) restoreDraft();
           updateCtx();
         }
@@ -1966,11 +1672,6 @@ _SURVEY_JS = """
       .then(function(j){
         if (!j || !j.ok || !Array.isArray(j.threads)) throw new Error("记录暂不可读取");
         window.__threads = j.threads;
-        var imported = window.__chatResumePending;
-        if (imported && imported.lesson === document.body.dataset.lesson && imported.page === curPage){
-          window.__chatResumePending = null;
-          resumeThread(imported.tid, true);
-        }
         if (window.__redraw) window.__redraw();
         // 框先画出、对话稍后读回时，兑现刚才的点击；后来的选框优先。
         var pending = window.__pendingMark;
@@ -1978,67 +1679,10 @@ _SURVEY_JS = """
         if (pending && marks()[activeMark] === pending) openMark(activeMark);
         restoreReader();
       })
-      .catch(function(){
-        var box = document.getElementById("thlist");
-        if (box) box.textContent = "对话记录暂时没有读到，请点击重新读取。";
-      });
+      .catch(function(){ toast("暂未读到上一轮讲解，当前输入已保留。"); });
   }
   window.__reloadLadder = loadLadder;
-  if (window.addEventListener) window.addEventListener("chatgpt-result", function(event){
-    var result = event.detail || {}, box = document.getElementById("qbox");
-    if (!result.ok || ["explain", "quiz"].indexOf(result.kind) < 0
-        || result.lesson !== document.body.dataset.lesson || result.page !== curPage) return;
-    if (box && box.value && box.value !== result.original_question) return;
-    if (box && box.value === result.original_question){ box.value = ""; rememberDraft(); }
-    window.__chatResumePending = result; loadLadder();
-  });
   window.__redraw = function(){ try { render(); } catch(e){} };
-
-  // ---- 页签 ----
-  function showTab(name){
-    if (name === "guide") name = "ai";
-    if (["ai","threads","kcs","notes"].indexOf(name) < 0) name = "ai";
-    rememberReader({tab:name});
-    document.querySelectorAll(".tabs button").forEach(function(b){
-      b.classList.toggle("on", b.dataset.tab === name);
-    });
-    document.querySelectorAll(".panel").forEach(function(p){
-      p.classList.toggle("on", p.id === "p-" + name);
-    });
-    if (name === "kcs") loadKcs();
-  }
-  document.querySelectorAll(".tabs button").forEach(function(b){
-    b.addEventListener("click", function(){ showTab(b.dataset.tab); });
-  });
-
-  // ---- 知识点（侧栏第三页）----
-  // 用户原话：「同时后备的**学习、知识点归档**功能也要集成好」
-  function loadKcs(){
-    var box = document.getElementById("kclist");
-    if (!SRV.on){ box.innerHTML = '<div class="hint">要连上服务才能看知识点。</div>'; return; }
-    fetch("/api/kcs?course=" + encodeURIComponent(window.__COURSE__ || "")
-          + "&lesson=" + encodeURIComponent(document.body.dataset.lesson || ""),
-          { cache: "no-store" })
-      .then(function(r){ return r.json(); })
-      .then(function(j){
-        var ks = (j && j.kcs) || [];
-        if (!ks.length){ box.innerHTML = '<div class="hint">这门课还没有知识点骨架。</div>'; return; }
-        var byPage = {};
-        marks().forEach(function(m){ byPage[m.p] = (byPage[m.p] || 0) + 1; });
-        box.innerHTML = "";
-        ks.forEach(function(k){
-          var d = document.createElement("div");
-          d.className = "kci"; d.dataset.kcpage = String(k.page || 1);
-          var n = byPage[k.page] || 0;
-          d.innerHTML = '<span class="t">' + esc(k.label || "") +
-            (k.hub ? ' <span class="hint">🧭</span>' : "") +
-            (n ? ' <span class="bd">你标记过 ' + n + '</span>' : "") + "</span>" +
-            '<span class="m">第 ' + (k.page || "?") + " 页 · " +
-            esc(k.importance || "") + (k.part ? " · " + esc(k.part) : "") + "</span>";
-          box.appendChild(d);
-        });
-      }).catch(function(){ box.innerHTML = '<div class="hint">读不到知识点。</div>'; });
-  }
 
   // 当前正在针对哪个框问（① 拖完自动指向它；点侧栏对话里的「框③」也能切过来）
   var activeMark = -1;
@@ -2059,25 +1703,11 @@ _SURVEY_JS = """
     var send = document.getElementById("qsend");
     var tid = window.__curTid || (m ? "m" + m.p + "-" + m.r.map(Math.round).join("_") : "page:p" + curPage);
     var pending = !!(window.__pendingTids || {})[tid];
-    var channel = (document.getElementById("q-channel") || {}).value || "default";
-    var usingChat = channel === "chatgpt";
-    var taskChoice = document.getElementById("q-chat-task");
-    if (taskChoice) { taskChoice.disabled = !usingChat; taskChoice.hidden = !usingChat; }
-    var resume = document.getElementById("chatgpt-resume");
-    if (resume) resume.hidden = !usingChat;
-    if (send){ send.disabled = pending; send.textContent = pending ? (usingChat ? "准备中…" : "回答中…") : (usingChat ? "准备 Chat 材料" : "发送"); }
+    if (send){ send.disabled = pending; send.textContent = pending ? "回答中…" : "发送"; }
     var status = document.getElementById("question-status");
-    if (status) status.textContent = pending ? (usingChat ? "正在准备第 " + page + " 页的本地材料…" : "所选 AI 正在对照第 " + page + " 页原图回答…") : "";
+    if (status) status.textContent = pending ? "正在回答第 " + page + " 页的问题…" : "";
   }
   window.__updateReaderContext = updateCtx;
-  window.__chatVisualContext = function(page, tid){
-    page = Number(page) || curPage;
-    var rect = tid ? rectOfTid(tid) : null;
-    var selected = marks()[activeMark];
-    if (!tid && selected && selected.p === page) rect = selected.r;
-    return {course:window.__COURSE__ || "",lesson:document.body.dataset.lesson || "",page:page,
-            tid:tid || "visual:p" + page,rect:rect || [0,0,100,100]};
-  };
 
   // ---- 侧栏 AI 常驻输入：上下文 = 当前页 ----
   function sendQ(){
@@ -2118,12 +1748,6 @@ _SURVEY_JS = """
   }
   var _qs = document.getElementById("qsend");
   if (_qs) _qs.addEventListener("click", sendQ);
-  var _channel = document.getElementById("q-channel");
-  if (_channel) _channel.addEventListener("change", updateCtx);
-  fetch('/api/ai-settings', {cache:'no-store'}).then(function(r){return r.json();}).then(function(j){
-    if(j.ok && _channel){var option=_channel.querySelector('option[value="default"]');
-      if(option)option.textContent='跟随全库设置（'+(j.settings.backend==='deepseek'?'DeepSeek API':'GPT 订阅')+'）';}
-  }).catch(function(){});
   var _qp = document.getElementById("q-page");
   if (_qp) _qp.addEventListener("click", selectPage);
   var _qb = document.getElementById("qbox");
@@ -2146,7 +1770,7 @@ _SURVEY_JS = """
     if (e.key === "/" && e.target.tagName !== "INPUT" && e.target.tagName !== "TEXTAREA"){
       e.preventDefault();
       var b = document.getElementById("qbox");
-      if (b){ showTab("ai"); b.focus(); }
+      if (b) b.focus();
     }
   });
 
@@ -2156,32 +1780,8 @@ _SURVEY_JS = """
     updateCtx();
     srvPing(function(){ if (SRV.on){
     loadMarks(); loadLadder(); } });
-    var search = document.getElementById("thread-search");
-    var only = document.getElementById("thread-current-page");
-    if (search){
-      search.value = initialView.query || "";
-      search.addEventListener("input", function(){
-        rememberReader({query:search.value}); renderThreads();
-      });
-    }
-    if (only){
-      only.checked = !!initialView.onlyPage;
-      only.addEventListener("change", function(){
-        rememberReader({onlyPage:only.checked}); renderThreads();
-      });
-    }
-    var clear = document.getElementById("thread-clear");
-    if (clear) clear.addEventListener("click", function(){
-      search.value = ""; only.checked = false;
-      rememberReader({query:"", onlyPage:false}); renderThreads(); search.focus();
-    });
-    var retry = document.getElementById("thread-reload");
-    if (retry) retry.addEventListener("click", function(){
-      srvPing(function(){ if (SRV.on) loadLadder(); });
-    });
     var page = explicitPage ? Number(explicitPage[1]) : Number(initialView.page || 1);
     if (page >= 1 && PAGES.some(function(p){ return p.n === page; })) jumpTo(page);
-    showTab(initialView.tab || "ai");
   }
   if (document.readyState === "loading") window.addEventListener("load", start);
   else start();
@@ -2201,12 +1801,8 @@ def build_survey(course_label: str, chapter: dict, pages: list[dict],
     """
     import json as _json
     from urllib.parse import quote
-    import selfstudy_ui
     import page_guide_ui
     import reader_display
-    import chatgpt_chat_ui
-    import chat_visual_ui
-    import billing_ui
     plist = [{"n": p["no"], "src": p["src"], "t": (p.get("text") or "")[:1200],
               "w": p.get("width", 0), "h": p.get("height", 0)}
              for p in pages if p.get("src")]
@@ -2220,7 +1816,7 @@ def build_survey(course_label: str, chapter: dict, pages: list[dict],
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>过课件 · {esc(outline.get('title') or chapter.get('label') or course_label)}</title>
-<style>{_SURVEY_CSS}{page_guide_ui.CSS}{reader_display.CSS}{billing_ui.CSS}{chatgpt_chat_ui.CSS}{chat_visual_ui.CSS}{mathtext.CSS}</style>
+<style>{_SURVEY_CSS}{page_guide_ui.CSS}{reader_display.CSS}{mathtext.CSS}</style>
 </head>
 <body data-lesson="{esc(lesson_id)}" data-mode="survey" data-course="{esc(course_label)}">
 
@@ -2236,8 +1832,6 @@ def build_survey(course_label: str, chapter: dict, pages: list[dict],
     <details class="reader-tools"><summary>阅读工具</summary><div class="reader-menu">
       <button id="topbtn">回顶部</button>
       <button id="expbtn">导出</button>
-      <a href="/_threads?course={quote(course_label, safe='')}">全部对话记录</a>
-      <button id="clrpage">清空本页</button>
     </div></details>
     <span id="srvbadge"></span>
   </div>
@@ -2247,30 +1841,19 @@ def build_survey(course_label: str, chapter: dict, pages: list[dict],
 </main>
 
 <aside id="side">
-  <div class="reader-heading"><strong>边读边理解</strong><button id="reader-width" aria-pressed="false">展开讲解</button></div>
-  <div class="tabs">
-    <button data-tab="ai" class="on">讲解</button>
-    <button data-tab="threads">对话记录</button>
-    <button data-tab="kcs">📚 知识点</button>
-    <button data-tab="notes">📝 我的笔记</button>
-  </div>
-
+  <div class="reader-heading"><strong>讲解</strong><button id="reader-width" aria-pressed="false">展开讲解</button></div>
   <div class="panel on" id="p-ai">
     <div class="scope-bar"><div id="qctx" class="qctx" role="status" aria-live="polite"></div><button id="q-page">问当前整页</button></div>
     <div id="explain-scroll">
       {page_guide_ui.PANEL}
-      {chat_visual_ui.PANEL}
       <div id="ladderflow">
-        <div class="turn ctx">直接问当前整页；拖框后只问选区。想先了解全貌，可以打开上方“本页导读”。<br>图片点击放大，说明与编号注解一起读。</div>
+        <div class="turn ctx">提问当前页，或拖框询问具体内容。</div>
       </div>
     </div>
     <div class="composer">
-      {billing_ui.HTML}
-      <details id="ask-settings"><summary>提问设置</summary>
+      <details id="ask-settings"><summary>提问选项</summary>
       <div class="composer-tools"><label for="q-mode">回答方式</label><select id="q-mode"><option value="explain">直接讲清楚</option><option value="practice">先给提示，让我试试</option></select></div>
-      <div class="composer-tools"><label for="q-channel">AI 来源</label><select id="q-channel"><option value="default">跟随全库设置</option><option value="deepseek">DeepSeek API（按量计费）</option><option value="codex">GPT 订阅（自动）</option><option value="chatgpt">Plus 普通 Chat（手动导回）</option></select><a href="/_ai" target="_blank" rel="noopener">AI 设置</a>
-        <select id="q-chat-task" aria-label="普通Chat任务" hidden><option value="explain">讲解与追问</option><option value="quiz">出一道自测题</option><option value="note">整理笔记草稿</option></select>
-        <button id="chatgpt-resume" type="button" hidden>继续上次交接</button></div></details>
+      <label class="attach-image"><input id="q-image" type="checkbox" checked> 附上原图</label></details>
       <div class="lrow">
         <textarea id="qbox" rows="2" maxlength="4000" aria-label="向 AI 提问" placeholder="这里哪里没看懂？Enter 发送，Shift+Enter 换行"></textarea>
         <button id="qsend" class="primary">发送</button>
@@ -2279,33 +1862,18 @@ def build_survey(course_label: str, chapter: dict, pages: list[dict],
     </div>
   </div>
 
-  <div class="panel" id="p-threads">
-    <div class="thread-tools">
-      <input id="thread-search" type="search" placeholder="搜索本课件的问题或回答" aria-label="搜索本课件对话">
-      <label><input id="thread-current-page" type="checkbox"> 仅当前页</label>
-      <div><button id="thread-clear" class="mini">清除筛选</button>
-      <button id="thread-reload" class="mini">重新读取</button></div>
-    </div><div id="thlist" aria-live="polite"></div>
-  </div>
-  <div class="panel" id="p-kcs"><div id="kclist"><div class="hint">加载中…</div></div></div>
-  {selfstudy_ui.NOTES_PANEL}
 </aside>
 </div>
 
 <div id="toast"></div>
 {reader_display.MODAL}
-{chatgpt_chat_ui.MODAL}
 
 <script>window.__PAGES__ = {_json.dumps(plist, ensure_ascii=False).replace('<', chr(92) + 'u003c')};
 window.__COURSE__ = {_json.dumps(course_label, ensure_ascii=False).replace('<', chr(92) + 'u003c')};</script>
 <script>{_NET_JS}</script>
-<script>{billing_ui.JS}</script>
-<script>{chatgpt_chat_ui.JS}</script>
 <script>{_SURVEY_JS}</script>
-<script>{selfstudy_ui.NOTES_JS}</script>
 <script>{page_guide_ui.JS}</script>
 <script>{reader_display.JS}</script>
-<script>{chat_visual_ui.JS}</script>
 {mathtext.SCRIPT}
 </body>
 </html>

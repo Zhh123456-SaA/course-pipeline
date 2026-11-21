@@ -756,11 +756,8 @@ def _course_stat(c: dict) -> str:
             bits.append("%d 份课件" % (len(c.get("courseware") or [])
                                        or len(c.get("ungrouped_sources") or [])
                                        + sum(len(b["sources"]) for b in (c.get("books") or []))))
-        if c["kcs"]:
-            bits.append("%d 知识点" % c["kcs"])
         if c["lessons"]:
             bits.append("%d 节课页" % len(c["lessons"]))
-    bits.append("对话 %d 段" % c["threads"] if c["threads"] else "还没开始")
     if c["cards"]:
         bits.append("卡 %d 张" % c["cards"])
     if c.get("last_at"):
@@ -1006,45 +1003,6 @@ def _loose_lessons_html(course: str, rows: list[dict]) -> str:
             % (len(rows), _lesson_rows(course, rows)))
 
 
-def _recent_chat_html(c: dict, *, limit: int = 6) -> str:
-    rows = (c.get("recent_threads") or [])[:limit]
-    if not rows:
-        return ('<div class="empty">这门课还没有 AI 对话。打开任一课件，'
-                '框一段或直接提问，记录会按课件收在这里。</div>')
-    return "".join(_thread_html(t, course=c["name"], subject=c["name"]) for t in rows)
-
-
-def _thread_html(t: dict, *, course: str, subject: str = "") -> str:
-    stem = str(t.get("stem") or study.stem_of(str(t.get("lesson") or "")))
-    group = t.get("course_name") or ""
-    turns = t.get("turns") or []
-    first = turns[0] if turns else {}
-    url = t.get("url") or conversations.reader_link(
-        course, stem, str(t.get("lesson") or ""), str(t.get("tid") or ""),
-        _int(t.get("page")))
-    more = ""
-    if len(turns) > 1:
-        more = ('<details><summary>展开这段对话（%d 轮）</summary>%s</details>'
-                % (len(turns), "".join(
-                    '<div class="turn"><b>我问</b>%s<b>AI</b>%s</div>'
-                    % (ui.esc(x.get("q") or ""), ui.esc(x.get("a") or ""))
-                    for x in turns)))
-    return ('<article class="thread"><div class="th">'
-            '<b>%s</b><span>·</span><span>第 %d 页</span><span>·</span>'
-            '<span>%s</span><span>·</span><span>%d 轮</span></div>'
-            '<div class="q">%s</div><div class="a">%s</div>'
-            '<div class="foot"><a class="btn ghost" href="%s">回到那一页接着聊 →</a>'
-            '<span class="hint">%s%s</span>'
-            '<a class="more" href="%s">这份课件的全部对话 →</a></div>%s</article>'
-            % (ui.esc(stem), _int(t.get("page")), ui.esc(_when(t.get("at_end") or t.get("at"))),
-               len(turns), ui.esc(t.get("title") or "未命名对话"),
-               ui.esc((first.get("a") or "")[:220]), ui.esc(url),
-               ui.esc(group + " · " if group and group != stem else ""), ui.esc(stem),
-               courseware_url(subject or course, group, stem) if group else
-               "/_threads?" + urllib.parse.urlencode({"course": course, "q": stem}),
-               more))
-
-
 def render_subject(c: dict, *, engine_ok: bool | None = None, packs=()) -> str:
     """先选课程；已有教材、旧课页和对话也可从这里找回。"""
     name, groups = c["name"], c.get("groups") or []
@@ -1068,10 +1026,7 @@ def render_subject(c: dict, *, engine_ok: bool | None = None, packs=()) -> str:
         out.append(prepare_html(name))
     out.append('<details class="fold"><summary>学习记录</summary>')
     out.append('<p>' + ui.esc(_course_stat(c)) + '</p>')
-    out.append('<p><a href="/_m/%s">本学科错题</a> · <a href="%s">对话记录</a></p>'
-               % (_q(name), ui.esc(conversations.history_link(name))))
-    if c.get("recent_threads"):
-        out.append(_recent_chat_html(c))
+    out.append('<p><a href="/_m/%s">本学科错题</a></p>' % _q(name))
     out.append('</details>')
     return ui.page(name, "courses", "".join(out), css=desk_home.CSS, engine_ok=engine_ok)
 
@@ -1079,8 +1034,6 @@ def render_subject(c: dict, *, engine_ok: bool | None = None, packs=()) -> str:
 def _cw_card(row: dict) -> str:
     title = ui.esc(row["stem"])
     meta = f'{_int(row.get("pages"))} 页'
-    if row.get("threads"):
-        meta += f' · {row["threads"]} 段对话'
     detail = ui.esc(row["url"])
     read = ui.esc(row.get("readable_url") or row["url"])
     exercise = row.get("exercises") or {}
@@ -1090,7 +1043,7 @@ def _cw_card(row: dict) -> str:
         links.append('<a class="exercise-entry" href="%s" aria-label="%s · %d 题">配套习题 · %d 题</a>'
                      % (ui.esc(exercise["url"]), label, exercise["count"], exercise["count"]))
     if row.get("readable_url"):
-        links.append(f'<a href="{detail}">记录与问答</a>')
+        links.append(f'<a href="{detail}">课件详情</a>')
         action = "阅读 →"
     else:
         action = "查看资料 →"
@@ -1128,26 +1081,9 @@ def render_course_group(c: dict, group_name: str, *, engine_ok: bool | None = No
         out.append('<div class="material-list">' + "".join(_cw_card(r) for r in rows) + '</div>')
     else:
         out.append(prepare_html(name))
-    out.append('<details class="fold"><summary>学习记录与 AI 对话</summary>')
+    out.append('<details class="fold"><summary>学习进度</summary>')
     out.append(_progress_or_start(group.get("trace_pages") or 0, group.get("pages") or 0))
     out.append('<p>%s</p>' % ui.note_progress())
-    recent = []
-    for row in rows:
-        for thread in row.get("chat_list") or []:
-            item = dict(thread)
-            item.update(stem=row["stem"], course=c["name"], course_name=group_name,
-                        url=conversations.reader_link(
-                            c["name"], row["stem"], thread.get("lesson") or "",
-                            thread.get("tid") or "", _int(thread.get("page"))))
-            recent.append(item)
-    recent.sort(key=lambda t: conversations.time_key(t.get("at_end") or t.get("at")),
-                reverse=True)
-    if recent:
-        out.append("".join(_thread_html(t, course=c["name"], subject=c["name"])
-                           for t in recent[:8]))
-    else:
-        out.append('<div class="empty">这门课还没有 AI 对话。打开任一份课件，'
-                   '框一段或直接提问，记录会按课件收在这里。</div>')
     out.append('</details>')
     return ui.page(group_name, "courses", "".join(out), crumb=group_name,
                    engine_ok=engine_ok)
@@ -1155,7 +1091,7 @@ def render_course_group(c: dict, group_name: str, *, engine_ok: bool | None = No
 
 def render_courseware(c: dict, group_name: str, stem: str, *,
                       query: str = "", engine_ok: bool | None = None) -> str:
-    """课件页：这份课件自己的进度 + 全部 AI 对话段（可按关键词筛）。"""
+    """课件页：阅读入口、配套习题与学习进度。"""
     group = next((g for g in c.get("groups") or [] if g.get("name") == group_name), None)
     row = next((r for r in (group or {}).get("sources") or [] if r.get("stem") == stem), None)
     if row is None:
@@ -1163,15 +1099,7 @@ def render_courseware(c: dict, group_name: str, stem: str, *,
                     if r.get("stem") == stem and r.get("course") == group_name), None)
     if row is None:
         raise KeyError("找不到这份课件")
-    terms = [x for x in (query or "").casefold().split() if x]
     read_url = row.get("readable_url") or ""
-    threads = []
-    for thread in row.get("chat_list") or []:
-        hay = " ".join([str(thread.get("title") or "")] + [
-            str(turn.get(k) or "") for turn in (thread.get("turns") or [])
-            for k in ("q", "a", "sel")]).casefold()
-        if all(term in hay for term in terms):
-            threads.append(thread)
     out = ['<div class="crumbline"><a href="/_c">课程库</a> / <a href="%s">%s</a> / '
            '<a href="%s">%s</a></div>'
            % (subject_url(c["name"]), ui.esc(c["name"]), course_group_url(c["name"], group_name),
@@ -1194,34 +1122,6 @@ def render_courseware(c: dict, group_name: str, stem: str, *,
                '<p class="hint">笔记 %d 页 · 批注 %d 条 · 卡片 %d 张 · 错题 %d 条</p></details>'
                % (_progress_or_start(row["trace_pages"], row["pages"]), ui.note_progress(),
                   row.get("notes", 0), row.get("annotations", 0), row.get("cards", 0), row.get("mistakes", 0)))
-    out.append('<h2>这份课件的 AI 对话<span class="more">%d 段</span></h2>' % len(threads))
-    out.append('<form class="history-search" action="%s" method="get" role="search">'
-               '<label>问题或回答<input type="search" name="q" value="%s" '
-               'placeholder="例如：脂筏、连续性方程"></label>'
-               '<button class="btn" type="submit">查找</button>'
-               '<a class="btn ghost" href="%s">清除筛选</a></form>'
-               % (courseware_url(c["name"], group_name, stem), ui.esc(query),
-                  courseware_url(c["name"], group_name, stem)))
-    if threads:
-        for thread in threads:
-            item = dict(thread)
-            item.update(stem=stem, course=c["name"], course_name=group_name,
-                        url=conversations.reader_link(
-                            c["name"], stem, thread.get("lesson") or "",
-                            thread.get("tid") or "", _int(thread.get("page"))))
-            out.append(_thread_html(item, course=c["name"], subject=c["name"]))
-        if query:
-            out.append('<p class="hint">搜索「%s」：命中 %d 段 · '
-                       '<a href="%s">清空</a></p>'
-                       % (ui.esc(query), len(threads),
-                          courseware_url(c["name"], group_name, stem)))
-    else:
-        if query:
-            out.append('<div class="empty">这份课件里没有匹配「%s」的对话。'
-                       '<a href="%s">清空筛选</a></div>'
-                       % (ui.esc(query), courseware_url(c["name"], group_name, stem)))
-        else:
-            out.append('<div class="empty">这份课件还没有 AI 对话。</div>')
     return ui.page(stem, "courses", "".join(out), crumb=stem, engine_ok=engine_ok)
 
 

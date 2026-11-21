@@ -14,12 +14,11 @@ function grab(name) {
   }
   throw Error('unclosed ' + name);
 }
-const functions = ['rememberReader', 'filterThreads', 'draftKey', 'rememberDraft',
+const functions = ['rememberReader', 'draftKey', 'rememberDraft',
   'restoreDraft', 'restoreReader', 'conversationResult', 'clearReaderTarget',
-  'selectMark', 'sendQ', 'rectOfTid', 'delThread', 'loadLadder', 'resumeThread',
-  'toggleThread', 'threadOfMark', 'openMark', 'selectPage']
+  'selectMark', 'sendQ', 'rectOfTid', 'loadLadder', 'resumeThread',
+  'threadOfMark', 'openMark', 'selectPage']
   .map(grab).join('\n');
-const openState = source.match(/window\.__openTids = [^;]+;/)[0];
 const clickHandler = source.match(/document\.addEventListener\("click", (function\(e\)\{[\s\S]*?)\n  \}\);/)[1]+'\n  }';
 const threads = [
   {tid:'old',page:1,title:'旧标题',turns:[{q:'原问题',a:'答案中有 KDEL 位置',sel:''}]},
@@ -45,7 +44,6 @@ function context(view={}, requested='', explicit=null, navigation=false) {
   ctx.window=ctx;
   ctx.__threads=structuredClone(threads);
   ctx.save=()=>ctx.saved.push(JSON.stringify(ctx.st));
-  ctx.showTab=name=>ctx.tabs.push(name);
   ctx.toast=text=>ctx.messages.push(text);
   ctx.srvPing=done=>done();
   ctx.marks=()=>ctx.testMarks || [];
@@ -55,7 +53,7 @@ function context(view={}, requested='', explicit=null, navigation=false) {
   ctx.appendTurnFigures=(parent,images)=>{ctx.restoredFigures.push(images);parent.appendChild({images});};
   ctx.jumpTo=page=>{ctx.curPage=page;ctx.rememberReader({page});};
   ctx.ladderAsk=(request,_panel,q)=>ctx.requests.push({request,q});
-  vm.runInContext(functions+'\n'+openState,ctx);
+  vm.runInContext(functions,ctx);
   ctx.click=vm.runInContext('('+clickHandler+')',ctx);
   ctx.flow=flow;
   if (!navigation) ctx.resumeThread=(tid)=>{
@@ -64,19 +62,10 @@ function context(view={}, requested='', explicit=null, navigation=false) {
   };
   return ctx;
 }
-let c=context();
-assert.deepEqual(Array.from(c.filterThreads(threads,'kdel 位置',0),t=>t.tid),['old']);
-assert.deepEqual(Array.from(c.filterThreads(threads,'',2),t=>t.tid),['new']);
-assert.equal(c.filterThreads(threads,'不存在',0).length,0);
-const before=JSON.stringify(threads);
-c.filterThreads(threads,'',0);
-assert.equal(JSON.stringify(threads),before,'search must not mutate records');
-
-c=context({activeTid:'old',tab:'threads',drafts:{'thread:old':'旧段没发出的字'}});
+let c=context({activeTid:'old',tab:'threads',drafts:{'thread:old':'旧段没发出的字'}});
 c.restoreReader();c.restoreReader();
 assert.deepEqual(c.resumed,['old'],'restore only after first history load');
 assert.equal(c.box.value,'旧段没发出的字');
-assert.equal(c.tabs.at(-1),'threads');
 assert.equal(c.address,'/_study/bio/membrane?lesson=original','consume old jump target so refresh follows the current state');
 c.box.value='继续打的草稿';c.rememberDraft();
 const late=context({activeTid:'old'});
@@ -88,7 +77,6 @@ reopened.restoreReader();
 assert.equal(reopened.box.value,'继续打的草稿','draft survives a fresh reader context');
 c=context({activeTid:'old',tab:'notes',page:2});
 c.restoreReader();
-assert.equal(c.tabs.at(-1),'notes','refresh preserves the selected notes tab');
 assert.equal(c.curPage,2,'refresh preserves the reading page independently of the active conversation');
 
 c=context({activeTid:'old',drafts:{'thread:old':'属于旧段','thread:new':'属于新段'}},'new');
@@ -100,7 +88,6 @@ c=context({activeTid:'deleted',tab:'ai'});
 c.restoreReader();
 assert.equal(c.resumed.length,0);
 assert.equal(c.st.__reader.activeTid,'');
-assert.equal(c.tabs.at(-1),'threads');
 
 c=context({activeTid:'old'},'', ['#p2','2']);
 c.restoreReader();
@@ -163,15 +150,6 @@ assert.equal(c.box.value,'旧界面未发送的问题');
 c.box.value='';c.rememberDraft();c.restoreDraft();
 assert.equal(c.box.value,'','a consumed legacy draft must not reappear after sending');
 
-c=context({activeTid:'old',drafts:{'thread:old':'old draft','page:1':'new page draft'}});
-c.__curTid='old';c.__resumeTid='old';c.__openTids={old:true};
-c.srvPost=(_url,_payload,done)=>done({ok:true,removed:2});
-c.delThread('old',1);
-assert.equal(c.__curTid,'');assert.equal(c.__resumeTid,'');
-assert.equal(c.st.__reader.activeTid,'');
-assert.equal(c.st.__reader.drafts['thread:old'],undefined);
-assert.equal(c.box.value,'new page draft','deleted conversation does not keep its input or resume state');
-
 c=context({activeTid:'old',drafts:{'thread:old':'keep this draft'}});
 c.fetch=()=>Promise.resolve({json:()=>Promise.resolve({ok:false,msg:'fixture error'})});
 c.loadLadder();
@@ -191,7 +169,6 @@ function clickMark(ctx,index,child=false) {
   ctx.click({target:child?{dataset:{},closest:mark.closest}:mark});
 }
 c=context({open:{old:true}},'',null,true);
-assert.equal(Object.keys(c.__openTids).length,0,'reopening defaults to collapsed cards even with old saved expansion');
 c.__threads=[
   {tid:'m1-10_20_30_40',page:1,n:1,title:'框一',turns:[{q:'第一问',a:'第一答'}]},
   {tid:'m1-50_20_30_40',page:1,n:1,title:'框二',turns:[{q:'第二问',a:'第二答'}]},
@@ -211,9 +188,7 @@ clickMark(c,0,true);
 assert.equal(c.__curTid,'m1-10_20_30_40','clicking a frame number restores its exact conversation');
 assert.equal(c.flow.dataset.tid,c.__curTid);
 assert.equal(c.flow.children.at(-1).textContent,'第一答','old answer is visible without sending a question');
-assert.equal(c.tabs.at(-1),'ai');
 assert.equal(c.st.__reader.activeTid,c.__curTid);
-assert.equal(Object.keys(c.__openTids).length,0,'resuming does not expand the history cards');
 c.box.value='框一的未发草稿';clickMark(c,1);
 assert.equal(c.__curTid,'m1-50_20_30_40','different frame on the same page selects its own conversation');
 assert.equal(c.flow.children.at(-1).textContent,'第二答');
@@ -236,16 +211,6 @@ assert.equal(c.activeMark,5);
 assert.equal(c.__resumeTid,'','unasked frame remains an ordinary new question');
 assert.equal(c.requests.length,1,'clicking frames never sends a model request');
 assert.equal(JSON.stringify(c.__threads),historyBefore,'navigation does not mutate history');
-c.toggleThread('m1-10_20_30_40');
-assert.equal(c.__openTids['m1-10_20_30_40'],true,'manual expansion still works');
-c.toggleThread('m1-10_20_30_40');
-assert.equal(c.__openTids['m1-10_20_30_40'],false,'manual collapse still works');
-c.__curTid='m1-10_20_30_40';
-c.conversationResult(c.__curTid,1,{ok:true},'后续问题');
-assert.equal(c.__openTids[c.__curTid],false,'successful replies do not reopen collapsed history cards');
-const refreshed=context(c.st.__reader,'',null,true);
-assert.equal(Object.keys(refreshed.__openTids).length,0,'refresh defaults to collapsed cards');
-
 const delayedThreads=structuredClone(c.__threads), delayedMarks=structuredClone(c.testMarks);
 c=context({activeTid:'old'},'',null,true);
 c.__threads=undefined;c.testMarks=delayedMarks;

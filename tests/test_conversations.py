@@ -78,9 +78,9 @@ class ConversationTests(unittest.TestCase):
 
     def test_reader_exposes_search_and_history_without_regeneration(self):
         html = selfstudy.render_reader(str(self.lib), '生物', '膜')
-        self.assertTrue('id="thread-search"' in html, '缺少对话搜索入口')
-        self.assertTrue('id="thread-current-page"' in html, '缺少当前页筛选')
-        self.assertIn('/_threads', html)
+        self.assertNotIn('id="thread-search"', html)
+        self.assertNotIn('id="thread-current-page"', html)
+        self.assertNotIn('/_threads', html)
 
     def test_find_in_answer_and_keep_same_tid_in_different_lessons(self):
         rows = self.module().collect(str(self.lib))
@@ -154,11 +154,8 @@ class ConversationTests(unittest.TestCase):
             with opener.open(base + url, timeout=8) as response:
                 return response.read().decode('utf-8')
         try:
-            html = get('/_threads?' + urlencode({'q': 'KDEL', 'course': '生物'}))
-            self.assertIn('回到课件接着聊', html)
-            self.assertNotIn('流量是什么', html)
             html = get('/c/' + quote('生物') + '/lessons/' + quote(path.name))
-            self.assertTrue('id="thread-search"' in html, '旧阅读器链接未升级')
+            self.assertIn('id="p-ai"', html)
             # HTML 属性里的 &amp; 还原后，仍应认回原课件身份。
             import html as html_module
             lesson = '符号课:A&B:A&B:survey'
@@ -168,7 +165,7 @@ class ConversationTests(unittest.TestCase):
             escaped.write_text('<body data-mode="survey" data-lesson="'
                                + html_module.escape(lesson) + '">OLD', encoding='utf-8')
             upgraded = get('/c/' + quote('符号课') + '/lessons/' + quote(escaped.name))
-            self.assertIn('id="thread-search"', upgraded)
+            self.assertIn('id="p-ai"', upgraded)
             url = '/_study/' + quote('生物') + '/' + quote('膜')
             with self.assertRaises(HTTPError) as err:
                 get(url + '?' + urlencode({'lesson': self.b}))

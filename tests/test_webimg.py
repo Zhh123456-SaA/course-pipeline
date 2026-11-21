@@ -803,16 +803,13 @@ _src_serve = open(os.path.join(PROJ, "src", "serve.py"), encoding="utf-8").read(
 _src_les = open(os.path.join(PROJ, "src", "lesson_html.py"), encoding="utf-8").read()
 _src_run = open(os.path.join(PROJ, "run.py"), encoding="utf-8").read()
 _me = open(os.path.join(PROJ, "src", "webimg.py"), encoding="utf-8").read()
-check("★ 图像任务：示意图自动、原生位图仍手动交接",
-      '"/api/find-image"' in _src_serve and "subscription_images.prepare(" in _src_serve
-      and "illustrations.find_for_answer(" in _src_serve)
+check("学习页不再开放生成图像的 HTTP 入口", 'path == "/api/find-image"' not in _src_serve)
 check("★ 找图不调用视觉转写模型（检索词来自文字模型）",
       "webimg.query_from_image(" not in _src_serve)
 check("★ 找到的图会挂进账本（笔记与卡片才有得读）",
       "study.append_images(" in _src_serve)
-check("★ 页面提供自动生图/找图，也保留手动原生图入口",
-      "offerImageTools(costNode || wait" in _src_les and 'kind:"visual"' in _src_les
-      and 'findImages(' in _src_les and '重做本页' in _src_les)
+check("阅读器保留已有配图，移除生成按钮",
+      "appendTurnFigures" in _src_les and "offerImageTools" not in _src_les)
 check("★ 图一律 createElement/textContent（模型给的东西永不当代码）",
       "figureOf" in _src_les and "im.src = it.src" in _src_les
       and "innerHTML" not in _src_les.split("function figureOf")[1][:700])

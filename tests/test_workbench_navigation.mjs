@@ -37,7 +37,7 @@ try {
       // Feed reader services deterministic local responses. Never generate or save a learner submission.
       if (url.pathname.startsWith('/api/')) {
         if (/generate|\/ask$|\/mark$|note-save|\/grade$/.test(url.pathname)) requests.push(url.pathname);
-        return route.fulfill({json:{ok:true,service:'course-pipeline',protocol:1,engine:false,
+        return route.fulfill({json:{ok:true,service:'course-pipeline',protocol:1,engine:true,text:'这是测试讲解。',tid:'basis',
           settings:{backend:'codex'},marks:[],threads:[{tid:'basis',page:2,title:'如何判断一组向量是基？',
             n:1,turns:[{q:'如何判断一组向量是基？',a:'先检查线性无关。'}]}],ladder:[],kcs:[],guide:null,note:null,images:[],
           clips:[],budget:{month:'2026-11',limit_yuan:20,used_yuan:0,remaining_yuan:20,opening_confirmed:true}}});
@@ -75,12 +75,18 @@ try {
     await page.waitForFunction(() => document.querySelector('#pinput')?.value === '2');
     if(label==='mobile') await checkTargetSizes(page.locator('#pinput'),page.locator('#mkbtn'),
                                                page.locator('.reader-tools>summary'));
-    await page.locator('[data-tab="ai"]').click();
+    assert.equal(await page.locator('[data-tab], #p-threads, #p-kcs, #p-notes, #q-channel, #chat-visual-panel').count(), 0);
     assert.ok(await page.locator('#qbox').isVisible());
-    assert.equal(await page.locator('#q-channel').isVisible(),false);
     await page.locator('#ask-settings>summary').click();
-    assert.ok(await page.locator('#q-channel').isVisible());
+    assert.equal(await page.locator('#q-image').isChecked(), true);
+    await page.locator('#q-image').uncheck();
     await page.locator('#ask-settings>summary').click();
+    await page.locator('#qbox').fill('这个符号是什么意思？');
+    const [ask] = await Promise.all([
+      page.waitForRequest(req => new URL(req.url()).pathname === '/api/ask'),
+      page.locator('#qsend').click(),
+    ]);
+    assert.equal(ask.postDataJSON().attach_image, false);
     await page.getByText('阅读工具',{exact:true}).click();
     assert.ok(await page.locator('#expbtn').isVisible());
     await page.getByText('阅读工具',{exact:true}).click();
@@ -112,9 +118,9 @@ try {
     await page.getByRole('button',{name:'搜索',exact:true}).click();
     assert.equal(await page.locator('.material-row').count(),1);
     await capture(page, label + '-search');
-    await page.locator('.material-row').getByRole('link',{name:'记录与问答',exact:true}).click();
+    await page.locator('.material-row').getByRole('link',{name:'课件详情',exact:true}).click();
     assert.ok(await page.getByRole('heading',{name:stem,exact:true}).isVisible());
-    assert.ok(await page.getByRole('heading',{name:/这份课件的 AI 对话/}).isVisible());
+    assert.equal(await page.getByRole('heading',{name:/这份课件的 AI 对话/}).count(), 0);
     await page.getByRole('link',{name:'阅读课件',exact:true}).click();
     assert.ok(decodeURIComponent(new URL(page.url()).pathname).endsWith(stem));
     await page.goBack();
@@ -124,8 +130,8 @@ try {
     await page.getByRole('link',{name:'错题本',exact:true}).click();
     await nav.getByRole('link',{name:'更多'}).click();
     await capture(page, label + '-more');
-    for (const [name, dest] of [['对话记录','/_threads'],['导入课件','/_import'],
-                               ['课程设计向导','/_generate'],['AI 设置','/_ai']]) {
+    assert.equal(await page.locator('a[href="/_threads"], a[href="/_ai"]').count(), 0);
+    for (const [name, dest] of [['导入课件','/_import'], ['课程设计向导','/_generate']]) {
       const response = page.waitForResponse(res => res.request().isNavigationRequest() && new URL(res.url()).pathname === dest);
       await page.locator('.tool-row').filter({hasText:name}).click();
       assert.equal((await response).status(),200);
@@ -154,7 +160,7 @@ try {
   assert.ok(await page.getByRole('link',{name:/思维方法/}).count()>0);
   await context.close();
   assert.deepEqual(errors,[]);
-  assert.deepEqual(requests,[]);
+  assert.deepEqual(requests,['/api/ask','/api/ask']);
   await fs.writeFile(path.join(out,'browser-result.json'),JSON.stringify({report,noJS:true,errors,requests},null,2));
   console.log(JSON.stringify(report));
 } finally {

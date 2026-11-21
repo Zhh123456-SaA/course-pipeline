@@ -1,5 +1,6 @@
 # -*- coding: utf-8 -*-
 """Codex 订阅传输层：全部用假 runner，不发起真实模型调用。"""
+import io
 import os
 import subprocess
 import sys
@@ -14,6 +15,7 @@ PROJ = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(PROJ / 'src'), str(PROJ / 'vendor')]
 import codex_cli
 import engine
+from PIL import Image
 
 
 class Done:
@@ -46,13 +48,16 @@ class CodexTransportTests(unittest.TestCase):
     def test_returns_last_message_and_meta(self):
         seen = []
         with patch.object(codex_cli, '_execute', fake('第一行\n第二行', seen=seen)):
-            text, meta = codex_cli.run('系统', '问题', max_tokens=1200)
+            with patch.dict(os.environ, COURSE_GPT_MODEL='legacy-model', COURSE_GPT_EFFORT='low'):
+                text, meta = codex_cli.run('系统', '问题', max_tokens=1200, model='another-model')
         self.assertEqual(text, '第一行\n第二行')
-        self.assertEqual(meta['model'], codex_cli.model_name())
+        self.assertEqual(meta['model'], 'gpt-6.2-sol')
         self.assertEqual(meta['channel'], 'chatgpt_subscription')
         self.assertFalse(meta['truncated'])
         args = seen[0]['args']
         self.assertIn('exec', args)
+        self.assertEqual(args[args.index('-m')+1], 'gpt-6.2-sol')
+        self.assertIn('model_reasoning_effort="high"', args)
         self.assertIn('--json', args)
         self.assertIn('features.apps=false', args)
         self.assertIn('features.plugins=false', args)
@@ -74,10 +79,15 @@ class CodexTransportTests(unittest.TestCase):
                     paths.append(path.read_bytes())
             Path(args[args.index('--output-last-message') + 1]).write_text('看图了', 'utf-8')
             return Done()
+        buf = io.BytesIO()
+        Image.new('RGB', (48, 32), 'white').save(buf, format='PNG')
         with patch.object(codex_cli, '_execute', run):
-            text, _ = codex_cli.run('系统', '问题', images=(b'\x89PNG-fake',))
+            text, meta = codex_cli.run('系统', '问题', images=(buf.getvalue(),))
         self.assertEqual(text, '看图了')
-        self.assertEqual(paths, [b'\x89PNG-fake'])
+        self.assertEqual(len(paths), 1)
+        with Image.open(io.BytesIO(paths[0])) as staged:
+            self.assertEqual(staged.size, (48, 32))
+        self.assertEqual(meta['image_request_base64_bytes'], 4 * ((len(paths[0]) + 2) // 3))
 
     def test_quota_and_login_failures_are_readable(self):
         with patch.object(codex_cli, '_execute',

@@ -52,8 +52,6 @@ try {
   return json({note:null,ladder:[],kcs:[]});
  });
  await page.goto(url);
- await page.locator('#ask-settings>summary').click();
- await page.locator('#q-channel').selectOption('deepseek'); // Explicit paid backend selection.
  await page.waitForFunction(()=>window.__srv && !window.__srv.checking && !window.__srv.on);
  await page.locator('#qbox').fill('连接恢复前的草稿');await page.locator('#qsend').click();
  await page.waitForFunction(()=>window.__srv.on && window.__threads?.length===3);
@@ -61,11 +59,8 @@ try {
  assert.equal(calls.filter(c=>c.path==='/api/ask').length,0,'reconnect never automatically sends the question');
  await page.locator('#qbox').fill('');
  await page.reload();await page.waitForFunction(()=>window.__threads?.length===3);
- await page.locator('#ask-settings>summary').click();
- await page.locator('#q-channel').selectOption('deepseek');
- assert.equal(await page.locator('.tabs button').count(),4);
+ assert.equal(await page.locator('.tabs button').count(),0);
  assert.equal(await page.locator('#qbox').count(),1);
- assert.match(await page.locator('#budget-summary').innerText(),/1.2000.*20/);
  assert.match(await page.locator('#qctx').innerText(),/整页/);
  assert.equal(calls.filter(c=>c.path==='/api/ask'||c.path==='/api/study-guide-generate').length,0);
  assert.match(await page.locator('#ladderflow').innerText(),/先定位结构/,'opening restores the existing page conversation');
@@ -109,8 +104,6 @@ try {
  assert.doesNotMatch(await page.locator('#ladderflow').innerText(),/稍晚到达/);
  assert.equal(await page.locator('.thread.on').count(),0,'responses do not expand history cards');
  await page.reload();await page.waitForFunction(()=>window.__threads?.length===3);
- await page.locator('#ask-settings>summary').click();
- await page.locator('#q-channel').selectOption('deepseek');
  assert.equal(await page.locator('#qbox').inputValue(),'另一段的新草稿');
  const before=calls.filter(c=>c.path==='/api/ask').length;
  await page.locator('#qbox').dispatchEvent('keydown',{key:'Enter',isComposing:true});
@@ -125,25 +118,8 @@ try {
  await page.waitForFunction(()=>document.querySelector('#qsend').disabled);
  await pending.shift()();await page.waitForFunction(()=>!Object.keys(window.__pendingTids||{}).length);
  assert.equal(calls.filter(c=>c.path==='/api/find-image').length,0,'answers must never automatically search for images');
- assert.match(await page.locator('#ladderflow').innerText(),/本题API累计估算.*0.0123/);
- // The complete Chat import flow is exercised against the real local backend in test_chatgpt_browser.mjs.
- const imageActions=page.locator('#ladderflow .image-actions').last();
- await page.locator('#ladderflow .visual-tools>summary').last().click();
- for(const name of ['AI 生图','找参考图','AI 画图表','重排公式','重做本页'])
-  assert.equal(await imageActions.getByRole('button',{name,exact:true}).count(),1,'selected AI diagram tools and manual Chat editing remain available');
- await imageActions.scrollIntoViewIfNeeded();
- await page.screenshot({path:path.join(output,'subscription-handoff.png')});
- await page.setViewportSize({width:390,height:844});
- assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Chat visual actions fit a narrow reader');
- assert.ok(await page.evaluate(()=>{const side=document.getElementById('side').getBoundingClientRect();return !!document.elementFromPoint(40,side.top+75)?.closest('#side');}),'original pages cannot paint over the explanation panel');
- await page.locator('#reader-width').click();await imageActions.scrollIntoViewIfNeeded();
- await page.screenshot({path:path.join(output,'subscription-mobile.png')});
- await page.locator('#reader-width').click();
- await page.setViewportSize({width:1440,height:1000});
- await page.locator('#ladderflow [data-billing-id]').last().scrollIntoViewIfNeeded();
- await page.screenshot({path:path.join(output,'cost-panel.png')});
- await page.reload();await page.waitForFunction(()=>window.__threads?.length===3);
- assert.match(await page.locator('#ladderflow').innerText(),/本题API累计估算.*0.0123/,'text API fees survive history recovery');
+ assert.equal(await page.locator('#ladderflow .visual-tools').count(),0);
+ assert.equal(await page.locator('[data-billing-id]').count(),0);
  await page.setViewportSize({width:390,height:844});
  await page.locator('[data-mkidx="0"]').click();
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'narrow reader has no horizontal overflow');

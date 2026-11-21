@@ -623,13 +623,9 @@ check("★ 系统提示里要求「要配图就自报检索词」（否则模型
 
 _src_serve = open(os.path.join(PROJ, "src", "serve.py"), encoding="utf-8").read()
 _src_les = open(os.path.join(PROJ, "src", "lesson_html.py"), encoding="utf-8").read()
-check("★ 图像任务：示意图/找图自动出图，公式/整页仍走普通 Chat",
-      '"/api/find-image"' in _src_serve and "subscription_images.prepare(" in _src_serve
-      and "illustrations.find_for_answer(" in _src_serve)
-check("★ 找到的图会挂进账本（笔记与卡片才有得读）",
-      "study.append_images(" in _src_serve)
-check("★ 页面提供自动生图与手动图像任务",
-      'kind:"visual"' in _src_les and '重做本页' in _src_les and 'findImages(' in _src_les)
+check("生成图像入口已从讲解页和 HTTP 路由移除",
+      'path == "/api/find-image"' not in _src_serve and 'offerImageTools' not in _src_les)
+check("历史配图仍可读取", "appendTurnFigures" in _src_les)
 check("★ 图一律 createElement/textContent（模型给的东西永不当代码）",
       "figureOf" in _src_les and "im.src = it.src" in _src_les
       and "innerHTML" not in _src_les.split("function figureOf")[1][:700],

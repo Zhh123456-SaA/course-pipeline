@@ -17,7 +17,7 @@ PANEL = '''
 <details id="p-guide">
  <summary>本页导读 <span id="guide-summary" class="guide-label">· 按需生成</span></summary>
  <p class="guide-label" id="guide-page">正在读取本页…</p>
- <button id="guide-generate" class="primary">用所选 AI 讲清本页</button><button id="guide-load">重新读取</button>
+ <button id="guide-generate" class="primary">讲清本页</button><button id="guide-load">重新读取</button>
  <p class="guide-label">跟随下方 AI 来源；已有讲解会直接读取。选「Plus 普通 Chat」时准备材料手动导回；局部疑问在下方同一个框提问。</p>
  <p id="guide-status" role="status" aria-live="polite"></p>
  <div id="guide-content"></div>
@@ -48,8 +48,7 @@ JS = r'''
   const save=(c,name,value)=>{try{localStorage.setItem(draftKey(c,name),value);}catch(e){}};
   const post=async(path,p)=>{const r=await fetch(path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(p)});const j=await r.json();if(!r.ok||!j.ok)throw Error(j.msg||'本次没有完成');return j;};
   const message=t=>{el('guide-status').textContent=t;};
-  const channel=()=>((el('q-channel')||{}).value||'default');
-  const actionLabel=()=>channel()==='chatgpt'?'用普通 Chat 讲清本页':'用所选 AI 讲清本页';
+  const actionLabel=()=>'讲清本页';
   const action=async(fn)=>{if(busy)return;busy=true;const c=current();el('guide-generate').disabled=true;try{await fn(c);}catch(e){if(same(c))message(e.message);}finally{busy=false;el('guide-generate').disabled=false;}};
   const list=(parent,rows,ordered=false)=>{const l=node(ordered?'ol':'ul',undefined,parent);rows.forEach(t=>node('li',t,l));};
   function renderClips(rows){
@@ -109,7 +108,6 @@ JS = r'''
         if(same(c)){showAnswer(r);message(r.msg);}
       }));
     }
-    if(window.BudgetUI&&j.guide)window.BudgetUI.append(box,j.billing);
     renderClips(j.clips||[]);
   }
   async function load(){
@@ -129,22 +127,10 @@ JS = r'''
   }
   el('guide-load').addEventListener('click',()=>load());
   el('guide-generate').addEventListener('click',()=>action(async c=>{
-    if(channel()==='chatgpt'){
-      if(!window.ChatGPTChat)throw Error('普通 Chat 交接模块未载入，请刷新页面');
-      window.ChatGPTChat.run({...c,kind:'guide',question:'请讲清本页',tid:'guide:p'+c.page},async j=>{
-        if(!same(c))return;
-        try{if(j.ok){const fresh=await post('/api/study-guide-read',c);if(same(c))render(fresh,c);}message(j.ok?'普通 Chat 导读已保存，请对照原图核对':j.msg);}
-        catch(e){message(e.message);}
-      });
-      return;
-    }
     message('正在读取原页并整理必要前置与图解…');
-    const j=await post('/api/study-guide-generate',{...c,channel:channel()});
+    const j=await post('/api/study-guide-generate',c);
     if(same(c)){render(j,c);message(j.cached?'已读取现有辅助稿，没有重新生成':'辅助讲解已保存，请对照原图核对');}
-    if(window.BudgetUI&&same(c))window.BudgetUI.append(el('guide-content'),j.billing);
   }));
-  if(el('q-channel'))el('q-channel').addEventListener('change',()=>{el('guide-generate').textContent=actionLabel();});
-  if(window.addEventListener)window.addEventListener('chatgpt-result',event=>{const j=event.detail||{};if(j.kind==='guide'&&j.lesson===current().lesson&&j.page===current().page)load();});
   el('guide-jobs-load').addEventListener('click',()=>action(()=>loadJobs()));
   el('guide-connect').addEventListener('click',()=>action(async()=>{await post('/api/study-video-configure',{workbench:el('guide-workbench').value.trim()});await loadJobs();}));
   el('guide-job').addEventListener('change',()=>{const r=jobRows.find(x=>x.id===el('guide-job').value);if(r){el('guide-start').value=r.start;el('guide-end').value=Math.min(r.end,r.start+300);}});

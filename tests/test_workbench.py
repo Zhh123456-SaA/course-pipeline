@@ -118,7 +118,7 @@ check("首页只有一个主要行动", html.count('class="desk-primary"') == 1)
 check("课程和专题均有真实入口", '/_t/' in html and 'href="/_c"' in html)
 check("学习痕迹的口径清楚", "不等于掌握度" in html)
 check("低频工具集中在更多页", 'href="/_more"' in html
-      and all(f'href="{href}"' in ui.tools_page() for href in ('/_import', '/_generate', '/_ai', '/_threads')))
+      and all(f'href="{href}"' in ui.tools_page() for href in ('/_import', '/_generate')))
 check("复习能打开错题本", 'href="/_m"' in html)
 _blank = W.render_home({"courses": [], "topics": [], "cards": 0, "resume": None, "mistakes": {}})
 check("空库直接导入第一份材料", 'class="desk-primary" href="/_import"' in _blank)
@@ -174,16 +174,9 @@ check("★ 进度是「有痕迹的页 / 总页」，不是掌握度",
       and "学习痕迹 2/132 页" in W.render_course_group(_c0, _c0["groups"][0]["name"]))
 _gp = W.render_course_group(_c0, _c0["groups"][0]["name"])
 _cw = W.render_courseware(_c0, _c0["groups"][0]["name"], _row["stem"])
-check("★ 课程页列出课件与这门课的对话", "课件" in _gp and "AI 对话" in _gp
-      and _row["url"] in _gp)
-check("★ 课件页把这份课件的对话收在一起，且能回到原页",
-      "这份课件的 AI 对话" in _cw and "脂筏？" in _cw
-      and "/_study/%E7%94%9F%E7%89%A9/ch" in _cw)
-check("★ 课件页能按关键词筛这段对话（服务端过滤）",
-      "脂筏？" in W.render_courseware(_c0, _c0["groups"][0]["name"], _row["stem"],
-                                     query="脂筏")
-      and "没有匹配" in W.render_courseware(_c0, _c0["groups"][0]["name"], _row["stem"],
-                                           query="绝对不存在的词"))
+check("课程保留课件入口", "课件" in _gp and _row["url"] in _gp)
+check("课件详情提供阅读与进度", "/_study/%E7%94%9F%E7%89%A9/ch" in _cw
+      and "这份课件的 AI 对话" not in _cw and "脂筏？" not in _cw)
 
 
 # ---------------------------------------------------------------- 3b 自动分科（物理）

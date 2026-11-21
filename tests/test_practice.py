@@ -115,24 +115,15 @@ class PracticeTests(unittest.TestCase):
         self.assertEqual(len(calls), 2)
         self.assertEqual(len(row['failures']), 2)
 
-    def test_deepseek_worker_keeps_source_and_paid_receipt_even_on_failure(self):
-        import ai_config
-        import engine
-        import billing
-        with patch.object(ai_config, 'credential', return_value=('sk-synthetic-test', 'fixture')):
-            ai_config.save(self.lib, {'backend': 'deepseek'})
+    def test_failed_subscription_review_keeps_original_and_channel(self):
         def reviewer(*args):
-            self.assertEqual(engine.backend_of({}), 'deepseek')
-            operation = billing.CURRENT.get()
-            billing.reserve(self.lib, operation.id, 'text', ai_config.MODEL, 1000, operation.metadata)
             raise TimeoutError('synthetic')
         service = P.Service(str(self.lib), reviewer)
         row = self.wait(service, service.submit(payload()))
         self.assertEqual(row['state'], 'failed')
-        self.assertEqual(row['channel'], 'deepseek')
-        self.assertEqual(row['billing']['calls'], 1)
-        self.assertEqual(row['billing']['uncertain_calls'], 1)
-        self.assertIn('DeepSeek API', P.render_page(str(self.lib)))
+        self.assertEqual(row['channel'], 'codex-chatgpt-subscription')
+        self.assertTrue((self.lib / row['course'] / row['snapshot'] / 'answer.png').exists())
+        self.assertNotIn('billing', row)
 
     def test_restart_keeps_results_without_a_model_call(self):
         service = P.Service(str(self.lib), lambda *args: RESULT)
@@ -180,6 +171,8 @@ class PracticeTests(unittest.TestCase):
                          'model_provider="openai"', 'shell_tool=false', 'multi_agent=false']:
             self.assertIn(required, text)
         self.assertNotIn('dangerously', text)
+        self.assertIn('--model gpt-6.2-sol', text)
+        self.assertIn('model_reasoning_effort="high"', text)
 
     def test_api_login_is_refused_without_starting_inference(self):
         completed = subprocess.CompletedProcess([], 0, 'Logged in using an API key', '')
@@ -338,7 +331,7 @@ class PracticeTests(unittest.TestCase):
                 self.assertIn(required, prompt)
             self.assertEqual(kwargs['output_schema'], P.SCHEMA)
             return json.dumps(RESULT), {}
-        with patch('codex_cli.run', side_effect=run), patch('practice.configured_model', return_value=None):
+        with patch('codex_cli.run', side_effect=run):
             self.assertEqual(P._codex_review('codex.exe', job, self.lib, work)['verdict'], 'issue')
 
     def test_step_review_keeps_correct_steps_and_distinguishes_carried_errors(self):
