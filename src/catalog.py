@@ -284,6 +284,12 @@ def hidden_source_stems(subject: str, config: dict | None = None) -> set[str]:
     return {_text(stem) for stem in raw if _text(stem)} if isinstance(raw, list) else set()
 
 
+def material_title(subject: str, stem: str, config: dict | None = None) -> str:
+    """列表显示名可以缩短，详情和阅读地址仍使用原始课件标识。"""
+    titles = _materials(subject, config).get("titles")
+    return (_text(titles.get(stem)) if isinstance(titles, dict) else "") or stem
+
+
 def material_sections(subject: str, rows: list[dict], config: dict | None = None) -> list[dict]:
     """指定的分节和课件顺序。未指定的课件有稳定的默认顺序。"""
     rules = _materials(subject, config).get("sections")

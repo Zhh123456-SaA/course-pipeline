@@ -367,6 +367,7 @@ def course_stats(library_root: str, course: str) -> dict:
         course_name = catalog.course_of(course, stem, group, config)
         row = {
             "stem": stem, "file": str(rec.get("file") or ""), "pages": pages,
+            "title": catalog.material_title(course, stem, config),
             "group": group, "course": course_name,
             # 老字段
             "lessons": by_stem.get(stem) or [],
@@ -1032,7 +1033,7 @@ def render_subject(c: dict, *, engine_ok: bool | None = None, packs=()) -> str:
 
 
 def _cw_card(row: dict) -> str:
-    title = ui.esc(row["stem"])
+    title = ui.esc(row.get("title") or row["stem"])
     meta = f'{_int(row.get("pages"))} 页'
     detail = ui.esc(row["url"])
     read = ui.esc(row.get("readable_url") or row["url"])

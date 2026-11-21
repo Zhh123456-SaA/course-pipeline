@@ -28,6 +28,7 @@ class MaterialDirectoryTests(unittest.TestCase):
         ]
         config = {"materials": {subject: {
             "hide": ["旧习题"],
+            "titles": {stems[1]: "细胞膜"},
             "sections": [
                 {"title": "主课件", "stems": [stems[1], stems[0]]},
                 {"title": "参考图册", "stems": [stems[-1], stems[0]], "folded": True},
@@ -40,9 +41,13 @@ class MaterialDirectoryTests(unittest.TestCase):
         self.assertEqual([r["stem"] for r in group["sources"]],
                          [stems[1], stems[0], stems[-1], stems[2]])
         self.assertIn("旧习题", [r["stem"] for r in rows])
+        self.assertEqual(catalog.material_title(subject, stems[1], config), "细胞膜")
+        self.assertEqual(catalog.material_title(subject, stems[0], config), stems[0])
+        rows[1]["title"] = catalog.material_title(subject, stems[1], config)
         stats = {"name": subject, "groups": groups, "courseware": rows}
         html = workbench.render_course_group(stats, course, engine_ok=False)
-        self.assertLess(html.index(stems[1]), html.index(stems[0]))
+        self.assertLess(html.index(">细胞膜</b>"), html.index(stems[0]))
+        self.assertIn(rows[1]["readable_url"], html)
         self.assertIn('<summary>参考图册', html)
         self.assertNotIn("旧习题", html)
         self.assertNotIn("未导入", html)
