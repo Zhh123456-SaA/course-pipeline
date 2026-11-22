@@ -38,8 +38,8 @@ JS = r'''
 (() => {
   const el=id=>document.getElementById(id);
   if(!el('p-guide'))return;
-  let loaded='', sequence=0, busy=false, jobRows=[];
-  const current=()=>({course:document.body.dataset.course,lesson:document.body.dataset.lesson,page:Number(el('pinput').value)||1});
+  let sequence=0, busy=false, jobRows=[];
+  const current=()=>({course:document.body.dataset.course,lesson:document.body.dataset.lesson,page:Number(document.body.dataset.readerPage || el('pinput').value)||1});
   const key=c=>c.lesson+'#'+c.page;
   const same=c=>key(current())===key(c);
   const node=(tag,text,parent)=>{const n=document.createElement(tag);if(text!==undefined)n.textContent=text;if(parent)parent.appendChild(n);return n;};
@@ -111,7 +111,7 @@ JS = r'''
     renderClips(j.clips||[]);
   }
   async function load(){
-    const c=current(), seq=++sequence;loaded=key(c);
+    const c=current(), seq=++sequence;
     el('guide-content').replaceChildren();el('guide-clips').replaceChildren();
     el('guide-summary').textContent='· 第 '+c.page+' 页 · 正在读取';
     el('guide-generate').hidden=false;el('guide-generate').textContent=actionLabel();
@@ -138,7 +138,7 @@ JS = r'''
     const r=await post('/api/study-video-attach',{...c,job_id:el('guide-job').value,source_kind:el('guide-source').value,start:el('guide-start').value,end:el('guide-end').value});
     if(same(c)){await load();message(r.duplicate?'这段已关联，没有重复保存':'已关联；请核对视频内容是否对应当前课件页');}
   }));
-  setInterval(()=>{if(key(current())!==loaded)load();},500);
+  document.addEventListener('reader-page-change',load);
   load();
 })();
 '''

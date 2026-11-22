@@ -35,7 +35,7 @@ try {
   if(u.pathname==='/api/health')return json({ok:++healthChecks>1,service:'course-pipeline',protocol:1});
   if(u.pathname==='/api/budget')return json({budget});
   if(u.pathname==='/api/marks')return json({marks});
-  if(u.pathname==='/api/threads')return json({threads});
+  if(u.pathname==='/api/threads')return json({threads:threads.filter(t=>!u.searchParams.has('page') || t.page===Number(u.searchParams.get('page')))});
   if(u.pathname==='/api/ladder')return json({ladder:[]});
   if(u.pathname==='/api/study-guide-read'||u.pathname==='/api/study-guide-generate')return json({guide:body.page===1?guide:null,stale:false,clips:[],answer:null});
   if(u.pathname==='/api/study-note-read')return json({note:null});
@@ -44,8 +44,11 @@ try {
    if(failed)return json({ok:false,msg:'模拟失败，保留草稿'});
    const bill={...receipt,id:'fixture-bill-'+(++questionNumber)};
    pending.push(async()=>{
-    const th=threads.find(t=>t.tid===body.tid);if(th){th.turns.push({q:body.question,a:'稍晚到达的整页回答',billing:bill});th.n=th.turns.length;}
-    await json({tid:body.tid,text:'稍晚到达的整页回答',saved:true,visual_context:{ok:true},img_query:'cell nucleus',billing:bill});
+    let th=threads.find(t=>t.tid===body.tid && t.page===body.page);
+    if(!th){th={tid:body.tid,page:body.page,turns:[]};threads.push(th);}
+    const answer=body.page===1?'稍晚到达的第 1 页回答':'第 2 页独立讲解';
+    th.turns.push({q:body.question,a:answer,billing:bill});th.n=th.turns.length;
+    await json({tid:body.tid,text:answer,saved:true,visual_context:{ok:true},img_query:'cell nucleus',billing:bill});
    });return;
   }
   if(u.pathname==='/api/find-image')throw new Error('Reader must use the ordinary Chat handoff for visuals');
@@ -105,6 +108,38 @@ try {
  assert.equal(await page.locator('.thread.on').count(),0,'responses do not expand history cards');
  await page.reload();await page.waitForFunction(()=>window.__threads?.length===3);
  assert.equal(await page.locator('#qbox').inputValue(),'另一段的新草稿');
+ const moveTo=async number=>{
+   await page.locator('#p'+number).evaluate(el=>el.scrollIntoView({block:'start',behavior:'instant'}));
+   await page.waitForFunction(n=>[document.querySelector('#qctx'),document.querySelector('#guide-summary')]
+     .every(el=>el.textContent.includes('第 '+n+' 页')),number);
+ };
+ // Leave the first page while a request is still waiting, then ask the next page directly.
+ await page.locator('#qbox').fill('第 1 页等待中的选区提问');
+ await page.locator('#qsend').click();
+ await page.waitForFunction(()=>document.querySelector('#qsend').disabled);
+ await page.locator('#qbox').fill('第 1 页选区草稿');
+ await moveTo(2);
+ assert.match(await page.locator('#qctx').innerText(),/第 2 页 · 整页/);
+ assert.equal(await page.locator('#qbox').inputValue(),'');
+ assert.doesNotMatch(await page.locator('#ladderflow').innerText(),/第 1 页等待中的选区提问/);
+ await page.locator('#qbox').fill('第 2 页同名符号怎么理解？');
+ await page.locator('#qsend').click();
+ await page.waitForFunction(()=>document.querySelector('#qsend').disabled);
+ const nextAsk=calls.filter(c=>c.path==='/api/ask').at(-1).body;
+ assert.equal(nextAsk.page,2);
+ assert.equal(nextAsk.tid,'page:p2');
+ assert.deepEqual(nextAsk.rect,[0,0,100,100]);
+ assert.equal(nextAsk.attach_image,'auto');
+ await pending.shift()();
+ await page.waitForFunction(()=>Object.keys(window.__pendingTids).length===1);
+ assert.doesNotMatch(await page.locator('#ladderflow').innerText(),/稍晚到达的第 1 页回答/);
+ await pending.shift()();
+ await page.waitForFunction(()=>document.querySelector('#ladderflow').textContent.includes('第 2 页独立讲解'));
+ await page.screenshot({path:path.join(output,'desktop-page-switch.png')});
+ await moveTo(1);
+ await page.waitForFunction(()=>document.querySelector('#ladderflow').textContent.includes('稍晚到达的第 1 页回答'));
+ assert.equal(await page.locator('#qbox').inputValue(),'第 1 页选区草稿');
+ await page.locator('#qbox').fill('另一段的新草稿');
  const before=calls.filter(c=>c.path==='/api/ask').length;
  await page.locator('#qbox').dispatchEvent('keydown',{key:'Enter',isComposing:true});
  await page.locator('#qbox').dispatchEvent('keydown',{key:'Enter',shiftKey:true});
@@ -113,7 +148,12 @@ try {
  failed=true;await page.locator('#qsend').click();
  await page.waitForFunction(()=>document.querySelector('#ladderflow').textContent.includes('模拟失败'));
  assert.equal(await page.locator('#qbox').inputValue(),'另一段的新草稿','failed request restores the input');
+ const failedId=calls.filter(c=>c.path==='/api/ask').at(-1).body.request_id;
  failed=false;
+ await page.locator('#qsend').click();
+ await page.waitForFunction(()=>document.querySelector('#qsend').disabled);
+ assert.equal(calls.filter(c=>c.path==='/api/ask').at(-1).body.request_id,failedId);
+ await pending.shift()();await page.waitForFunction(()=>!Object.keys(window.__pendingTids||{}).length);
  await page.locator('#qbox').fill('只解释这个变量的方向');await page.locator('#qsend').click();
  await page.waitForFunction(()=>document.querySelector('#qsend').disabled);
  await pending.shift()();await page.waitForFunction(()=>!Object.keys(window.__pendingTids||{}).length);
@@ -123,6 +163,12 @@ try {
  await page.setViewportSize({width:390,height:844});
  await page.locator('[data-mkidx="0"]').click();
  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'narrow reader has no horizontal overflow');
+ await moveTo(2);
+ assert.match(await page.locator('#qctx').innerText(),/第 2 页 · 整页/);
+ await page.waitForFunction(()=>document.querySelector('#ladderflow').textContent.includes('第 2 页独立讲解'));
+ await page.screenshot({path:path.join(output,'mobile-page-switch.png')});
+ await moveTo(1);
+ await page.waitForFunction(()=>document.querySelector('#ladderflow .fig img'));
  await page.locator('#reader-width').click();
  assert.equal(await page.locator('#main').isVisible(),false);
  await page.waitForFunction(()=>!document.querySelector('#toast').classList.contains('on'));
@@ -136,6 +182,6 @@ try {
  await page.keyboard.press('Escape');await page.locator('#reader-width').click();
  assert.equal(await page.locator('#main').isVisible(),true);
  assert.deepEqual(errors,[],'no browser script errors');
- console.log(JSON.stringify({passed:true,thumbnailWidth:small.width,largeWidth:large.width,scopeSwitch:true,legacyHistory:true,lateReply:true,failedDraft:true,keyboard:true,mobileWidth:390,network:'fixture only'},null,2));
+ console.log(JSON.stringify({passed:true,thumbnailWidth:small.width,largeWidth:large.width,scopeSwitch:true,pageSwitch:true,sameRequestRetry:true,legacyHistory:true,lateReply:true,failedDraft:true,keyboard:true,mobileWidth:390,network:'fixture only'},null,2));
  await context.close();
 } finally {await browser.close();}

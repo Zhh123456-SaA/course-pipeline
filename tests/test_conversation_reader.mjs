@@ -17,7 +17,9 @@ function grab(name) {
 const functions = ['rememberReader', 'draftKey', 'rememberDraft',
   'restoreDraft', 'restoreReader', 'conversationResult', 'clearReaderTarget',
   'selectMark', 'sendQ', 'rectOfTid', 'loadLadder', 'resumeThread',
-  'threadOfMark', 'openMark', 'selectPage']
+  'threadOfMark', 'openMark', 'selectPage', 'markKey', 'markTid', 'savePageScope',
+  'clearFlow', 'pageThread', 'showPending', 'enterPageScope', 'changePage', 'showPageHistory', 'askId',
+  'publishPage', 'pendingTurn', 'fillMarkAnswers']
   .map(grab).join('\n');
 const clickHandler = source.match(/document\.addEventListener\("click", (function\(e\)\{[\s\S]*?)\n  \}\);/)[1]+'\n  }';
 const threads = [
@@ -32,15 +34,16 @@ function context(view={}, requested='', explicit=null, navigation=false) {
   }
   const ctx = vm.createContext({
     st:{__reader:structuredClone(view)}, initialView:structuredClone(view),
-    readerRestored:false, requestedThread:requested, explicitPage:explicit, curPage:explicit?Number(explicit[1]):1,
-    document:{getElementById:id=>id==='ladderflow'?flow:id==='qbox'?box:{value:'',focus(){}},createElement:element,
+    readerRestored:false, requestedThread:requested, explicitPage:explicit,
+    curPage:explicit?Number(explicit[1]):(view.page || 1), threadsPage:1, historyRequest:0,
+    document:{dispatchEvent(){},getElementById:id=>id==='ladderflow'?flow:id==='qbox'?box:{value:'',focus(){}},createElement:element,
       body:{dataset:{lesson:'bio:membrane:membrane:survey'}}},
     saved:[], resumed:[], tabs:[], messages:[], box, activeMark:-1, SRV:{on:true},
-    URL, location:{href:'http://127.0.0.1/_study/bio/membrane?lesson=original&thread=old#p1',protocol:'http:'},
+    URL, Event, location:{href:'http://127.0.0.1/_study/bio/membrane?lesson=original&thread=old#p1',protocol:'http:'},
     history:{replaceState:(_state,_title,url)=>ctx.address=url},
     PAGES:[{n:1,t:'page one'},{n:2,t:'page two'}], requests:[], confirm:()=>true
   });
-  const flow=element();flow.innerHTML='old conversation';flow.dataset.tid='old';
+  const flow=element();flow.innerHTML='';flow.dataset.tid='';
   ctx.window=ctx;
   ctx.__threads=structuredClone(threads);
   ctx.save=()=>ctx.saved.push(JSON.stringify(ctx.st));
@@ -48,6 +51,8 @@ function context(view={}, requested='', explicit=null, navigation=false) {
   ctx.srvPing=done=>done();
   ctx.marks=()=>ctx.testMarks || [];
   ctx.updateCtx=()=>{};
+  ctx.render=()=>{};
+  ctx.fetch=()=>Promise.resolve({json:()=>Promise.resolve({ok:true,threads:ctx.__threads || []})});
   ctx.focusRect=()=>{};
   ctx.restoredFigures=[];
   ctx.appendTurnFigures=(parent,images)=>{ctx.restoredFigures.push(images);parent.appendChild({images});};
@@ -87,26 +92,28 @@ assert.equal(c.box.value,'属于新段','drafts must not leak across conversatio
 c=context({activeTid:'deleted',tab:'ai'});
 c.restoreReader();
 assert.equal(c.resumed.length,0);
-assert.equal(c.st.__reader.activeTid,'');
+assert.equal(c.__curTid,undefined);
 
 c=context({activeTid:'old'},'', ['#p2','2']);
 c.restoreReader();
 assert.equal(c.resumed.length,0,'explicit page navigation must not jump to the saved old conversation');
-assert.equal(c.st.__reader.activeTid,'','explicit page must remain authoritative on the next refresh too');
+assert.equal(c.curPage,2,'explicit page must remain authoritative');
 
 c=context();c.__curTid='pending';c.curPage=2;c.box.value='';
-c.conversationResult('pending',2,{ok:false},'失败的问题');
+c.conversationResult('pending',2,{ok:false},'失败的问题','page:2','fixture-ask');
 assert.equal(c.box.value,'失败的问题');
 assert.equal(c.st.__reader.drafts['page:2'],'失败的问题','failed new request keeps draft under its page');
 c.box.value='正在写的新问题';c.__curTid='other';
 c.conversationResult('pending',1,{ok:true},'旧问题');
 assert.equal(c.box.value,'正在写的新问题','late reply cannot overwrite a different conversation');
 
-c=context();c.__curTid='old';c.__resumeTid='old';c.curPage=2;c.box.value='继续原对话';
-c.sendQ();
-assert.equal(c.requests[0].request.page,1,'reading another page must not change resumed conversation context');
-assert.equal(c.requests[0].request.tid,'old');
-c.__threads[0].tid='m1-1_2_3_4';c.__curTid='m1-1_2_3_4';c.box.value='框选追问';
+c=context();c.__curTid='old';c.__resumeTid='old';c.box.value='第 1 页草稿';
+c.changePage(2);c.box.value='第 2 页问题';c.sendQ();
+assert.equal(c.requests[0].request.page,2,'new page immediately owns the composer');
+assert.equal(c.requests[0].request.tid,'page:p2');
+c.changePage(1);
+assert.equal(c.box.value,'第 1 页草稿');
+c.__threads=[{page:1,tid:'m1-1_2_3_4'}];c.__curTid='m1-1_2_3_4';c.box.value='框选追问';
 c.sendQ();
 assert.deepEqual(Array.from(c.requests[1].request.rect),[1,2,3,4],'restored frame comes from the original conversation');
 c.__curTid='old';
@@ -131,12 +138,13 @@ assert.equal(c.st.__reader.drafts['frame:1:10_20_30_40'],'选区草稿');
 c.box.value='整页草稿';c.selectMark(0);
 assert.equal(c.box.value,'选区草稿');
 assert.equal(c.st.__reader.drafts['page:1'],'整页草稿');
-c.curPage=2;c.box.value='仍问第一页的框';c.rememberDraft();
-assert.equal(c.st.__reader.drafts['frame:1:10_20_30_40'],'仍问第一页的框','scrolling must not move selected-frame drafts into another page');
-c.selectPage();c.box.value='第二页整页';c.sendQ();
+c.box.value='第一页的框草稿';c.changePage(2);
+assert.equal(c.box.value,'','scrolling starts the new page without moving the previous frame draft');
+assert.equal(c.st.__reader.drafts['frame:1:10_20_30_40'],'第一页的框草稿');
+c.box.value='第二页整页';c.sendQ();
 assert.equal(c.requests.at(-1).request.page,2);
 assert.deepEqual(Array.from(c.requests.at(-1).request.rect),[0,0,100,100]);
-c.__pendingTids={'page:p2':true};c.box.value='正在等待时的新输入';const count=c.requests.length;c.sendQ();
+c.__pendingTids={'2:page:p2':true};c.box.value='正在等待时的新输入';const count=c.requests.length;c.sendQ();
 assert.equal(c.requests.length,count,'repeated send during pending response must not call the model again');
 assert.equal(c.box.value,'正在等待时的新输入');
 
@@ -197,9 +205,9 @@ clickMark(c,0);
 assert.equal(c.box.value,'框一的未发草稿');
 clickMark(c,2);
 assert.equal(c.__curTid,'m2-10_20_30_40','identical coordinates on another page must not select page one');
-c.curPage=1;c.box.value='继续框三';c.sendQ();
+c.box.value='继续框三';c.sendQ();
 assert.equal(c.requests.at(-1).request.tid,'m2-10_20_30_40');
-assert.equal(c.requests.at(-1).request.page,2,'follow-up retains the original page after scrolling');
+assert.equal(c.requests.at(-1).request.page,2,'an explicit selection belongs to its own page');
 clickMark(c,3);
 assert.equal(c.__curTid,'@p2','legacy conversation requires an exact question on the same page');
 clickMark(c,4);
@@ -213,7 +221,7 @@ assert.equal(c.requests.length,1,'clicking frames never sends a model request');
 assert.equal(JSON.stringify(c.__threads),historyBefore,'navigation does not mutate history');
 const delayedThreads=structuredClone(c.__threads), delayedMarks=structuredClone(c.testMarks);
 c=context({activeTid:'old'},'',null,true);
-c.__threads=undefined;c.testMarks=delayedMarks;
+c.__threads=undefined;c.threadsPage=0;c.testMarks=delayedMarks;
 clickMark(c,0);
 c.fetch=url=>Promise.resolve({json:()=>Promise.resolve(url.includes('/api/threads')
   ? {ok:true,threads:delayedThreads} : {ok:true,ladder:[]})});
@@ -222,7 +230,7 @@ assert.equal(c.__curTid,'m1-10_20_30_40','frame click made before history loads 
 assert.equal(c.flow.children.at(-1).textContent,'第一答');
 
 c=context({activeTid:'old'},'',null,true);
-c.__threads=undefined;c.testMarks=delayedMarks;
+c.__threads=undefined;c.threadsPage=0;c.testMarks=delayedMarks;
 clickMark(c,0);c.selectMark(5);
 c.fetch=url=>Promise.resolve({json:()=>Promise.resolve(url.includes('/api/threads')
   ? {ok:true,threads:delayedThreads} : {ok:true,ladder:[]})});
@@ -236,4 +244,4 @@ assert.equal(c.restoredFigures.length,1,'resuming a thread restores its turn-spe
 assert.equal(c.restoredFigures[0][0].kind,'annotated');
 c.resumeThread('new');
 assert.equal(c.restoredFigures.length,1,'another thread cannot inherit the previous illustrations');
-console.log('conversation state, search, restore, drafts, frame clicks, illustrations and default collapse: OK');
+console.log('page isolation, restore, drafts, frame clicks and illustrations: OK');

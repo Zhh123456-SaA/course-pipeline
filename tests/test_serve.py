@@ -666,7 +666,7 @@ try:
     check("★ 不带 rect 提问时，框的坐标仍然进了给模型的上下文（图不再丢）",
           "rect=[12.0, 34.0, 56.0, 78.0]" in _p6, _p6[-320:])
     check("★ 框读不出来时**如实告诉模型**，不让它装作看得见",
-          ("没读出来" in _p6 or "原图没有附上" in _p6) and "别装作看得见" in _p6, _p6[-320:])
+          "本轮未能附上原图" in _p6 and "不能核对原图细节" in _p6, _p6[-320:])
 finally:
     V.engine.chat, V.engine.available, V.engine.strip_think = _chat6, _avail6, _strip6
 

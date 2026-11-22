@@ -79,6 +79,7 @@ import coursepack
 import coursepack_ui
 import generate
 import lesson_html
+from ledger import content_hash, sha256_file
 import mistakes
 import mistakes_html
 import handouts_ui
@@ -222,15 +223,26 @@ LADDER_SYSTEM = """你是一个坐在学生旁边的助教。他框选了课件�
 
 def build_ask_prompt(page_text: str, selection: str, question: str,
                      history: list[dict], page: int,
-                     forced: bool | None = None) -> str:
+                     forced: bool | None = None, *, extra_stall: bool = False,
+                     has_selection: bool = False) -> str:
     hist = ""
     if history:
+        recent = history[-4:]
+        remaining = 1800
         rows = []
-        for h in history[-8:]:
-            who = "他答" if h.get("role") == "user" else "你说"
-            rows.append(f"- {who}：{(h.get('text') or '').strip()[:200]}")
-        hist = "\n【之前的来回】\n" + "\n".join(rows)
-    stalls = sum(1 for h in history if h.get("role") == "user" and h.get("stall"))
+        for h in reversed(recent):
+            text = (h.get("text") or "").strip()
+            size = min(len(text), remaining // (len(recent) - len(rows)))
+            who = "学生" if h.get("role") == "user" else "之前的讲解（待核对）"
+            rows.append(f"- {who}：{text[:size]}" + ("…" if size < len(text) else ""))
+            remaining -= size
+        hist = "\n【本位置最近的问答】\n" + "\n".join(reversed(rows))
+        older = history[:-4][-6:]
+        if older:
+            excerpts = [("学生：" if h["role"] == "user" else "之前的讲解：")
+                        + h["text"].replace("\n", " ")[:60] for h in older]
+            hist += "\n【本位置更早的问答摘录，旧解释需核对】\n" + "\n".join(excerpts)
+    stalls = int(extra_stall) + sum(1 for h in history if h.get("role") == "user" and h.get("stall"))
     asks = consecutive_asks(history)
     if forced is None:
         forced = asks >= ASK_CAP
@@ -248,9 +260,9 @@ def build_ask_prompt(page_text: str, selection: str, question: str,
                        "别再用反问挡着；末尾可以补一句反向验证。\n\n")
     sel = (selection or "").strip()
     sel_block = (f"\n【他框选的那一块 —— **这是他真正在问的地方，请以它为主**】\n{sel[:900]}\n"
-                 if sel else "\n（他没框选，只提了问题）\n")
+                 if sel else ("\n（本次针对框选区域）\n" if has_selection else "\n（他没框选，只提了问题）\n"))
     return (f"{force_block}"
-            f"【他框的那一块的所在页·整页原文（仅供背景，别拿它当重点）】\n"
+            f"【第 {page} 页原文（仅供背景）】\n"
             f"{(page_text or '')[:1200]}\n"
             f"{sel_block}\n"
             f"【他的提问】\n{question}\n"
@@ -263,11 +275,9 @@ def build_ask_prompt(page_text: str, selection: str, question: str,
             f"请给出你这一轮要说的话。")
 
 
-#: 会话状态（追问的来回），只活在内存里 —— 服务重启就清空。
-#: 键是**页面会话**；值是 `{tid, hist}`：tid 一变（点了「接着问」另一段对话），
-#: hist 就从账本重新拼回来，见 `seed_hist`。
-_SESSIONS: dict[str, dict] = {}
-_LOCK = threading.Lock()
+_ASK_LOCK = threading.Lock()
+_ASK_IN_FLIGHT: set[tuple[str, str, str, int, str]] = set()
+_STUDY_WRITE_LOCK = threading.Lock()
 
 
 def kcs_flat(library_root: str, course: str, stem: str = "") -> list[dict]:
@@ -442,150 +452,184 @@ def read_region(library_root: str, course: str, page: int, rect: list,
         return {"ok": False, "msg": f"{type(e).__name__}: {e}"}
 
 
-def seed_hist(library_root: str, lesson: str, tid: str) -> list[dict]:
-    """从**账本**把一段子对话的来回读回来。
-
-    这是"以后再调出来读 / 接着往下问"的关键：内存里的 `_SESSIONS` 重启就没了，
-    只要 `tid` 还躺在账本里，隔几个月点开同一段对话，AI 照样知道前面聊过什么。
-    """
-    if not tid:
-        return []
-    out: list[dict] = []
-    for th in study.threads_of(library_root, lesson):
-        if (th.get("tid") or "") != tid:
+def _thread_rows(rows, tid, page=None, revision=""):
+    for row in rows:
+        row_page = row.get("p") or 0
+        if (row.get("tid") or f"@p{row_page}") != tid or (page is not None and row_page != page):
             continue
-        for t in th.get("turns") or []:
-            q = (t.get("q") or "").strip()
-            if q:
-                out.append({"role": "user", "text": q,
-                            "stall": bool(t.get("stall")) or is_stall(q)})
-            if (t.get("a") or "").strip():
-                out.append({"role": "assistant", "text": t["a"],
-                            # ★ 带上一轮"到底讲没讲"—— 兜底的连续反问计数靠它，
-                            #   不然从账本接回来的老对话会每轮都从 0 重新数。
-                            "gave": bool(t.get("gave_answer"))})
-    return out
+        version = (row.get("context") or {}).get("revision")
+        if version and revision and version != revision:
+            continue
+        yield row
+
+
+def _history(rows):
+    result = []
+    for row in rows:
+        question = (row.get("q") or "").strip()
+        answer = (row.get("a") or "").strip()
+        if not question or not answer:
+            continue
+        result.append({"role": "user", "text": question,
+                       "stall": bool(row.get("stall")) or is_stall(question)})
+        result.append({"role": "assistant", "text": answer,
+                       "gave": bool(row.get("gave_answer"))})
+    return result
+
+
+def seed_hist(library_root: str, lesson: str, tid: str, page: int | None = None) -> list[dict]:
+    """旧入口也使用账本中的已完成问答。"""
+    return _history(_thread_rows(study.ladder_of(library_root, lesson), tid, page)) if tid else []
+
+
+_COMPARE_PAGES = re.compile(r"比较|对比|相比|对照|结合|联系|区别|有什么不同|一样吗|相同吗")
+_REFERENCED_PAGES = re.compile(r"上(?:一)?页|下(?:一)?页|前一页|后一页|第\s*(\d{1,5})\s*页")
+_IMAGE_QUESTION = re.compile(r"原图|图[中里上]|这[张幅]图|截图|箭头|线条|图示|图例|手写|上标|下标|符号|公式|式子|等号|标注|框内|看图|画面|颜色")
+
+
+def _referenced_text(question, page, pages):
+    if not _COMPARE_PAGES.search(question):
+        return ""
+    requested = []
+    for match in _REFERENCED_PAGES.finditer(question):
+        number = int(match[1]) if match[1] else page + (-1 if match[0][0] in "上前" else 1)
+        if number != page and number not in requested:
+            requested.append(number)
+    by_page = {row["no"]: row for row in pages}
+    return "\n".join(f"第 {number} 页原文：{str(by_page[number].get('text') or '')[:360] or '该页没有可读文字'}"
+                     for number in requested[:2] if number in by_page)
 
 
 @billing.tracked('问答')
 def ask_once(library_root: str, payload: dict) -> dict:
-    """一次追问。返回 `{ok, text, stalls, gave_answer, tid}`。
-
-    ★ `library_root` 是**库根**（`<库>`），**不是课程目录** —— 这条必须写死。
-    两个基准不能混：
-
-      - 页图那条路（`read_region` → `page_image`）要**库根**：
-        它内部还要 join 一次课程名（`<库>/<课程>/.ledger/source.json`）；
-      - 账本那条路（`study.load_study` 等）要**课程目录**：
-        `<库>/<课程>/.ledger/study.json`。
-
-    实测事故（2026-10-09 定位，静默了整整一周）：`/api/ask` 路由曾把**课程目录**
-    当 `library_root` 传进来，于是页图被拼成 `<库>/<课程>/<课程>/.ledger/source.json`
-    —— 恒不存在 → `read_region` 永远返回「找不到这一页的页图」→ **框里的图从来没被读过**，
-    AI 只能拿整页文字答，就出现「这个图在说什么」被答成正文那一段。
-    之所以一直没被发现：`study.*` 两种基准都能吃，**账本照样写对，只有页图那条路哑了**。
-    所以这里自己把 `cdir` 算出来，不再让调用方猜。
-    """
-    sid = str(payload.get("session") or "default")
+    """回答本页或本选区的一个问题。兼容缺少新请求字段的旧入口。"""
     lesson = str(payload.get("lesson") or "")
-    selection = str(payload.get("selection") or "")
+    course = str(payload.get("course") or "").strip() or lesson.split(":")[0]
     question = str(payload.get("question") or "").strip()
-    page = int(payload.get("page") or 0)
-    page_text = str(payload.get("page_text") or "")
-    # 课程名：payload 给了就用；没给就从 lesson 第 1 段推
-    # （lesson id 形状 `<课程>:<stem>:<部分>:<课型>`，与 study.stem_of 同一口径）。
-    course = str(payload.get("course") or "").strip() or (lesson or "").split(":")[0]
-    # 已登记课件优先读取服务器原文，避免浏览器旧页面或伪造正文串入别的页。
     try:
-        _root, _stem, _page, _source_page = selfstudy.page_context(library_root, {**payload, 'course': course})
-        page_text = str(_source_page.get('text') or '')
-    except (ValueError, OSError, KeyError, TypeError):
-        pass  # 兼容尚未登记到自主学习入口的旧课页。
-    # 账本住的目录：`<库>/<课程>/.ledger/`。course 认不出来时退回库根（不炸）。
-    cdir = os.path.join(library_root, course) if course else library_root
-    if course:
-        try:
-            selfstudy.course_dir(library_root, course)
-        except ValueError:
-            return {"ok": False, "msg": "课程名称不正确"}
-        if lesson and lesson.split(':')[0] != course:
-            return {"ok": False, "msg": "课程与对话不一致，请重新打开原课件"}
-    # 子对话编号：客户端给（同一个框 = 同一段对话）；没给就按"节+页"兜底，
-    # 这样旧版页面照样能用，只是粒度粗一点。
-    tid = str(payload.get("tid") or "").strip() or f"{sid}:p{page}"
-    active_bill=billing.CURRENT.get()
-    if active_bill:
-        active_bill.metadata.update(lesson=lesson,tid=tid,page=page)
-        previous=next((r for r in reversed(study.ladder_of(cdir,lesson))
-            if r.get('tid')==tid and r.get('p')==page and r.get('q')==question and r.get('billing_id')),None)
-        if previous:active_bill.reuse(previous['billing_id'])
-
-    with _LOCK:
-        sess = _SESSIONS.get(sid)
-        # 换了 tid = 换了一段对话（点「接着问」）→ 从账本把那段接回来
-        if sess is None or sess.get("tid") != tid:
-            sess = {"tid": tid, "hist": seed_hist(cdir, lesson, tid)}
-            _SESSIONS[sid] = sess
-        # Failed calls must not leave a half-turn in the next request's history.
-        hist = list(sess["hist"])
-
-    # 上一轮 AI 问完，他这轮回了一句 —— 先把这句记进历史并判卡壳
-    if hist and hist[-1].get("role") == "assistant" and question:
-        hist.append({"role": "user", "text": question,
-                     "stall": is_stall(question)})
-
-    if not question and hist:
+        page = int(payload.get("page") or 0)
+        cdir = str(selfstudy.course_dir(library_root, course)) if course else library_root
+    except (ValueError, OSError, TypeError):
+        return {"ok": False, "msg": "课程或页码不正确"}
+    if course and lesson and lesson.split(":")[0] != course:
+        return {"ok": False, "msg": "课程与对话不一致，请重新打开原课件"}
+    if not question:
         return {"ok": False, "msg": "空回复"}
+    sid = str(payload.get("session") or "default")
+    tid = str(payload.get("tid") or "").strip() or f"{sid}:p{page}"
+    request_id = str(payload.get("request_id") or "")
+    if request_id and not re.fullmatch(r"[a-zA-Z0-9_-]{8,96}", request_id):
+        return {"ok": False, "msg": "提问标识不正确，请重新发送"}
+    key = (os.path.normcase(os.path.abspath(cdir)), lesson, tid, page, request_id)
+    with _ASK_LOCK:
+        if key in _ASK_IN_FLIGHT:
+            return {"ok": False, "code": "ask_pending", "msg": "这条提问仍在回答，请稍后查看本页"}
+        _ASK_IN_FLIGHT.add(key)
+    try:
+        return _ask_page(library_root, cdir, course, lesson, page, tid, question, request_id, payload)
+    finally:
+        with _ASK_LOCK:
+            _ASK_IN_FLIGHT.discard(key)
 
+
+def _ask_page(library_root, cdir, course, lesson, page, tid, question, request_id, payload):
+    selection = str(payload.get("selection") or "")
+    page_text = str(payload.get("page_text") or "")
+    stem = study.stem_of(lesson)
+    revision = ""
+    pages = []
+    try:
+        root, rec, data = selfstudy.source(library_root, course, stem)
+    except (ValueError, OSError, KeyError, TypeError):
+        pass  # 旧静态页仍可使用已包含的页文。
+    else:
+        pages = data["pages"]
+        current = next((row for row in pages if row["no"] == page), None)
+        if current is None:
+            return {"ok": False, "msg": "页码不在这份课件中，请重新打开课件"}
+        page_text = str(current.get("text") or "")
+        image_name = current.get("image")
+        image_hash = ""
+        if image_name and rec.get("slug"):
+            try:
+                image_path = selfstudy.contained(root, "assets", rec["slug"], image_name)
+                if image_path.is_file():
+                    image_hash = sha256_file(str(image_path))
+            except (ValueError, OSError):
+                pass
+        revision = content_hash([rec.get("sha256"), data.get("sha256"), current, image_hash])
+
+    _, rect = frame_of(cdir, lesson, page, payload.get("rect"), course)
+    if rect is None and page and course:
+        rect = [0, 0, 100, 100]
+    rows = list(_thread_rows(study.ladder_of(cdir, lesson), tid, page)) if lesson else []
+    active_bill = billing.CURRENT.get()
+    if active_bill:
+        active_bill.metadata.update(lesson=lesson, tid=tid, page=page)
+        previous = next((r for r in reversed(rows) if r.get("q") == question and r.get("billing_id")), None)
+        if previous:
+            active_bill.reuse(previous["billing_id"])
+    inputs = content_hash([question, rect, payload.get("attach_image"), payload.get("learning_mode")])
+    if request_id:
+        previous = next((row for row in reversed(rows)
+                         if (row.get("context") or {}).get("request_id") == request_id), None)
+        if previous:
+            meta = previous["context"]
+            if meta.get("inputs") != inputs:
+                return {"ok": False, "msg": "这条提问已处理，请重新发起修改后的问题"}
+            return {"ok": True, "text": previous["a"], "tid": tid, "saved": True,
+                    "visual_context": meta.get("visual") or {}, "replayed": True}
+    # 老记录此前没有材料指纹，继续按原页接续。新版记录过期后仍可留在账本中。
+    versions = {(row.get("context") or {}).get("revision") for row in rows} - {None, ""}
+    if revision and (versions - {revision}):
+        rows = [row for row in rows if (row.get("context") or {}).get("revision") == revision]
+    if payload.get("rect") is not None:
+        rows = [row for row in rows if not row.get("rect") or row["rect"] == rect]
+    hist = _history(rows[-12:])
     backend = engine.backend_of(payload)
     ok, why = engine.available(backend)
     if not ok:
         return {"ok": False, "code": "ai_config", "channel": backend,
                 "msg": f"GPT 订阅暂不可用：{why}"}
 
-    # ★ 他画了框 → **先把框里那一小块读出来**，再拿它去追问。
-    #   不做这一步，AI 只能拿整页文字瞎问 ——
-    #   用户原话：「问的确实很好，**但你的问题和我的划线没关系啊**」。
-    region = {}
-    page_picture = ''
-    # ★ 框从哪来：客户端带了就用它；**没带 → 回账本把这一页的框捞回来**（见 frame_of）。
-    #   实测事故：rect 没送到服务端 → read_region 压根没跑 → AI 只看得到整页文字。
-    #   两个基准各归各位：账本用 cdir，页图用 library_root（混了就会恒找不到页图）。
-    _course_from_ledger, rect = frame_of(cdir, lesson, page,
-                                         payload.get("rect"), course)
-    if rect is None and page and course:
-        rect = [0, 0, 100, 100]  # 未框选时读取当前整页；不会沿用另一页的图。
-    attach_image = payload.get("attach_image") is not False
+    page_picture = ""
+    attachment = payload.get("attach_image")
+    attach_image = attachment is not False
+    if attachment == "auto":
+        attach_image = not rows or bool(_IMAGE_QUESTION.search(question))
+    region = {"ok": False, "omitted": not attach_image,
+              "msg": "本轮仅发送文字" if not attach_image else "未读取原图",
+              "page": page, "scope": "selection" if rect and rect != [0, 0, 100, 100] else "page"}
     if rect and page and course and attach_image:
-        # 订阅通道：直接把裁图附给模型，省掉一次付费视觉调用，模型也能看到版面关系。
-        page_picture, _full, _box, why_crop = crop_region(
-            library_root, course, page, rect, stem=study.stem_of(lesson))
-        if page_picture:
-            region = {"ok": True, "msg": "本轮已附原页/选区图"}
-            how = ("**本轮已把这一块原图直接附给模型** —— 请对照图片回答；"
-                   "看不清或图上没有的内容要明说，不要装看得见")
-        else:
-            region = {"ok": False, "msg": why_crop}
-            how = (f"**这块原图没有附上**（{why_crop}）—— 你看不到那张图，别装作看得见；"
-                   f"要依据只在整页文字里找，并在回答里如实告诉他")
-        with _LOCK:
-            hist.append({"role": "user", "text":
-                         f"[框选区域] 第 {page} 页 rect={rect}：{how}"})
+        page_picture, _full, _box, why_crop = crop_region(library_root, course, page, rect, stem=stem)
+        region.update(ok=bool(page_picture), msg="本轮已附原页/选区图" if page_picture else why_crop)
+    if page_picture:
+        visual_note = "本轮已把这一块原图直接附给模型，请对照图片回答。"
     elif not attach_image:
-        region = {"ok": False, "msg": "本轮仅发送文字", "omitted": True}
-        with _LOCK:
-            hist.append({"role": "user", "text":
-                         "本轮没有发送图片。仅根据已有文字回答，不能核对原图细节。"})
+        visual_note = "本轮没有发送图片。仅根据已有文字回答，不能核对原图细节。"
+    else:
+        visual_note = f"本轮未能附上原图（{region['msg']}）。仅根据文字回答，不能核对原图细节。"
 
-    # ★ 硬兜底：这一段已经连续反问够多轮了 → 这一轮必须讲（见 ASK_CAP）。
+    if region["scope"] == "selection":
+        visual_note = f"[框选区域] 第 {page} 页 rect={rect}。{visual_note}"
+
     asks = consecutive_asks(hist)
     forced = asks >= ASK_CAP
     prompt = build_ask_prompt(page_text, selection, question, hist, page,
-                              forced=forced)
+                              forced=forced, extra_stall=bool(hist and is_stall(question)),
+                              has_selection=region["scope"] == "selection") + "\n" + visual_note
+    evidence_budget = max(0, 4000 - min(1200, len(page_text)) - min(900, len(selection))
+                          - min(1800, sum(len(h["text"]) for h in hist[-4:]))
+                          - sum(min(60, len(h["text"])) for h in hist[:-4][-6:]))
     try:
-        support = page_guide.question_support(library_root, {**payload, 'course': course})
-        if support:
-            prompt += '\n【当前页关联资料，均需核对】\n' + support
+        reference = _referenced_text(question, page, pages)
+        if reference and evidence_budget:
+            prompt += "\n【本题点名对照的同一课件页】\n" + reference[:evidence_budget]
+        support_budget = min(700, evidence_budget - len(reference))
+        if support_budget > 0:
+            support = page_guide.question_support(library_root, {**payload, "course": course})
+            if support:
+                prompt += "\n【当前页关联资料，均需核对】\n" + support[:support_budget]
         system = LADDER_SYSTEM
         if payload.get('learning_mode') != 'practice':
             system += '\n' + page_guide.EXPLAIN_MODE
@@ -594,53 +638,38 @@ def ask_once(library_root: str, payload: dict) -> dict:
         else:
             system += '\n【本次讲解范围：整页】针对用户具体卡住的部分补充；已有导读或历史讲过的背景不要重复，除非用户要求重新系统讲解。'
         pictures = [page_picture] if page_picture else []
-        if payload.get('learning_mode') in ('explain', 'practice'):
-            text, _meta = engine.chat(system, prompt, max_tokens=1600, retries=0,
-                                      backend=backend, images=pictures)
-        else:
-            text, _meta = engine.chat(system, prompt, max_tokens=1600,
-                                      backend=backend, images=pictures)
+        text, _meta = engine.chat(system, prompt, max_tokens=1600, retries=0,
+                                  backend=backend, images=pictures)
     except Exception as e:  # noqa: BLE001
         return engine.error_report(e, stage='text')
 
     text = engine.strip_think(text or "").strip()
     # 只保留模型建议的检索词；页面必须主动请求后才能找图。
     text, img_query = webimg.hint_of(text)
-    stalls = sum(1 for h in hist if h.get("role") == "user" and h.get("stall"))
+    stalls = int(bool(hist) and is_stall(question)) + sum(1 for h in hist if h.get("role") == "user" and h.get("stall"))
     # ★ 有没有"真的讲了"**看文本**，不看"这一轮是不是被强制要求讲" ——
     #   强制了它仍可能只反问一句，那种不能记成讲了（否则会做出背面是空的卡）。
     gave = bool(stalls >= 3 or wants_answer(question)
                 or looks_like_explanation(text))
-    with _LOCK:
-        hist.append({"role": "assistant", "text": text, "gave": gave})
-        if len(hist) > 24:
-            del hist[:-24]
-        if _SESSIONS.get(sid) is sess:
-            sess["hist"] = hist
-    # ★ 记进账本 —— 否则这些反问和你的回答**关掉页面就没了**。
-    #   用户原话：「那我在哪里查看我和 ai 的交互和反问呢」
     persisted = False
-    save_diagnostic_id = ''
+    save_diagnostic_id = ""
     try:
-        study.append_ladder(cdir, lesson, page, question, text,
-                            stalls=stalls, gave_answer=gave, tid=tid,
-                            stall=is_stall(question),
-                            # ★ 把「框里读出来的原文」也存进账本 ——
-                            #   它是事后出卡时最有价值的语境（你当时到底在看哪一块），
-                            #   以前只活在这一次请求里，关掉就没了。
-                            sel=selection, rect=payload.get("rect"))
+        with _STUDY_WRITE_LOCK:
+            study.append_ladder(cdir, lesson, page, question, text,
+                                stalls=stalls, gave_answer=gave, tid=tid,
+                                stall=is_stall(question), sel=selection, rect=rect,
+                                context={"request_id": request_id, "inputs": inputs,
+                                         "revision": revision, "visual": region})
         persisted = True
     except Exception as error:  # noqa: BLE001 - preserve the generated answer
         save_diagnostic_id = engine.error_report(error, stage='save')['diagnostic_id']
     return {"ok": True, "text": text, "stalls": stalls, "tid": tid,
-            "gave_answer": bool(gave), "turn": len(hist),
+            "gave_answer": bool(gave), "turn": len(hist) + 2,
             "asks": asks, "forced": bool(forced), "kind": classify_question(question),
             # ★ 有值 = 模型说"这一问值得配张图"，页面据此去 /api/find-image
             "img_query": img_query,
             "channel": backend,
-            "visual_context": {"ok": bool(region.get("ok")), "omitted": not attach_image,
-                               "msg": region.get("msg") or ("已读取原图，自动识别仍需核对" if region.get("ok") else "未读取原图"),
-                               "page": page, "scope": "page" if rect == [0, 0, 100, 100] else "selection"},
+            "visual_context": region,
             "saved": persisted,
             "save_diagnostic_id": save_diagnostic_id,
             "answer_key": hashlib.sha1(text.encode("utf-8")).hexdigest()}
@@ -700,6 +729,11 @@ def record(path: str, kind: str, payload: dict, library_root: str) -> dict:
     lesson = str(payload.get("lesson") or "").strip()
     if not lesson:
         return {"ok": False, "msg": "缺 lesson"}
+    with _STUDY_WRITE_LOCK:
+        return _record_study(kind, payload, library_root, lesson)
+
+
+def _record_study(kind: str, payload: dict, library_root: str, lesson: str) -> dict:
     data = study.load_study(library_root)
     if kind == "mark":
         one = {"lesson": lesson, "mode": "survey",
@@ -1109,7 +1143,10 @@ class Handler(BaseHTTPRequestHandler):
                 lesson3 = (q.get("lesson") or [""])[0]
                 root3 = os.path.join(self.library_root, course3) if course3 \
                     else self.library_root
-                threads3 = study.threads_of(root3, lesson3)
+                page_filter = (q.get("page") or [""])[0]
+                if page_filter and not page_filter.isdecimal():
+                    return self._json({"ok": False, "msg": "页码不正确"}, 400)
+                threads3 = study.threads_of(root3, lesson3, page=int(page_filter) if page_filter else None)
                 costs=billing.receipts(self.library_root)
                 for thread3 in threads3:
                     for turn3 in thread3["turns"]:
@@ -1293,11 +1330,6 @@ class Handler(BaseHTTPRequestHandler):
                 else:
                     n = study.delete_turn(root5, lesson5, tid5,
                                           int(payload.get("index") or 0), page5)
-                # 内存里的会话也清掉，免得"删了还接着聊"（历史会从账本重读）
-                with _LOCK:
-                    for k in list(_SESSIONS):
-                        if _SESSIONS[k].get("tid") == tid5:
-                            del _SESSIONS[k]
                 return self._json({"ok": bool(n), "removed": n,
                                    "msg": "" if n else "没找到那一段（可能已经删过了）"})
             # ★ 错题本（判据 ../../.ai-memory/mistakes-req.md）：

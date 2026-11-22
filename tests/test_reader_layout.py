@@ -51,7 +51,7 @@ class ReaderLayoutTests(unittest.TestCase):
     def test_reader_has_one_provider_and_optional_image(self):
         html = page()
         self.assertIn('id="qsend" class="primary">发送</button>', html)
-        self.assertIn('id="q-image" type="checkbox" checked', html)
+        self.assertIn('id="q-image"><option value="auto">按需附图', html)
         for control in ['q-channel', 'q-chat-task', 'chatgpt-resume', 'offerImageTools']:
             self.assertNotIn(control, html)
 

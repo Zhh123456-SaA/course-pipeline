@@ -78,8 +78,8 @@ try {
     assert.equal(await page.locator('[data-tab], #p-threads, #p-kcs, #p-notes, #q-channel, #chat-visual-panel').count(), 0);
     assert.ok(await page.locator('#qbox').isVisible());
     await page.locator('#ask-settings>summary').click();
-    assert.equal(await page.locator('#q-image').isChecked(), true);
-    await page.locator('#q-image').uncheck();
+    assert.equal(await page.locator('#q-image').inputValue(), 'auto');
+    await page.locator('#q-image').selectOption('off');
     await page.locator('#ask-settings>summary').click();
     await page.locator('#qbox').fill('这个符号是什么意思？');
     const [ask] = await Promise.all([

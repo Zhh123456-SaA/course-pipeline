@@ -269,7 +269,8 @@ def _now() -> str:
 def append_ladder(library_root: str, lesson: str, page: int, question: str,
                   answer: str, stalls: int = 0, gave_answer: bool = False,
                   tid: str = "", stall: bool = False, sel: str = "",
-                  backfill: bool = False, rect: list | None = None) -> None:
+                  backfill: bool = False, rect: list | None = None, *,
+                  context: dict | None = None) -> None:
     """把**一轮追问的来回**记进账本。
 
     用户原话：「那我在**哪里查看**我和 ai 的交互和反问呢」——
@@ -295,6 +296,11 @@ def append_ladder(library_root: str, lesson: str, page: int, question: str,
     key = (int(page or 0), (tid or "").strip(), question.strip(),
            (answer or "").strip())
     for x in lst:
+        if context and context.get("request_id"):
+            if ((x.get("p"), x.get("tid") or "", (x.get("context") or {}).get("request_id"))
+                    == (key[0], key[1], context["request_id"])):
+                return
+            continue
         if (x.get("p"), x.get("tid") or "", x.get("q"), x.get("a")) == key:
             if rect and len(rect) == 4 and not x.get("rect"):
                 x["rect"] = list(rect)
@@ -317,6 +323,8 @@ def append_ladder(library_root: str, lesson: str, page: int, question: str,
         one["backfill"] = True
     if rect and len(rect) == 4:
         one["rect"] = list(rect)
+    if context:
+        one["context"] = context
     lst.append(one)
     save_study(library_root, data)
 
@@ -508,7 +516,7 @@ def stem_of(lesson: str) -> str:
     return parts[1] if len(parts) >= 2 else ""
 
 
-def threads_of(root: str, lesson: str = "") -> list[dict]:
+def threads_of(root: str, lesson: str = "", *, page: int | None = None) -> list[dict]:
     """把追问来回**按子对话拼回去**，最新的排最前。
 
     返回的每一段：
@@ -520,13 +528,15 @@ def threads_of(root: str, lesson: str = "") -> list[dict]:
     比平铺列表还难读。
     """
     rows = ladder_of(root, lesson)
+    if page is not None:
+        rows = [row for row in rows if row.get("p") == page]
     pictures = images_of(root, lesson)
     groups: dict[tuple, list[dict]] = {}
     order: list[tuple] = []
     for x in rows:
         tid = (x.get("tid") or "").strip()
-        key = (x.get("lesson") or "", tid) if tid else \
-              (x.get("lesson") or "", f"@p{x.get('p') or 0}")
+        page_no = x.get("p") or 0
+        key = (x.get("lesson") or "", tid or f"@p{page_no}", page_no)
         if key not in groups:
             groups[key] = []
             order.append(key)
@@ -552,7 +562,8 @@ def threads_of(root: str, lesson: str = "") -> list[dict]:
                                    or (not pic.get("question") and index == 0))]
         out.append({
             "tid": key[1], "lesson": first.get("lesson") or "",
-            "page": first.get("p") or 0,
+            "page": key[2],
+            "rect": next((row["rect"] for row in reversed(g) if row.get("rect")), None),
             "title": (first.get("q") or "").strip(),
             "n": len(turns), "at": first.get("at") or "",
             "at_end": g[-1].get("at") or "",

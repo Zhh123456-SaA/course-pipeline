@@ -13,9 +13,8 @@ const ids=['p-guide','pinput','guide-page','guide-summary','guide-status','guide
   'guide-clips','guide-generate','guide-load','guide-jobs-load',
   'guide-connect','guide-job','guide-source','guide-start','guide-end','guide-attach','guide-video-config','guide-workbench'];
 const elements=Object.fromEntries(ids.map(id=>[id,new Element()]));
-elements['q-channel']=new Element();elements['q-channel'].value='api'; // Retained API path, explicitly selected.
 elements.pinput.value='1';
-const stored=new Map(), requests=[];let interval, delayedGenerate, failGeneration=false;
+const stored=new Map(), requests=[];let pageChanged, delayedGenerate, failGeneration=false;
 const guide={goal:'<script>do not execute</script>',prerequisites:[{term:'受体',meaning:'必要前置'}],
   figures:[{anchor:'图A左上角',steps:['先找信号','沿箭头看']}],mechanism:['对应原图的步骤'],
   check_prompt:'独立解释箭头',revision:'r1',uncertainties:['待核实'],visual_status:'已读取原图'};
@@ -23,9 +22,9 @@ const state=page=>({ok:true,page,guide:page===1?guide:null,stale:false,clips:[],
 const flatten=n=>[n.textContent,...n.children.map(flatten)].join(' ');
 const flush=async()=>{for(let i=0;i<8;i++)await new Promise(setImmediate);};
 const context=vm.createContext({
-  document:{getElementById:id=>elements[id],createElement:()=>new Element(),body:{dataset:{course:'biology',lesson:'biology:membrane:membrane:survey'}}},
+  document:{addEventListener:(name,fn)=>{assert.equal(name,'reader-page-change');pageChanged=fn;},getElementById:id=>elements[id],createElement:()=>new Element(),body:{dataset:{course:'biology',lesson:'biology:membrane:membrane:survey'}}},
   localStorage:{getItem:k=>stored.get(k),setItem:(k,v)=>stored.set(k,v)},
-  setInterval:fn=>{interval=fn;},console,
+  console,
   fetch:async(path,req)=>{
     const body=JSON.parse(req.body);requests.push({path,body});
     assert.notEqual(path,'/api/ask','guide must never create a second question channel');
@@ -44,11 +43,11 @@ assert.equal(elements['guide-content'].children.find(n=>n.textContent===guide.go
 
 const pending=elements['guide-generate'].fire('click');await flush();
 assert.equal(requests.find(r=>r.path==='/api/study-guide-generate').body.page,1);
-elements.pinput.value='2';interval();await flush();
+context.document.body.dataset.readerPage='2';pageChanged();await flush();
 delayedGenerate();await pending;await flush();
 assert.doesNotMatch(flatten(elements['guide-content']),/do not execute/,'late guide cannot enter another page');
 assert.match(elements['guide-page'].textContent,/第 2 页/);
-elements.pinput.value='1';interval();await flush();
+context.document.body.dataset.readerPage='1';pageChanged();await flush();
 failGeneration=true;await elements['guide-generate'].fire('click');await flush();
 assert.match(elements['guide-status'].textContent,/model failed/);
 assert.equal(elements['guide-generate'].disabled,false,'failure releases controls');

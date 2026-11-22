@@ -70,7 +70,6 @@ class PageGuideTests(unittest.TestCase):
         self.no_chat = patch('engine.chat', side_effect=AssertionError('unexpected paid model request')); self.no_chat.start()
         self.no_vision = patch('serve.read_region', side_effect=AssertionError('unexpected paid vision request')); self.no_vision.start()
         self.no_subscription = patch('codex_cli._execute', side_effect=AssertionError('real subscription forbidden')); self.no_subscription.start()
-        V._SESSIONS.clear()
 
     def tearDown(self):
         self.no_subscription.stop(); self.no_vision.stop(); self.no_chat.stop(); self.parse.stop(); self.tmp.cleanup()
@@ -262,6 +261,99 @@ class PageGuideTests(unittest.TestCase):
         self.assertIn('已有导读或历史讲过的背景不要重复', chat.call_args.args[0])
         self.assertEqual(chat.call_args.kwargs['retries'], 0)
         self.assertEqual(G.read(self.lib, self.ctx)['conversation'][0]['q'], '这张图怎么读')
+
+    def add_second_page(self):
+        path = self.root / '.ledger/pages/membrane.json'
+        data = load_json(str(path))
+        data['pages'].append({'no': 2, 'text': 'PAGE_TWO_SOURCE: x 表示速度'})
+        atomic_write_json(str(path), data)
+        return path
+
+    def test_context_isolated_by_page_even_with_reused_thread_and_session(self):
+        self.add_second_page()
+        req = dict(self.ctx, session='same-session', tid='legacy-shared', attach_image=False,
+                   rect=[0, 0, 100, 100], learning_mode='explain')
+        with patch('engine.available', return_value=(True, '')), patch('engine.chat',
+                return_value=('合成解释', {})) as chat:
+            V.ask_once(self.lib, dict(req, question='PAGE_ONE_QUESTION: x 表示什么'))
+            V.ask_once(self.lib, dict(req, page=2, question='PAGE_TWO_QUESTION: x 表示什么'))
+            second_prompt = chat.call_args.args[1]
+            self.assertIn('PAGE_TWO_SOURCE', second_prompt)
+            self.assertNotIn('PAGE_ONE_QUESTION', second_prompt)
+            self.assertNotIn('Figure A PI3 kinase', second_prompt)
+            V.ask_once(self.lib, dict(req, page=2, question='和上一页的 x 怎么比较？'))
+            cross_page = chat.call_args.args[1]
+            self.assertIn('第 1 页原文：Figure A PI3 kinase', cross_page)
+            self.assertIn('PAGE_TWO_QUESTION', cross_page)
+            self.assertNotIn('PAGE_ONE_QUESTION', cross_page)
+            V.ask_once(self.lib, dict(req, question='继续问第一页'))
+            self.assertIn('PAGE_ONE_QUESTION', chat.call_args.args[1])
+            self.assertNotIn('PAGE_TWO_QUESTION', chat.call_args.args[1])
+        threads = V.study.threads_of(str(self.root), req['lesson'])
+        self.assertEqual({(th['page'], th['n']) for th in threads}, {(1, 2), (2, 2)})
+        self.assertEqual([th['page'] for th in V.study.threads_of(str(self.root), req['lesson'], page=2)], [2])
+
+    def test_context_keeps_same_page_frames_independent_and_old_version_out(self):
+        path = self.add_second_page()
+        req = dict(self.ctx, tid='same-mark', attach_image=False, rect=[10, 20, 30, 40])
+        with patch('engine.available', return_value=(True, '')), patch('engine.chat',
+                return_value=('合成解释', {})) as chat:
+            V.ask_once(self.lib, dict(req, question='FRAME_ONE_HISTORY'))
+            V.ask_once(self.lib, dict(req, rect=[12, 20, 30, 40], question='另一块'))
+            self.assertNotIn('FRAME_ONE_HISTORY', chat.call_args.args[1])
+            V.ask_once(self.lib, dict(req, question='接着说'))
+            self.assertIn('FRAME_ONE_HISTORY', chat.call_args.args[1])
+            data = load_json(str(path))
+            data['pages'][0]['text'] = 'REVISED_PAGE_ONE'
+            atomic_write_json(str(path), data)
+            V.ask_once(self.lib, dict(req, question='这份新版怎么理解'))
+            revised_prompt = chat.call_args.args[1]
+            self.assertIn('REVISED_PAGE_ONE', revised_prompt)
+            self.assertNotIn('FRAME_ONE_HISTORY', revised_prompt)
+            self.assertNotIn('Figure A PI3 kinase', revised_prompt)
+
+    def test_request_retry_replays_saved_reply_and_keeps_ledger_bytes(self):
+        req = dict(self.ctx, request_id='reader-test-123', question='解释这一个概念', attach_image=False)
+        with patch('engine.available', return_value=(True, '')), patch('engine.chat',
+                return_value=('合成解释', {})) as chat:
+            first = V.ask_once(self.lib, req)
+            ledger = Path(V.study.study_ledger_path(str(self.root)))
+            before = ledger.read_bytes()
+            replay = V.ask_once(self.lib, req)
+            self.assertEqual(first['text'], replay['text'])
+            self.assertTrue(replay['replayed'])
+            self.assertFalse(V.ask_once(self.lib, dict(req, question='不同的问题'))['ok'])
+            self.assertEqual(before, ledger.read_bytes())
+        chat.assert_called_once()
+
+    def test_duplicate_inflight_request_calls_model_once(self):
+        req = dict(self.ctx, request_id='inflight-test-123', question='解释问题', attach_image=False)
+        started, release = threading.Event(), threading.Event()
+        def respond(*args, **kwargs):
+            started.set()
+            self.assertTrue(release.wait(5))
+            return '合成解释', {}
+        with patch('engine.available', return_value=(True, '')), patch('engine.chat',
+                side_effect=respond) as chat, ThreadPoolExecutor(max_workers=1) as pool:
+            result = pool.submit(V.ask_once, self.lib, req)
+            try:
+                self.assertTrue(started.wait(5))
+                self.assertEqual(V.ask_once(self.lib, req)['code'], 'ask_pending')
+            finally:
+                release.set()
+            self.assertTrue(result.result(5)['saved'])
+        chat.assert_called_once()
+
+    def test_auto_images_are_sent_for_first_question_and_visual_followup(self):
+        req = dict(self.ctx, tid='page:p1', attach_image='auto')
+        with patch('engine.available', return_value=(True, '')), patch('engine.chat',
+                return_value=('合成解释', {})) as chat:
+            V.ask_once(self.lib, dict(req, question='解释这里'))
+            self.assertEqual(len(chat.call_args.kwargs['images']), 1)
+            V.ask_once(self.lib, dict(req, question='为什么需要这一步'))
+            self.assertEqual(chat.call_args.kwargs['images'], [])
+            V.ask_once(self.lib, dict(req, question='箭头指向哪里'))
+            self.assertEqual(len(chat.call_args.kwargs['images']), 1)
 
     def test_text_only_question_skips_image_without_losing_page_text(self):
         with patch('engine.available', return_value=(True, '')), \
