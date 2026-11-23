@@ -156,7 +156,8 @@ def home_body(resume, cards, *, issues_html="", review_counts=None, topics_only=
             "我的课程", "/_c", "查看全部课程")
         out.append('<section class="desk-courses"><div class="desk-sec-head">'
                    '<h2 class="desk-sec-title">%s</h2>'
-                   '<a class="desk-sec-link" href="%s">%s →</a></div>'
+                   '<div><a class="desk-sec-link" href="/_drill">随时练</a>　'
+                   '<a class="desk-sec-link" href="%s">%s →</a></div></div>'
                    '<div class="desk-course-grid">%s</div></section>'
                    % (heading, target, label, "\n".join(shown)))
     out.append("</section>")

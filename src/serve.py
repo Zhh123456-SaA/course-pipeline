@@ -970,6 +970,16 @@ class Handler(BaseHTTPRequestHandler):
         parsed = urllib.parse.urlparse(self.path)
         path = urllib.parse.unquote(parsed.path)
         try:
+            if path == '/_drill':
+                import drill
+                params = {k: v[0] for k,v in urllib.parse.parse_qs(parsed.query).items()}
+                try:
+                    body = drill.render(self.library_root, params)
+                except (ValueError, OSError) as exc:
+                    body = ui.page('随时练', 'courses', '<p>' + ui.esc(exc) +
+                                   '</p><a href="/_drill">选择其他章节</a>')
+                    return self._send(404, body.encode('utf-8'), 'text/html; charset=utf-8')
+                return self._send(200, body.encode('utf-8'), 'text/html; charset=utf-8')
             if path == '/_handouts':
                 return handouts_ui.route(self, urllib.parse.parse_qs(parsed.query))
             if chatgpt_chat.route(self, 'GET', path, urllib.parse.parse_qs(parsed.query)):
@@ -1212,18 +1222,22 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:  # noqa: N802
         path = urllib.parse.urlparse(self.path).path
-        if path == '/api/exercise-mark':
+        if path in ('/api/exercise-mark', '/api/drill'):
             origin = self.headers.get('Origin')
             if ((origin and urllib.parse.urlsplit(origin).netloc != self.headers.get('Host'))
                     or self.headers.get('Sec-Fetch-Site') == 'cross-site'
                     or self.headers.get_content_type() != 'application/json'):
-                return self._json({'ok': False, 'msg': '请在学习库页面保存标记'}, 403)
+                return self._json({'ok': False, 'msg': '请从学习库页面提交'}, 403)
             try:
-                if not 0 < int(self.headers.get('Content-Length') or 0) <= 8192:
+                limit = 65536 if path == '/api/drill' else 8192
+                if not 0 < int(self.headers.get('Content-Length') or 0) <= limit:
                     return self._json({'ok': False, 'msg': '标记请求大小不符'}, 400)
                 mark = self._body()
                 if not isinstance(mark, dict):
                     raise ValueError('标记格式不正确')
+                if path == '/api/drill':
+                    import drill
+                    return self._json(drill.act(self.library_root, mark))
                 return self._json(exercise_marks.save(self.library_root, mark.get('course'),
                     mark.get('stem'), mark.get('qid'), mark.get('status')))
             except (ValueError, OSError) as exc:
