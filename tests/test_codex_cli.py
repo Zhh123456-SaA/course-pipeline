@@ -45,6 +45,29 @@ class CodexTransportTests(unittest.TestCase):
     def tearDown(self):
         self.env.stop()
 
+    def test_windows_subscription_inherits_existing_loopback_proxy(self):
+        local = 'http://127.0.0.1:8123'
+        settings = {'http': local, 'https': local}
+        with patch('urllib.request.getproxies_registry', return_value=settings, create=True), \
+             patch('urllib.request.proxy_bypass_registry', return_value=False, create=True):
+            original = {'OPENAI_API_KEY': 'unused'}
+            result = codex_cli.subscription_env(original)
+            self.assertEqual(result['HTTPS_PROXY'], local)
+            self.assertEqual(result['HTTP_PROXY'], local)
+            self.assertIn('localhost', result['NO_PROXY'])
+            self.assertNotIn('OPENAI_API_KEY', result)
+            self.assertEqual(original, {'OPENAI_API_KEY': 'unused'})
+            self.assertEqual(codex_cli.subscription_env(result), result)
+            for key in ('https_proxy', 'ALL_PROXY', 'no_proxy'):
+                self.assertEqual(codex_cli.subscription_env({key: 'custom'}), {key: 'custom'})
+
+    def test_no_proxy_change_for_direct_remote_or_bypassed_connections(self):
+        for settings, bypass in [({}, False), ({'https': 'http://proxy.example:8000'}, False),
+                                 ({'https': 'http://127.0.0.1:8123'}, True)]:
+            with patch('urllib.request.getproxies_registry', return_value=settings, create=True), \
+                 patch('urllib.request.proxy_bypass_registry', return_value=bypass, create=True):
+                self.assertEqual(codex_cli.subscription_env({}), {})
+
     def test_returns_last_message_and_meta(self):
         seen = []
         with patch.object(codex_cli, '_execute', fake('第一行\n第二行', seen=seen)):
@@ -88,6 +111,24 @@ class CodexTransportTests(unittest.TestCase):
         with Image.open(io.BytesIO(paths[0])) as staged:
             self.assertEqual(staged.size, (48, 32))
         self.assertEqual(meta['image_request_base64_bytes'], 4 * ((len(paths[0]) + 2) // 3))
+
+    def test_reader_uses_warm_answer_and_does_not_resend_after_failure(self):
+        with patch.object(codex_cli, '_reader_pool') as pool, patch.object(codex_cli, '_execute') as cold:
+            pool.answer.return_value = ('预备连接的回答', {'input_tokens': 20, 'output_tokens': 6})
+            text, meta = codex_cli.run('讲解', '提问')
+            self.assertEqual(text, '预备连接的回答')
+            self.assertEqual(meta['tokens'], 26)
+            pool.answer.side_effect = TimeoutError('连接中断')
+            with self.assertRaises(TimeoutError):
+                codex_cli.run('讲解', '提问')
+            cold.assert_not_called()
+
+    def test_reader_falls_back_before_send_and_schema_uses_supported_transport(self):
+        with patch.object(codex_cli, '_reader_pool') as pool, patch.object(codex_cli, '_execute', fake()):
+            pool.answer.return_value = None
+            self.assertEqual(codex_cli.run('讲解', '提问')[0], '答案')
+            self.assertEqual(codex_cli.run('讲解', '测验', output_schema='x.json')[0], '答案')
+            pool.answer.assert_called_once()
 
     def test_quota_and_login_failures_are_readable(self):
         with patch.object(codex_cli, '_execute',

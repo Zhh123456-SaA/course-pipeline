@@ -36,6 +36,13 @@ class DataIsolation(unittest.TestCase):
         self.env.stop()
         self.tmp.cleanup()
 
+    def test_service_prepares_reader_before_first_request_and_releases_on_exit(self):
+        with serve.make_server(str(self.lib), port=0, prewarm_codex=True) as server, \
+             patch('codex_cli.start_reader_pool') as start, patch('codex_cli.stop_reader_pool') as stop, \
+             patch('http.server.ThreadingHTTPServer.serve_forever', side_effect=lambda _: start.assert_called_once()):
+            server.serve_forever()
+        stop.assert_called_once()
+
     def test_bad_shape_does_not_break_other_courses_or_look_like_empty_data(self):
         before = {str(p): p.read_bytes() for p in self.lib.rglob('*.json')}
         data = workbench.home_data(str(self.lib))

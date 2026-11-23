@@ -13,6 +13,7 @@ import subprocess
 import tempfile
 import threading
 import time
+from urllib import parse, request
 from contextlib import contextmanager
 from pathlib import Path
 
@@ -22,6 +23,7 @@ EXE_ENV = 'COURSE_CODEX_EXE'
 TIMEOUT = 300
 LOCK = threading.RLock()
 _STATUS = {'at': 0.0, 'exe': '', 'ok': False, 'why': ''}
+_reader_pool = None
 _API_ENV = {'OPENAI_API_KEY', 'CODEX_API_KEY', 'OPENAI_BASE_URL',
             'OPENAI_ORG_ID', 'OPENAI_ORGANIZATION', 'OPENAI_PROJECT_ID'}
 
@@ -48,6 +50,25 @@ def subscription_env(source=None):
     for key in list(env):
         if key.upper() in _API_ENV:
             del env[key]
+    # Some CLI transports only discover an explicitly exported Windows proxy.
+    read_proxy = getattr(request, 'getproxies_registry', None)
+    if read_proxy is None or any(key.upper().endswith('_PROXY') for key in env):
+        return env
+    if request.proxy_bypass_registry('chatgpt.com') or request.proxy_bypass_registry('auth.openai.com'):
+        return env
+    proxies = read_proxy()
+    for scheme in ('http', 'https'):
+        value = proxies.get(scheme)
+        if not value:
+            continue
+        try:
+            proxy = parse.urlsplit(value)
+            local = proxy.hostname in ('localhost', '127.0.0.1', '::1') and proxy.port
+        except ValueError:
+            continue
+        if local and proxy.scheme in ('http', 'https') and not proxy.username and not proxy.password:
+            env[scheme.upper() + '_PROXY'] = value
+            env['NO_PROXY'] = 'localhost,127.0.0.1,::1'
     return env
 
 
@@ -69,6 +90,32 @@ def find_executable():
 
 def model_name():
     return DEFAULT_MODEL
+
+
+def start_reader_pool():
+    """Prepare the reader's first turn without waiting during service startup."""
+    global _reader_pool
+    from codex_warm import ReaderWarmPool
+    executable = find_executable()
+    if executable and _reader_pool is None:
+        try:
+            pool = ReaderWarmPool(executable, subscription_env, DEFAULT_MODEL, REASONING_EFFORT)
+            pool.start()
+        except (OSError, RuntimeError):
+            return
+        _reader_pool = pool
+
+
+def stop_reader_pool():
+    global _reader_pool
+    pool, _reader_pool = _reader_pool, None
+    if pool is not None:
+        pool.close()
+
+
+def reader_ready():
+    pool = _reader_pool
+    return pool is not None and pool.ready()
 
 
 def status(refresh=False):
@@ -108,9 +155,13 @@ def _execute(args, prompt, env, timeout):
 
 
 def _failure(result):
-    logs = b''.join(x or b'' for x in (result.stdout, result.stderr)).decode('utf-8', 'replace').lower()
+    raise_transport_error(b''.join(x or b'' for x in (result.stdout, result.stderr)).decode('utf-8', 'replace'))
+
+
+def raise_transport_error(message):
+    logs = message.lower()
     if any(key in logs for key in ('usage limit', 'usage_limit', 'quota', 'rate limit',
-                                   'rate_limit', 'limit_reached', '429')):
+                                   'rate_limit', 'usagelimit', 'limit_reached', '429')):
         raise SubscriptionLimitError('GPT 订阅额度暂不可用；内容已保留，稍后主动重试，不切付费 API')
     if any(key in logs for key in ('not logged in', 'login required', 'unauthorized',
                                    '401', '403', 'authentication')):
@@ -175,22 +226,35 @@ def run(system, user, *, images=(), max_tokens=1600, timeout=TIMEOUT, model=None
                 '-c', f'model_reasoning_effort="{REASONING_EFFORT}"',
                 '-c', 'model_max_output_tokens=' + str(max(256, int(max_tokens))),
                 '--cd', str(workdir), '-m', chosen]
+        image_paths = []
         if images:
             from model_image import base64_size, prepare_image
 
             for index, image in enumerate(images):
                 path = prepare_image(image, workdir / f'image-{index}')
+                image_paths.append(str(path))
                 argv += ['--image', str(path)]
                 image_bytes += base64_size(path.stat().st_size)
         target = workdir / 'answer.txt'
         if output_schema is not None:
             argv += ['--output-schema', str(output_schema)]
         argv += ['--output-last-message', str(target), '-']
+        prompt = preamble + text_in
+        pool = _reader_pool
+        if pool is not None and max_tokens == 1600 and output_schema is None:
+            reply = pool.answer(prompt, image_paths, deadline)
+            if reply is not None:
+                answer, usage = reply
+                tokens = (usage['input_tokens'] + usage['output_tokens']) if usage else None
+                return answer, {'model': chosen, 'tokens': tokens, 'usage': usage, 'finish_reason': 'stop',
+                                'truncated': False, 'elapsed_s': round(time.monotonic() - started, 1),
+                                'channel': 'chatgpt_subscription', 'transport': 'prewarmed',
+                                'image_request_base64_bytes': image_bytes}
         try:
             remaining = deadline - time.monotonic()
             if remaining <= 0:
                 raise TimeoutError('GPT 本条请求排队超时，尚未发送')
-            result = _execute(argv, (preamble + text_in).encode('utf-8'), subscription_env(), remaining)
+            result = _execute(argv, prompt.encode('utf-8'), subscription_env(), remaining)
         except subprocess.TimeoutExpired as exc:
             try:
                 _failure(subprocess.CompletedProcess([], 1, exc.stdout, exc.stderr))
