@@ -639,7 +639,7 @@ def _ask_page(library_root, cdir, course, lesson, page, tid, question, request_i
             system += '\n【本次讲解范围：整页】针对用户具体卡住的部分补充；已有导读或历史讲过的背景不要重复，除非用户要求重新系统讲解。'
         pictures = [page_picture] if page_picture else []
         text, _meta = engine.chat(system, prompt, max_tokens=1600, retries=0,
-                                  backend=backend, images=pictures)
+                                  backend=backend, images=pictures, reader=True)
     except Exception as e:  # noqa: BLE001
         return engine.error_report(e, stage='text')
 
@@ -1126,6 +1126,7 @@ class Handler(BaseHTTPRequestHandler):
                                    "backend": engine.backend_of({}),
                                    "model": engine.model_name(),
                                    "codex_prepared": codex_cli.reader_ready(),
+                                   "reader_effort": codex_cli.READER_EFFORT,
                                    "library": self.library_root})
             # 「我问过 AI 的」—— 用户问「我在哪里查看我和 ai 的交互和反问呢」
             if path == "/api/ladder":

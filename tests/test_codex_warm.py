@@ -103,10 +103,10 @@ class WarmPoolTests(unittest.IsolatedAsyncioTestCase):
         first = self.processes[0]
         self.assertEqual(first.turns(), [])
         image = str(first.cwd / 'page.png')
-        answer = await self.pool.answer('first', [image], time.monotonic() + 2)
+        answer = await self.pool.answer('first', [image], time.monotonic() + 2, effort='medium')
         self.assertEqual(answer, (first.thread_id, {}))
         self.assertEqual(first.turns(), [{
-            'threadId': first.thread_id, 'model': 'model', 'effort': 'high',
+            'threadId': first.thread_id, 'model': 'model', 'effort': 'medium',
             'input': [{'type': 'text', 'text': 'first', 'text_elements': []},
                       {'type': 'localImage', 'path': image}],
         }])
@@ -119,6 +119,7 @@ class WarmPoolTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(first.turns()), 1)
         self.assertEqual(len(second.turns()), 1)
         self.assertEqual(second.turns()[0]['input'][0]['text'], 'second')
+        self.assertEqual(second.turns()[0]['effort'], 'high')
 
     async def test_preparation_failure_allows_retry(self):
         self.login = False

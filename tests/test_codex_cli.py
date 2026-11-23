@@ -112,6 +112,17 @@ class CodexTransportTests(unittest.TestCase):
             self.assertEqual(staged.size, (48, 32))
         self.assertEqual(meta['image_request_base64_bytes'], 4 * ((len(paths[0]) + 2) // 3))
 
+    def test_sidebar_uses_medium_for_prepared_and_cold_answers(self):
+        seen = []
+        with patch.object(codex_cli, '_reader_pool') as pool, patch.object(codex_cli, '_execute', fake(seen=seen)):
+            pool.answer.return_value = None
+            engine.chat('系统', '提问', max_tokens=1600, reader=True)
+            self.assertEqual(pool.answer.call_args.kwargs['effort'], 'medium')
+            self.assertIn('model_reasoning_effort="medium"', seen[-1]['args'])
+            engine.chat('系统', '其它任务', max_tokens=1600)
+            self.assertEqual(pool.answer.call_args.kwargs['effort'], 'high')
+            self.assertIn('model_reasoning_effort="high"', seen[-1]['args'])
+
     def test_reader_uses_warm_answer_and_does_not_resend_after_failure(self):
         with patch.object(codex_cli, '_reader_pool') as pool, patch.object(codex_cli, '_execute') as cold:
             pool.answer.return_value = ('预备连接的回答', {'input_tokens': 20, 'output_tokens': 6})

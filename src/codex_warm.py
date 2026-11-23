@@ -244,7 +244,7 @@ class WarmPool:
             finally:
                 self._opening = None
 
-    async def answer(self, prompt: str, image_paths: list[str], deadline: float) -> tuple[str, dict] | None:
+    async def answer(self, prompt: str, image_paths: list[str], deadline: float, *, effort=None) -> tuple[str, dict] | None:
         if self._closing is not None or self._active is not None:
             return None
         if self._standby is None:
@@ -265,7 +265,7 @@ class WarmPool:
         try:
             await self.start()
             return await asyncio.wait_for(
-                session.answer(self.model, self.effort, prompt, image_paths), remaining,
+                session.answer(self.model, effort or self.effort, prompt, image_paths), remaining,
             )
         except TimeoutError:
             raise TimeoutError('Codex answer timed out') from None
@@ -315,12 +315,12 @@ class ReaderWarmPool:
         standby = self.pool._standby
         return not self.closed and standby is not None and standby.process.returncode is None
 
-    def answer(self, prompt, image_paths, deadline):
+    def answer(self, prompt, image_paths, deadline, *, effort=None):
         with self.lock:
             if self.closed or not self.thread.is_alive():
                 return None
             future = asyncio.run_coroutine_threadsafe(
-                self.pool.answer(prompt, image_paths, deadline), self.loop)
+                self.pool.answer(prompt, image_paths, deadline, effort=effort), self.loop)
         try:
             return future.result(timeout=max(0, deadline - time.monotonic()) + 3)
         except TimeoutError:

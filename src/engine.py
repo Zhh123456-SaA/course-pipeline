@@ -121,11 +121,11 @@ def parse_json(text: str) -> Any:
 
 def chat(system: str, user: str, *, max_tokens: int = 4096,
          retries: int | None = None, backend: str | None = None,
-         images: tuple | list = (), json_mode: bool = False) -> tuple[str, dict[str, Any]]:
+         images: tuple | list = (), json_mode: bool = False, reader: bool = False) -> tuple[str, dict[str, Any]]:
     """用固定模型发一轮订阅请求。"""
     from mathtext import FORMAT_RULES
     return codex_cli.run(system + '\n' + FORMAT_RULES, user,
-                         images=tuple(images or ()), max_tokens=max_tokens)
+                         images=tuple(images or ()), max_tokens=max_tokens, reader=reader)
 
 
 def chat_json(system: str, user: str, *, max_tokens: int = 4096,

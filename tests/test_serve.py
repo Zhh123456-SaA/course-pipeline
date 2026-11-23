@@ -747,6 +747,7 @@ try:
           str(_seen.get("images"))[:120])
     check("★ GPT 订阅：backend=codex，并在上下文说明原图已附",
           _seen.get("backend") == "codex" and "原图直接附给模型" in _seen.get("prompt", ""))
+    check("课页提问采用侧栏思考档位", _seen.get("reader") is True)
 finally:
     V.engine.chat, V.engine.available = _c8, _a8
     V.engine.strip_think, V.engine.settings = _s8, _st8

@@ -19,6 +19,7 @@ from pathlib import Path
 
 DEFAULT_MODEL = 'gpt-6.2-sol'
 REASONING_EFFORT = 'high'
+READER_EFFORT = 'medium'
 EXE_ENV = 'COURSE_CODEX_EXE'
 TIMEOUT = 300
 LOCK = threading.RLock()
@@ -197,7 +198,8 @@ def _serial(deadline):
         LOCK.release()
 
 
-def run(system, user, *, images=(), max_tokens=1600, timeout=TIMEOUT, model=None, output_schema=None):
+def run(system, user, *, images=(), max_tokens=1600, timeout=TIMEOUT, model=None, output_schema=None,
+        reader=False):
     """发一轮订阅调用，返回 (文本, meta)。
 
     串行执行：同一时间只跑一个 Codex 子进程，避免几处同时点击抢订阅额度。
@@ -206,6 +208,7 @@ def run(system, user, *, images=(), max_tokens=1600, timeout=TIMEOUT, model=None
     if not executable:
         raise SubscriptionLoginError('找不到电脑上的 Codex（ChatGPT 订阅）；请先安装并登录 Codex')
     chosen = model_name()
+    effort = READER_EFFORT if reader else REASONING_EFFORT
     image_bytes = 0
     text_in = (str(system or '').strip() + '\n\n' + str(user or '').strip()).strip()
     if not text_in:
@@ -223,7 +226,7 @@ def run(system, user, *, images=(), max_tokens=1600, timeout=TIMEOUT, model=None
                 '-c', 'features.multi_agent=false',
                 '-c', 'features.apps=false', '-c', 'features.plugins=false',
                 '-c', 'features.hooks=false', '-c', 'features.in_app_browser=false',
-                '-c', f'model_reasoning_effort="{REASONING_EFFORT}"',
+                '-c', f'model_reasoning_effort="{effort}"',
                 '-c', 'model_max_output_tokens=' + str(max(256, int(max_tokens))),
                 '--cd', str(workdir), '-m', chosen]
         image_paths = []
@@ -242,7 +245,7 @@ def run(system, user, *, images=(), max_tokens=1600, timeout=TIMEOUT, model=None
         prompt = preamble + text_in
         pool = _reader_pool
         if pool is not None and max_tokens == 1600 and output_schema is None:
-            reply = pool.answer(prompt, image_paths, deadline)
+            reply = pool.answer(prompt, image_paths, deadline, effort=effort)
             if reply is not None:
                 answer, usage = reply
                 tokens = (usage['input_tokens'] + usage['output_tokens']) if usage else None
