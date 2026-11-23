@@ -7,6 +7,7 @@ import re
 from urllib.parse import quote, urlencode
 
 import coursepack as cp
+import diagnostic_path
 import design_materials as materials
 from ledger import load_json
 import mathtext
@@ -170,6 +171,16 @@ if(saveLab) saveLab.onclick=async()=>{
 """
 
 
+def submit_answer(lib, data):
+    result = cp.answer(lib, data)
+    if not data.get('unit') and data['course'] == diagnostic_path.TITLE:
+        pack = cp.load(lib, data['course'])
+        directory = cp.course_dir(lib, data['course'])
+        saved = load_json(str(directory / '.ledger' / 'coursepack_answers.json'), {})
+        result['path_html'] = diagnostic_path.render(pack, saved)
+    return result
+
+
 def render(lib, title, uid=""):
     pack = cp.load(lib, title)
     saved = load_json(str(cp.course_dir(lib, title) / ".ledger" / "coursepack_answers.json"), {})
@@ -179,6 +190,8 @@ def render(lib, title, uid=""):
            _link("/_c", "课程库"), " / ", _link(cp.url(title), title) if uid else e(course["subject"]),
            f'</div><h1>{e(heading)}</h1>']
     if not uid:
+        out.append('<div id="diagnostic-path" aria-live="polite">' +
+                   diagnostic_path.render(pack, saved) + '</div>')
         out.extend([_prose(course.get("description", "")), _prose(course.get("coverage", "")),
                     '<section class="pack-section"><h2>课程单元</h2><ol>'])
         for i in pack["path"]["sequence"]:
@@ -191,6 +204,7 @@ def render(lib, title, uid=""):
         sources = pack["sources"]
     else:
         unit = cp.unit_of(pack, uid)
+        out.append(diagnostic_path.render(pack, saved, uid))
         if unit.get("objectives"):
             out.append(_items(unit["objectives"]))
         if unit.get("source_refs"):

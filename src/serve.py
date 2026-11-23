@@ -1409,7 +1409,7 @@ class Handler(BaseHTTPRequestHandler):
                     materials=data.get('materials'), overwrite=data.get('overwrite') is True,
                     rename=data.get('rename') is True))
             if path == '/api/pack-answer':
-                return self._json(coursepack.answer(self.library_root, data))
+                return self._json(coursepack_ui.submit_answer(self.library_root, data))
             return self._json(coursepack.save_notebook(self.library_root, data['course'], data['unit']))
         except (ValueError, OSError, KeyError, TypeError) as exc:
             return self._json({'ok': False, 'msg': str(exc)}, 400)
