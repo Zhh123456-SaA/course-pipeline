@@ -1155,7 +1155,7 @@ def _course_match(c: dict, f: str) -> bool:
 
 
 def render_courses(d: dict, filt: str = "", query: str = "", *,
-                   engine_ok: bool | None = None) -> str:
+                   engine_ok: bool | None = None, concept_html: str = "") -> str:
     """按同一个查询集合计算筛选计数，资料名直接链接到命中的课件。"""
     shelves = d.get("shelves") or _build_shelves(d)
     q = (query or "").strip()
@@ -1204,8 +1204,8 @@ def render_courses(d: dict, filt: str = "", query: str = "", *,
 
     hidden = '<input type="hidden" name="f" value="%s">' % ui.esc(filt) if filt else ""
     search = ('<form class="directory-search" method="get" action="/_c" role="search">'
-              '<input type="search" name="q" aria-label="搜索课程或课件" value="%s" '
-              'placeholder="搜索学科、课程或课件">%s<button class="btn" type="submit">搜索</button></form>'
+              '<input type="search" name="q" aria-label="搜索课程、课件或知识点" value="%s" '
+              'placeholder="搜索课程、课件或知识点">%s<button class="btn" type="submit">搜索</button></form>'
               % (ui.esc(q), hidden))
     chips = []
     for f in COURSE_FILTERS:
@@ -1223,11 +1223,18 @@ def render_courses(d: dict, filt: str = "", query: str = "", *,
     out.extend(sections)
     if sections:
         out.append('<p>' + ui.note_progress() + '</p>')
-    elif q or filt:
+    elif (q or filt) and not concept_html:
         out.append('<p class="empty">没有匹配的课程或课件。<a href="/_c">查看全部课程</a></p>')
-    else:
+    elif not q and not filt:
         out.append(prepare_html())
-    return ui.page("课程库", "courses", "".join(out), css=desk_home.CSS, engine_ok=engine_ok)
+    out.append(concept_html)
+    css = desk_home.CSS + """
+.concept-section{max-width:78ch;margin:1.6rem 0}.concept-section h2{font-size:1.15rem}
+.concept-section small{font-size:.8rem;color:var(--dim);font-weight:400}
+.concept-section ul{padding:0;list-style:none}.concept-section li{padding:.65rem 0;border-bottom:1px solid var(--line)}
+.concept-section a{display:inline-block;line-height:1.65}.concept-section .hint{margin:.2rem 0;overflow-wrap:anywhere}
+"""
+    return ui.page("课程库", "courses", "".join(out), css=css, engine_ok=engine_ok)
 
 
 def render_topics(d: dict, *, engine_ok: bool | None = None) -> str:

@@ -466,7 +466,7 @@ def page(title: str, active: str, content: str, *, crumb: str = "",
     if search:
         box = ('<form class="search" method="get" action="/_c" role="search">'
                '<input type="search" name="q" value="%s" '
-               'aria-label="搜索课程或课件" placeholder="搜索课程或课件">'
+               'aria-label="搜索课程、课件或知识点" placeholder="搜索课程、课件或知识点">'
                '<button type="submit" aria-label="搜索"><svg aria-hidden="true">'
                '<use href="#i-search"/></svg></button>'
                '</form>' % esc(query))

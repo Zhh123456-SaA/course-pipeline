@@ -49,7 +49,7 @@ try {
     assert.equal(await nav.getByRole('link').count(), 5);
     assert.equal(await nav.getByRole('link',{name:'讲义',exact:true}).getAttribute('href'),'/_handouts');
     assert.equal(await page.locator('main .desk-primary').count(),1);
-    const homeSearch=page.getByRole('searchbox',{name:'搜索课程或课件'});
+    const homeSearch=page.getByRole('searchbox',{name:'搜索课程、课件或知识点'});
     assert.ok(await homeSearch.isVisible());
     const firstCourse = await page.locator('main .study-card').first().boundingBox();
     assert.ok(firstCourse.y + 30 < height - (label === 'mobile' ? 58 : 0), '首屏可选课');
@@ -114,7 +114,7 @@ try {
     if(label==='mobile') await checkTargetSizes(page.locator('.material-main'),page.locator('.material-links a'));
     await capture(page, label + '-course');
     await nav.getByRole('link',{name:'课程库'}).click();
-    await page.getByRole('searchbox',{name:'搜索课程或课件'}).fill('线性映射');
+    await page.getByRole('searchbox',{name:'搜索课程、课件或知识点'}).fill('线性映射');
     await page.getByRole('button',{name:'搜索',exact:true}).click();
     assert.equal(await page.locator('.material-row').count(),1);
     await capture(page, label + '-search');

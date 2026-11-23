@@ -859,8 +859,10 @@ class Handler(BaseHTTPRequestHandler):
     def _courses(self, filt: str = "", query: str = "") -> None:
         """我的课程（全部）。筛选用 URL + 服务端过滤 —— 关掉 JS 也能用。"""
         ok, _why = ui.engine_state()
+        from concept_search import render as concept_results
+        concepts = concept_results(self.library_root, query) if query.strip() and not filt else ""
         body = workbench.render_courses(workbench.scan(self.library_root),
-                                        filt, query, engine_ok=ok)
+                                        filt, query, engine_ok=ok, concept_html=concepts)
         self._send(200, body.encode("utf-8"), "text/html; charset=utf-8")
 
     def _generate(self) -> None:
@@ -1108,10 +1110,12 @@ class Handler(BaseHTTPRequestHandler):
                 return self._json({'ok': True, 'service': 'course-pipeline', 'protocol': 1,
                                    'pid': os.getpid(), 'library': self.library_root})
             if path == "/api/ping":
+                import codex_cli
                 ok, why = engine.available()
                 return self._json({"ok": True, "engine": ok, "why": why,
                                    "backend": engine.backend_of({}),
                                    "model": engine.model_name(),
+                                   "codex_prepared": codex_cli.reader_ready(),
                                    "library": self.library_root})
             # 「我问过 AI 的」—— 用户问「我在哪里查看我和 ai 的交互和反问呢」
             if path == "/api/ladder":
@@ -1448,10 +1452,15 @@ class _Server(ThreadingHTTPServer):
 
     def serve_forever(self, poll_interval=.5):
         from review_handout import start_daily
+        import codex_cli
         stop = start_daily(self.RequestHandlerClass.library_root) if self.daily_reviews else None
         try:
+            if self.prewarm_codex:
+                codex_cli.start_reader_pool()
             return super().serve_forever(poll_interval)
         finally:
+            if self.prewarm_codex:
+                codex_cli.stop_reader_pool()
             if stop:
                 stop.set()
 
@@ -1474,7 +1483,8 @@ def lan_ip() -> str:
 
 
 def make_server(library_root: str, course: str = "", host: str = "127.0.0.1",
-                port: int = 8021, *, daily_reviews: bool = False) -> ThreadingHTTPServer:
+                port: int = 8021, *, daily_reviews: bool = False,
+                prewarm_codex: bool = False) -> ThreadingHTTPServer:
     """建好（但**不启动**）服务对象。
 
     ★ 为什么要单独一个函数：路由这种事只有**真发一次请求**才测得准 ——
@@ -1486,13 +1496,14 @@ def make_server(library_root: str, course: str = "", host: str = "127.0.0.1",
     Handler.course = course
     server = _Server((host, port), Handler)
     server.daily_reviews = daily_reviews
+    server.prewarm_codex = prewarm_codex
     return server
 
 
 def serve(library_root: str, course: str = "", host: str = "127.0.0.1",
           port: int = 8021, open_browser: bool = False) -> None:
     try:
-        httpd = make_server(library_root, course, host, port, daily_reviews=True)
+        httpd = make_server(library_root, course, host, port, daily_reviews=True, prewarm_codex=True)
     except OSError as e:
         raise SystemExit(
             f"端口 {port} 已经有一个服务在跑了（{e}）。\n"
