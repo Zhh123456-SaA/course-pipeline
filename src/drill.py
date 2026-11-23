@@ -1,12 +1,12 @@
 from datetime import datetime
 from pathlib import Path
-import hashlib
 import json
 import re
 from threading import RLock
 from urllib.parse import urlencode
 
 import exercises
+import delayed_drill
 import ledger
 import selfstudy
 import ui
@@ -99,16 +99,12 @@ def _path(lib, course):
     return selfstudy.contained(selfstudy.course_dir(lib, course), '.ledger', 'drill.json')
 
 
-def _key(course, stem, pack):
-    return hashlib.sha256(ledger.dumps(pack).encode('utf-8')).hexdigest()
-
-
 def _versions(path):
     return ledger.load_json(path) if path.exists() else {}
 
 
 def _state(versions, course, stem, pack):
-    return versions.setdefault(_key(course, stem, pack), {
+    return versions.setdefault(exercises.pack_version(pack), {
         'cursor': pack['items'][0]['id'] if pack['items'] else '',
         'finished': False, 'revision': 0, 'records': {}, 'retests': {},
     })
@@ -137,7 +133,7 @@ def _target(state, pack, qid, origin, variant):
 
 def _revision(course, stem, pack, state, record, qid, origin, item):
     generation = record.get('revision', 0) if origin else state['revision']
-    return json.dumps([_key(course, stem, pack), qid, origin, item['id'], generation],
+    return json.dumps([exercises.pack_version(pack), qid, origin, item['id'], generation],
                       ensure_ascii=False, separators=(',', ':'))
 
 
@@ -145,6 +141,13 @@ def _events(record, origin, item):
     if origin:
         return [event for event in record['events'] if event.get('variant_id') == item['id']]
     return record['events']
+
+
+def _unfinished(pack, state):
+    records = state['records']
+    return [item['id'] for item in pack['items']
+            if not any(event['kind'] in _FEEDBACK
+                       for event in records.get(item['id'], {}).get('events', ()))]
 
 
 def _choices(item):
@@ -183,12 +186,12 @@ def _hint(item):
     return '先找出题干中的已知条件和要求，再写下能把它们联系起来的概念或步骤。'
 
 
-def act(lib, payload, *, variant=None):
+def act(lib, payload):
     course, stem, qid, origin, action, text = (
         payload.get(key, '') for key in ('course', 'stem', 'qid', 'origin', 'action', 'text'))
     if not all(isinstance(value, str) for value in (course, stem, qid, origin, action, text)):
         raise ValueError('提交格式无效')
-    if not course or not stem or not qid or action not in {'hint', 'answer', 'reveal', 'next'}:
+    if not course or not stem or not qid or action not in {'hint', 'answer', 'reveal', 'next', 'preview'}:
         raise ValueError('练习操作无效')
     text = text.strip()
     if action == 'answer' and (not text or len(text) > 4000):
@@ -200,7 +203,17 @@ def act(lib, payload, *, variant=None):
         path = _path(lib, course)
         versions = _versions(path)
         state = _state(versions, course, stem, pack)
+        variant = delayed_drill.variant(pack, state, origin) if origin else None
         item, qid, record = _target(state, pack, qid, origin, variant)
+        if action == 'preview':
+            if origin or payload.get('version') != exercises.pack_version(pack):
+                raise ValueError('题集已更新，请刷新后重试。')
+            if not any(event['kind'] in _FEEDBACK for event in record['events']):
+                record['events'].append({'kind': 'reveal', 'at': datetime.now().isoformat(timespec='seconds'),
+                                         'text': '', 'correct': None})
+                state['revision'] += 1
+                ledger.atomic_write_json(str(path), versions)
+            return {'ok': True, 'url': _url(course, stem, qid)}
         expected = _revision(course, stem, pack, state, record, qid, origin, item)
         owner = record if origin else state
         if origin:
@@ -221,8 +234,9 @@ def act(lib, payload, *, variant=None):
                 raise ValueError('请先作答或查看答案')
             ids = [entry['id'] for entry in pack['items']]
             index = ids.index(qid) + 1
-            state['cursor'] = ids[index] if index < len(ids) else ''
-            state['finished'] = index == len(ids)
+            pending = _unfinished(pack, state)
+            state['cursor'] = ids[index] if index < len(ids) else next(iter(pending), '')
+            state['finished'] = not state['cursor']
             url = _url(course, stem, state['cursor'])
         else:
             correct = None
@@ -271,8 +285,15 @@ def _listing(lib, course):
         for stem, chapter in sorted(chapters.items(), key=lambda row: (not row[0].startswith('第'), row[0])):
             count = chapter['count']
             if count:
+                retests = ''
+                if _path(lib, name).is_file():
+                    pack = exercises.load_pack(lib, name, stem)
+                    state = progress(lib, name, stem, pack)
+                    retests = delayed_drill.menu(name, stem, pack, state)
+                    if retests:
+                        retests = '<details><summary>查看本章复测安排</summary>' + retests + '</details>'
                 links.append('<li>' + _link(_url(name, stem),
-                                             f"{chapter['title']}（{count} 题）") + '</li>')
+                                             f"{chapter['title']}（{count} 题）") + retests + '</li>')
         if links:
             groups.append(f'<section><h2>{_esc(name)}</h2><ul>{"".join(links)}</ul></section>')
     return ''.join(groups) or '<p>暂无可练习的章节。</p>'
@@ -308,11 +329,13 @@ def _question(item):
             '<fieldset><legend>选择答案</legend>' + radios + '</fieldset><input type="hidden" name="text" value="">')
 
 
-def _chapter(lib, course, stem, qid, origin, retest_menu, variant):
+def _chapter(lib, course, stem, qid, origin):
     pack = exercises.load_pack(lib, course, stem)
     if not pack:
         raise ValueError('这份课件尚无题集')
     state = progress(lib, course, stem, pack)
+    retest_menu = delayed_drill.menu(course, stem, pack, state) if not origin else ''
+    variant = delayed_drill.variant(pack, state, origin) if origin else None
     nav = '<nav aria-label="练习导航">' + _link(_url(), '所有章节')
     if origin:
         nav += _link(_url(course, stem), '返回本章练习')
@@ -321,8 +344,12 @@ def _chapter(lib, course, stem, qid, origin, retest_menu, variant):
     if not pack['items']:
         return heading + '<p>本章暂无题目。</p>' + retest_menu
     if state['finished'] and not qid and not origin:
-        return heading + '<p>本章练习已结束。</p>' + _link(
-            _url(course, stem, pack['items'][0]['id']), '回看题目') + retest_menu
+        pending = _unfinished(pack, state)
+        if pending:
+            qid = pending[0]
+        else:
+            return heading + '<p>已逐题练习或查看答案。</p>' + _link(
+                _url(course, stem, pack['items'][0]['id']), '回看题目') + retest_menu
     item, qid, record = _target(state, pack, qid, origin, variant)
     events = _events(record, origin, item)
     feedback = any(event['kind'] in _FEEDBACK for event in events)
@@ -330,13 +357,15 @@ def _chapter(lib, course, stem, qid, origin, retest_menu, variant):
     query = urlencode({'exercise': qid, 'drill': 'retest' if origin else 'practice'})
     sources = ' '.join(_link(f'{reader}?{query}#p{page}', f'原文第 {page} 页') for page in dict.fromkeys(item['pages']))
     prompt, control = _question(item)
+    if item.get('curve') and origin:
+        prompt += delayed_drill.chart(item['curve'])
     fields = dict(course=course, stem=stem, qid=qid, origin=origin,
                   revision=_revision(course, stem, pack, state, record, qid, origin, item))
     hidden = ''.join(f'<input type="hidden" name="{key}" value="{_attr(value)}">' for key, value in fields.items())
     position = next(i for i, entry in enumerate(pack['items'], 1) if entry['id'] == qid)
     heading += f'<h3>{_esc(item["section"])} · {_esc(item["kind"])} · {position} / {len(pack["items"])}</h3>'
     if origin:
-        heading += '<p>重测</p>'
+        heading += '<p>延迟复测 · 变式题</p>'
     answer_label = '提交订正' if feedback else '提交答案'
     buttons = f'<button class="btn" type="submit" value="answer">{answer_label}</button>'
     if not feedback:
@@ -345,7 +374,8 @@ def _chapter(lib, course, stem, qid, origin, retest_menu, variant):
         buttons += '<button type="submit" value="reveal">查看答案</button>'
     elif not origin:
         last = pack['items'][-1]['id'] == qid
-        buttons += f'<button type="submit" value="next">{"结束本章" if last else "下一题"}</button>'
+        next_label = ('继续未做题' if _unfinished(pack, state) else '结束本章') if last else '下一题'
+        buttons += f'<button type="submit" value="next">{next_label}</button>'
     solution = ''
     if feedback:
         solution = f'<section><h2>参考答案</h2><p class="drill-copy">{_esc(item["answer"])}</p>'
@@ -364,10 +394,10 @@ def _chapter(lib, course, stem, qid, origin, retest_menu, variant):
             + solution + _history(events) + revisit + retest_menu + _SCRIPT)
 
 
-def render(lib, params: dict[str, str], *, retest_menu='', variant=None):
+def render(lib, params: dict[str, str]):
     course, stem, qid, origin = (params.get(key, '') for key in ('course', 'stem', 'qid', 'origin'))
     if course and stem:
-        content = _chapter(lib, course, stem, qid, origin, retest_menu, variant)
+        content = _chapter(lib, course, stem, qid, origin)
     else:
         content = _listing(lib, course)
     return ui.page('随时练', 'courses', '<article class="drill"><h1>随时练</h1>' + content + '</article>', css=_CSS)

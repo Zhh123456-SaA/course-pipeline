@@ -33,6 +33,7 @@ class ConceptSearchTests(unittest.TestCase):
                     self.assertIn(fragment, result)
                 self.assertNotIn('<script>unsafe()', result)
                 self.assertEqual(result, concept_search.render(lib, query))
+            self.assertEqual(concept_search.render(lib, '完全无匹配的ABC'), '')
             self.assertEqual(before, {p: p.read_bytes() for p in led.rglob('*.json')})
 
 

@@ -50,6 +50,28 @@ class DrillTests(unittest.TestCase):
         drill.act(self.lib,self.payload('next'))
         self.assertIn('解释协同转运。', self.page())
 
+    def test_starting_at_last_item_returns_to_unvisited_questions(self):
+        last = self.ids[-1]
+        drill.act(self.lib, self.payload('reveal', qid=last))
+        self.assertIn('继续未做题', self.page(qid=last))
+        drill.act(self.lib, self.payload('next', qid=last))
+        self.assertEqual(drill.progress(self.lib,self.course,self.stem,self.pack)['cursor'], self.ids[0])
+        self.assertIn('name="choice"', self.page())
+
+    def test_preview_of_worked_solution_is_recorded_once_and_keeps_current_position(self):
+        qid = self.ids[-1]
+        payload = dict(course=self.course, stem=self.stem, qid=qid, action='preview',
+                       version=E.pack_version(self.pack))
+        with self.assertRaises(ValueError):
+            drill.act(self.lib, dict(payload, version='old'))
+        for _ in range(2):
+            self.assertTrue(drill.act(self.lib, payload)['ok'])
+        state = drill.progress(self.lib,self.course,self.stem,self.pack)
+        self.assertEqual(state['cursor'], self.ids[0])
+        self.assertEqual([e['kind'] for e in state['records'][qid]['events']], ['reveal'])
+        drill.act(self.lib, self.payload('answer','梯度',qid=qid))
+        self.assertIn('订正', self.page(qid=qid))
+
     def test_hints_and_reveal_do_not_count_as_independent_answers(self):
         drill.act(self.lib,self.payload('hint'))
         drill.act(self.lib,self.payload('answer','B'))

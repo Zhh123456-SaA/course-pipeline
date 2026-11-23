@@ -223,4 +223,4 @@ def render(lib, query):
         _section('原文页', page_rows)
         + _section('章节题目', questions)
         + _section('我的提问', personal)
-    ) or '<p class="hint">未找到匹配的原文、题目或提问。</p>'
+    )

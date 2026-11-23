@@ -164,7 +164,7 @@ def start_import(lib: str, course: str, filename: str, raw: bytes, group: str) -
 
 
 def render_reader(lib: str, course: str, stem: str, lesson: str = '', *,
-                  exercise: str = '') -> str:
+                  exercise: str = '', drill_mode: str = '') -> str:
     import lesson_html
     import study
     root, rec, data = source(lib, course, stem)
@@ -191,7 +191,7 @@ def render_reader(lib: str, course: str, stem: str, lesson: str = '', *,
     course_url = '/_c/' + quote(course, safe='') + '/' + quote(group, safe='')
     return lesson_html.build_survey(course, {'id': stem, 'label': stem}, pages,
                                     html_name=stem, lesson_id=lesson, course_url=course_url,
-                                    related_links=exercises.reader_nav(lib, course, stem, exercise))
+                                    related_links=exercises.reader_nav(lib, course, stem, exercise, drill_mode))
 
 
 def page_context(lib: str, payload: dict) -> tuple[Path, str, int, dict]:

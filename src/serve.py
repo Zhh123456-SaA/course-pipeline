@@ -1044,7 +1044,8 @@ class Handler(BaseHTTPRequestHandler):
                 try:
                     body = selfstudy.render_reader(self.library_root, *reader.groups(),
                                                    lesson=(q.get('lesson') or [''])[0],
-                                                   exercise=(q.get('exercise') or [''])[0])
+                                                   exercise=(q.get('exercise') or [''])[0],
+                                                   drill_mode=(q.get('drill') or [''])[0])
                 except ValueError as exc:
                     return self._json({'ok': False, 'msg': str(exc)}, 400)
                 return self._send(200, body.encode('utf-8'), 'text/html; charset=utf-8')

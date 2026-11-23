@@ -1218,7 +1218,7 @@ def render_courses(d: dict, filt: str = "", query: str = "", *,
     out = ['<div class="directory-head"><h1>课程库</h1>%s</div>' % selfstudy_ui.import_link(),
            ui.section_nav("courses"), _issues_html(d), search, '<div class="chips">' + "".join(chips) + '</div>']
     if q:
-        summary = f'{counts[filt]} 门课程'
+        summary = '知识点搜索结果' if concept_html and not counts[filt] else f'{counts[filt]} 门课程'
         if matched_materials:
             summary += f' · {matched_materials} 份课件'
         out.append('<p>“%s” · %s　<a href="%s">清除搜索</a></p>' % (ui.esc(q), summary, query_url(filt)))

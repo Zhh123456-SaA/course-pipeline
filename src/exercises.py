@@ -5,13 +5,63 @@ import re
 import threading
 from urllib.parse import quote, urlencode
 
-from ledger import atomic_write_json, load_json
+from ledger import atomic_write_json, dumps, load_json, sha256_bytes
 import selfstudy
 import ui
 import exercise_marks
 
 LOCK = threading.RLock()
 ID = re.compile(r'[A-Za-z0-9_-]{1,64}\Z')
+
+
+def pack_version(pack):
+    return sha256_bytes(dumps(pack).encode('utf-8'))
+
+
+_ANSWER_PREVIEW = """
+<script>
+(() => {
+  const info = document.getElementById('exercise-preview-status');
+  const pending = new WeakMap();
+  const saved = new WeakSet();
+  function record(row) {
+    if (saved.has(row)) return Promise.resolve(true);
+    if (pending.has(row)) return pending.get(row);
+    const url = new URL(row.querySelector('.exercise-practice').href);
+    const payload = Object.fromEntries(url.searchParams);
+    Object.assign(payload, {action: 'preview', version: info.dataset.version});
+    const request = fetch('/api/drill', {method:'POST', keepalive:true,
+      headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)})
+      .then(async response => {
+        if (!response.ok || !(await response.json()).ok) throw Error();
+        saved.add(row);
+        info.textContent = '';
+        return true;
+      }).catch(() => {
+        info.textContent = '查看详解的记录未保存。点击本题的“练本题”可重试。';
+        return false;
+      }).finally(() => pending.delete(row));
+    pending.set(row, request);
+    return request;
+  }
+  document.addEventListener('toggle', event => {
+    const detail = event.target;
+    if (detail.matches('.exercise-answer') && detail.open) {
+      const row = detail.closest('.exercise-row');
+      row.dataset.previewed = 'true';
+      record(row);
+    }
+  }, true);
+  document.addEventListener('click', async event => {
+    const link = event.target.closest('.exercise-practice');
+    if (!link) return;
+    const row = link.closest('.exercise-row');
+    if ((!row.dataset.previewed && !row.querySelector('.exercise-answer').open) || saved.has(row)) return;
+    event.preventDefault();
+    if (await record(row)) location.assign(link.href);
+  });
+})();
+</script>"""
 
 
 def url(course, stem, focus=''):
@@ -117,7 +167,7 @@ def summary(lib, course):
     return result
 
 
-def reader_nav(lib, course, stem, exercise=''):
+def reader_nav(lib, course, stem, exercise='', drill_mode=''):
     try:
         pack = load_pack(lib, course, stem)
     except (ValueError, OSError, TypeError, KeyError):
@@ -126,7 +176,11 @@ def reader_nav(lib, course, stem, exercise=''):
         return ''
     out = '<a class="exercise-entry" href="%s">配套习题 · %d题</a>' % (ui.esc(url(course, stem)), len(pack['items']))
     if any(q['id'] == exercise for q in pack['items']):
-        out += '<a class="exercise-return" href="%s">返回本题</a>' % ui.esc(url(course, stem, exercise))
+        target = url(course, stem, exercise)
+        if drill_mode in ('practice','retest'):
+            target = '/_drill?' + urlencode({'course':course,'stem':stem,'qid':exercise,
+                                               'origin':exercise if drill_mode=='retest' else ''})
+        out += '<a class="exercise-return" href="%s">返回本题</a>' % ui.esc(target)
     return out
 
 
@@ -194,8 +248,11 @@ def render_page(lib, course, stem, *, section='', kind='', query='', focus='', r
         for page in q['pages']:
             link = selfstudy.reader_url(course, stem) + '?' + urlencode({'exercise': q['id']}) + '#p' + str(page)
             body.append('<a class="exercise-page" href="%s">P%d</a>' % (ui.esc(link), page))
+        practice_link = '/_drill?' + urlencode({'course':course, 'stem':stem, 'qid':q['id']})
+        body.append('<a class="exercise-practice" href="%s">练本题</a>' % ui.esc(practice_link))
         body += ['</div><details class="exercise-answer"><summary>查看答案与详解</summary><p class="exercise-text">%s</p>' % ui.esc(q['answer']),
             '<details class="exercise-reference"><summary>对照原参考答案（可能有误，请结合详解核对）</summary><p class="exercise-text">%s</p></details></details>' % ui.esc(q.get('reference', '')),
             exercise_marks.row(q['id'], marks.get(q['id'], '')), '</article>']
-    body.append(exercise_marks.SCRIPT)
+    body.append('<p id="exercise-preview-status" role="status" data-version="%s"></p>' % pack_version(pack))
+    body.append(_ANSWER_PREVIEW + exercise_marks.SCRIPT)
     return ui.page(pack['title'], 'courses', ''.join(body), css=CSS + exercise_marks.CSS, crumb=pack['title'])
