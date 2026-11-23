@@ -478,10 +478,12 @@ def course_stats(library_root: str, course: str) -> dict:
     }
     pack_answers = {}
     if pack:
+        from pack_evidence import latest
         kind = "pack"
         meta.update(title=pack["course"]["title"], subject=pack["course"]["subject"])
         units = [{"id": u["id"], "label": u["title"]} for u in pack["units"]]
-        pack_answers = _load(os.path.join(led, "coursepack_answers.json"))
+        saved_answers = _load(os.path.join(led, "coursepack_answers.json"))
+        pack_answers = {key: value for key,value in saved_answers.items() if latest(value)}
 
     return {
         "name": course,

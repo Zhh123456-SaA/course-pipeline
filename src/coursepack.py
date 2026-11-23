@@ -264,6 +264,7 @@ def grade(q, reply):
 
 
 def answer(lib, data):
+    import pack_evidence
     title, uid = data["course"], data.get("unit") or ""
     pack = load(lib, title)
     pool = questions(unit_of(pack, uid)) if uid else pack["diagnostic"]["items"]
@@ -271,14 +272,24 @@ def answer(lib, data):
     if not q:
         raise ValueError("该单元没有这道题")
     reply = data.get("reply")
-    result = grade(q, reply)
+    action = data.get("action", "answer")
+    if action not in ("answer", "hint"):
+        raise ValueError("无效的作答操作")
+    result = (grade(q, reply) if action == "answer" else
+              {"correct": None, "feedback": pack_evidence.hint_text(q)})
     path = str(course_dir(lib, title) / ".ledger" / "coursepack_answers.json")
     with LOCK:
         saved = load_json(path, {})
-        if saved.get(q["id"]) != reply:
-            saved[q["id"]] = reply
+        previous = saved.get(q["id"])
+        record = pack_evidence.record(previous, action, reply or [], result["correct"])
+        revision = len(pack_evidence.events(previous))
+        if "revision" in data and data["revision"] != revision and record != previous:
+            raise ValueError("这道题已有新的作答，请刷新后核对记录")
+        if record != previous:
+            saved[q["id"]] = record
             atomic_write_json(path, saved)
-    return dict(result, ok=True)
+        return dict(result, ok=True, history=pack_evidence.history_html(record),
+                    revision=len(pack_evidence.events(record)))
 
 
 def python_blocks(unit):

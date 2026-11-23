@@ -105,8 +105,10 @@ def _reference(lib, ref):
 
 
 def _quiz(q, saved):
+    import pack_evidence
     qid = q["id"]
-    selected = saved.get(qid) or []
+    record = saved.get(qid)
+    selected = pack_evidence.latest(record)
     if q["type"] in ("short_answer", "fill_blank"):
         value = e(selected[0]) if selected else ""
         field = (f'<textarea name="answer" aria-label="你的答案" rows="2" required>{value}</textarea>'
@@ -121,25 +123,38 @@ def _quiz(q, saved):
         g = cp.grade(q, selected)
         prefix = "对照评分要点" if g["correct"] is None else "答对了" if g["correct"] else "再看一看"
         feedback = prefix + " · " + g["feedback"]
-    return (f'<form class="q" id="q-{e(qid)}" data-q="{e(qid)}"><fieldset><legend>{e(q["stem"])}</legend>'
-            f'{field}</fieldset><button class="btn ghost">检查答案</button>'
-            f'<p class="feedback" role="status">{e(feedback)}</p></form>')
+    if record and not selected:
+        feedback = pack_evidence.hint_text(q)
+    revision = len(pack_evidence.events(record))
+    return (f'<form class="q" id="q-{e(qid)}" data-q="{e(qid)}" data-revision="{revision}">'
+            f'<fieldset><legend>{e(q["stem"])}</legend>{field}</fieldset>'
+            '<button class="btn ghost" value="answer">检查答案</button> '
+            '<button class="btn ghost" value="hint" formnovalidate>给我提示</button>'
+            f'<p class="feedback" role="status">{e(feedback)}</p>'
+            f'<div class="attempt-history">{pack_evidence.history_html(record)}</div></form>')
 
 
 JS = r"""
 document.querySelectorAll('.pack .q').forEach(form => form.addEventListener('submit', async ev => {
   ev.preventDefault();
-  const pack = form.closest('.pack'), status = form.querySelector('[role=status]'), button = form.querySelector('button');
+  const pack = form.closest('.pack'), status = form.querySelector('[role=status]');
+  const buttons = form.querySelectorAll('button'), action = ev.submitter?.value || 'answer';
   const reply = new FormData(form).getAll('answer');
-  if (!reply.length) {status.textContent = '请先作答'; return;}
-  button.disabled = true;
+  if (action === 'answer' && !reply.length) {status.textContent = '请先作答'; return;}
+  buttons.forEach(b=>b.disabled=true);
   try {
     const res = await fetch('/api/pack-answer', {method:'POST', headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({course:pack.dataset.course,unit:pack.dataset.unit,qid:form.dataset.q,reply})});
+      body:JSON.stringify({course:pack.dataset.course,unit:pack.dataset.unit,qid:form.dataset.q,
+                           action,revision:Number(form.dataset.revision),reply})});
     const j = await res.json();
     if (!j.ok) throw Error(j.msg);
-    status.textContent = (j.correct === null ? '对照评分要点' : j.correct ? '答对了' : '再看一看') + ' · ' + j.feedback;
-  } catch(err) { status.textContent = err.message; } finally { button.disabled = false; }
+    status.textContent = action === 'hint' ? j.feedback :
+      (j.correct === null ? '对照评分要点' : j.correct ? '答对了' : '再看一看') + ' · ' + j.feedback;
+    form.dataset.revision = j.revision;
+    form.querySelector('.attempt-history').innerHTML = j.history;
+    const path = document.getElementById('diagnostic-path');
+    if(path && typeof j.path_html === 'string') path.innerHTML = j.path_html;
+  } catch(err) { status.textContent = err.message; } finally {buttons.forEach(b=>b.disabled=false);}
 }));
 const saveLab=document.getElementById('save-lab');
 if(saveLab) saveLab.onclick=async()=>{
