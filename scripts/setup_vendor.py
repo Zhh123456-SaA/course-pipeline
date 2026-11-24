@@ -46,6 +46,11 @@ WANT = [
     ("python-pptx", ["py3-none-any"]),
     ("XlsxWriter", ["py3-none-any"]),
     ("typing-extensions", ["py3-none-any"]),
+    ("genanki", ["py3-none-any"]),
+    ("chevron", ["py3-none-any", "py2.py3-none-any"]),
+    ("cached-property", ["py3-none-any", "py2.py3-none-any"]),
+    ("frozendict", ["py3-none-any"]),
+    ("pyyaml", [f"cp{sys.version_info.major}{sys.version_info.minor}-cp{sys.version_info.major}{sys.version_info.minor}-win_amd64"]),
 ]
 
 

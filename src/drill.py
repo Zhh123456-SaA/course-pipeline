@@ -428,5 +428,5 @@ def render(lib, params: dict[str, str]):
             content = (drill_revisions.panel(lib, course, stem, params, _state, _versions(_path(lib, course)), _history)
                        if 'versions' in params else _chapter(lib, course, stem, qid, origin))
     else:
-        content = _listing(lib, course)
+        content = '<p><a href="/_figure">原图识图</a></p>' + _listing(lib, course)
     return ui.page('随时练', 'courses', '<article class="drill"><h1>随时练</h1>' + content + '</article>', css=_CSS)

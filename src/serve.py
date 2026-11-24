@@ -798,11 +798,13 @@ class Handler(BaseHTTPRequestHandler):
         pass          # 静音默认请求日志（太吵）
 
     # ---- 通用 ----
-    def _send(self, code: int, body: bytes, ctype: str) -> None:
+    def _send(self, code: int, body: bytes, ctype: str, *, filename: str = '') -> None:
         try:
             self.send_response(code)
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(body)))
+            if filename:
+                self.send_header("Content-Disposition", "attachment; filename*=UTF-8''" + urllib.parse.quote(filename, safe=''))
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
             self.wfile.write(body)
@@ -983,6 +985,22 @@ class Handler(BaseHTTPRequestHandler):
         parsed = urllib.parse.urlparse(self.path)
         path = urllib.parse.unquote(parsed.path)
         try:
+            if path in ('/_figure', '/_figure/image.png', '/_figure/quiz.apkg'):
+                import figure_quiz
+                params = {k:v[0] for k,v in urllib.parse.parse_qs(parsed.query).items()}
+                try:
+                    if path == '/_figure':
+                        body = figure_quiz.render(self.library_root, params)
+                        return self._send(200, body.encode('utf-8'), 'text/html; charset=utf-8')
+                    export = path.endswith('.apkg')
+                    data = figure_quiz.download(self.library_root, params, export=export)
+                    return self._send(200, data, 'application/octet-stream' if export else 'image/png',
+                                      filename='原图识图-'+str(params.get('id',''))+'.apkg' if export else '')
+                except (ValueError, OSError, ImportError) as exc:
+                    message = ('Anki 导出组件未安装，请运行程序的 scripts/setup_vendor.py。'
+                               if isinstance(exc, ImportError) else str(exc))
+                    body = ui.page('原图识图', 'courses', '<p>'+ui.esc(message)+'</p><a href="/_figure">选择课件</a>')
+                    return self._send(404, body.encode('utf-8'), 'text/html; charset=utf-8')
             if path == '/_drill/pack.json':
                 query = urllib.parse.parse_qs(parsed.query)
                 try:
@@ -1252,7 +1270,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:  # noqa: N802
         path = urllib.parse.urlparse(self.path).path
-        if path in ('/api/exercise-mark', '/api/drill', '/api/drill-update'):
+        if path in ('/api/exercise-mark', '/api/drill', '/api/drill-update', '/api/figure-quiz'):
             origin = self.headers.get('Origin')
             if ((origin and urllib.parse.urlsplit(origin).netloc != self.headers.get('Host'))
                     or self.headers.get('Sec-Fetch-Site') == 'cross-site'
@@ -1268,6 +1286,9 @@ class Handler(BaseHTTPRequestHandler):
                 if path == '/api/drill':
                     import drill
                     return self._json(drill.act(self.library_root, mark))
+                if path == '/api/figure-quiz':
+                    import figure_quiz
+                    return self._json(figure_quiz.act(self.library_root, mark))
                 if path == '/api/drill-update':
                     return self._json(exercises.publish_revision(self.library_root, mark.get('course'),
                                       mark.get('stem'), mark.get('pack'), mark.get('expected')))
