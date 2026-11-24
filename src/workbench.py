@@ -28,6 +28,7 @@ import selfstudy
 import exercises
 import chapter_materials
 import chapter_evidence
+import exercise_versions
 import extsources
 import mistakes
 import selfstudy_ui
@@ -341,6 +342,9 @@ def course_stats(library_root: str, course: str) -> dict:
 
     # ---- 课件行：账本字段 + 每课件痕迹 --------------------------------------
     src_recs = src.get("sources") or {}
+    pair = exercise_versions.match(library_root, course, exercise_versions.V4, src_recs)
+    if pair and pair.original in exercise_sets and pair.current not in exercise_sets:
+        exercise_sets[pair.current] = dict(exercise_sets[pair.original], linked_version=True)
     lessons = _lessons_of(cdir)
     by_stem: dict[str, list[dict]] = {}
     loose: list[dict] = []
@@ -355,7 +359,6 @@ def course_stats(library_root: str, course: str) -> dict:
     kcs_by_stem = {str(c.get("id")): c for c in (kcs.get("chapters") or [])
                    if isinstance(c, dict)}
     config = catalog.load_config(library_root)
-    chapter_stems = {chapter_materials.UPPER, chapter_materials.LOWER}
 
     rows: list[dict] = []
     for stem in sorted(src_recs):
@@ -400,9 +403,10 @@ def course_stats(library_root: str, course: str) -> dict:
             "exercises": exercise_sets.get(stem, {}),
             "url": courseware_url(course, course_name, stem),
         }
-        if course == chapter_materials.SUBJECT and stem in chapter_stems:
+        if course == chapter_materials.SUBJECT and stem in chapter_materials.TITLES:
             row["chapter_materials"] = chapter_materials.links(library_root, course, stem, src_recs)
             row["chapter_evidence"] = chapter_evidence.render(course, stem, rec)
+            row["chapter_title"] = chapter_materials.TITLES[stem]
         static = next((one for one in row["lessons"] if one["mode"] == "survey"), None)
         if os.path.isfile(os.path.join(led, "pages", stem + ".json")):
             row["readable_url"] = row["reader_url"]
@@ -1110,10 +1114,11 @@ def render_courseware(c: dict, group_name: str, stem: str, *,
     if row is None:
         raise KeyError("找不到这份课件")
     read_url = row.get("readable_url") or ""
+    title = row.get('chapter_title', stem)
     out = ['<div class="crumbline"><a href="/_c">课程库</a> / <a href="%s">%s</a> / '
            '<a href="%s">%s</a></div>'
            % (subject_url(c["name"]), ui.esc(c["name"]), course_group_url(c["name"], group_name),
-              ui.esc(group_name)), '<h1>%s</h1>' % ui.esc(stem),
+              ui.esc(group_name)), '<h1>%s</h1>' % ui.esc(title),
            '<p class="lead">%d 页</p><div class="actions">' % row["pages"]]
     if read_url:
         out.append('<a class="btn" href="%s">阅读课件</a>' % ui.esc(read_url))
@@ -1125,6 +1130,8 @@ def render_courseware(c: dict, group_name: str, stem: str, *,
         out.append('<a class="btn ghost exercise-entry" href="%s">配套习题 · %d 题 →</a>'
                    % (ui.esc(exercise["url"]), exercise["count"]))
     out.append('</div>')
+    if exercise.get('linked_version'):
+        out.append(f'<p class="hint">{exercise_versions.DESCRIPTION}</p>')
     out.append(chapter_materials.render(row.get('chapter_materials')))
     out.append(row.get('chapter_evidence') or '')
     if row.get("lessons"):
@@ -1134,7 +1141,7 @@ def render_courseware(c: dict, group_name: str, stem: str, *,
                '<p class="hint">笔记 %d 页 · 批注 %d 条 · 卡片 %d 张 · 错题 %d 条</p></details>'
                % (_progress_or_start(row["trace_pages"], row["pages"]), ui.note_progress(),
                   row.get("notes", 0), row.get("annotations", 0), row.get("cards", 0), row.get("mistakes", 0)))
-    return ui.page(stem, "courses", "".join(out), crumb=stem, engine_ok=engine_ok)
+    return ui.page(title, "courses", "".join(out), crumb=title, engine_ok=engine_ok)
 
 
 def render_course(c: dict, *, engine_ok: bool | None = None) -> str:

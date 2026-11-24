@@ -9,6 +9,7 @@ from ledger import atomic_write_json, dumps, load_json, sha256_bytes
 import selfstudy
 import ui
 import exercise_marks
+import exercise_versions
 
 LOCK = threading.RLock()
 ID = re.compile(r'[A-Za-z0-9_-]{1,64}\Z')
@@ -167,21 +168,45 @@ def summary(lib, course):
     return result
 
 
-def reader_nav(lib, course, stem, exercise='', drill_mode=''):
+def reader_nav(lib, course, stem, exercise='', drill_mode='', exercise_from=''):
+    pair = exercise_versions.match(lib, course, stem)
+    original = (pair.original if pair and stem == pair.current and exercise_from == pair.original
+                else stem)
     try:
-        pack = load_pack(lib, course, stem)
+        pack = load_pack(lib, course, original)
+        if pack is None and original == stem and pair and stem == pair.current:
+            original = pair.original
+            pack = load_pack(lib, course, original)
     except (ValueError, OSError, TypeError, KeyError):
         return ''
     if not pack:
         return ''
-    out = '<a class="exercise-entry" href="%s">配套习题 · %d题</a>' % (ui.esc(url(course, stem)), len(pack['items']))
+    label = '配套习题（题库原属 V3）' if original != stem else '配套习题'
+    out = '<a class="exercise-entry" href="%s">%s · %d题</a>' % (
+        ui.esc(url(course, original)), label, len(pack['items']))
     if any(q['id'] == exercise for q in pack['items']):
-        target = url(course, stem, exercise)
+        target = url(course, original, exercise)
         if drill_mode in ('practice','retest'):
-            target = '/_drill?' + urlencode({'course':course,'stem':stem,'qid':exercise,
+            target = '/_drill?' + urlencode({'course':course,'stem':original,'qid':exercise,
                                                'origin':exercise if drill_mode=='retest' else ''})
         out += '<a class="exercise-return" href="%s">返回本题</a>' % ui.esc(target)
     return out
+
+
+def page_links(course, stem, question, pages, pair=None, drill_mode=''):
+    params = {'exercise': question}
+    if drill_mode:
+        params['drill'] = drill_mode
+    original = selfstudy.reader_url(course, stem) + '?' + urlencode(params)
+    for page in dict.fromkeys(pages):
+        label = f'原文第 {page} 页' if drill_mode else f'P{page}'
+        if course == exercise_versions.SUBJECT and stem == exercise_versions.V3:
+            label = 'V3 ' + label
+        yield f'{original}#p{page}', label
+        related = pair.related_reader(course, page, question, drill_mode) if pair else None
+        if related:
+            address, mapped = related
+            yield address, f'V4 第 {mapped} 页'
 
 
 CSS = '''
@@ -206,6 +231,7 @@ def render_page(lib, course, stem, *, section='', kind='', query='', focus='', r
     if not pack:
         raise ValueError('这份课件尚未导入配套习题')
     _root, record, _pages = selfstudy.source(lib, course, stem)
+    pair = exercise_versions.match(lib, course, stem)
     base = url(course, stem)
     items = pack['items']
     marks = exercise_marks.load(lib, course, stem)
@@ -219,6 +245,7 @@ def render_page(lib, course, stem, *, section='', kind='', query='', focus='', r
     quote_course = '/_c/' + quote(course, safe='') + '/' + quote(record.get('group') or course, safe='')
     body = ['<div class="crumbline"><a href="/">书架</a> / <a href="%s">%s</a> / 配套习题</div>' % (quote_course, ui.esc(record.get('group') or course)),
         '<h1>%s</h1><p class="lead">先作答，再对照详解。点“不熟悉”留到下轮复习；再点已选标记可撤销。</p>' % ui.esc(pack['title']),
+        f'<p>{exercise_versions.DESCRIPTION}</p>' if pair else '',
         '<details class="hint exercise-provenance"><summary>题库来源与说明</summary><p>%s</p></details>' % ui.esc(pack['provenance']),
         '<div class="actions"><a class="btn ghost" href="%s">打开课件</a><a class="btn ghost" href="%s">返回课程</a></div>' % (selfstudy.reader_url(course, stem), quote_course),
         exercise_marks.bar(base, course, stem, review, marks, items, {'section':section, 'kind':kind, 'q':query}),
@@ -245,9 +272,8 @@ def render_page(lib, course, stem, *, section='', kind='', query='', focus='', r
         text = text.lstrip()
         body += ['<article class="exercise-row" id="q%s"><div class="exercise-meta">%s · %s %d</div><p class="exercise-stem exercise-text">%s</p>' % (q['id'], ui.esc(q['section']), ui.esc(q['kind']), q['number'], ui.esc(text)),
             '<div class="exercise-links"><span>回看课件</span>']
-        for page in q['pages']:
-            link = selfstudy.reader_url(course, stem) + '?' + urlencode({'exercise': q['id']}) + '#p' + str(page)
-            body.append('<a class="exercise-page" href="%s">P%d</a>' % (ui.esc(link), page))
+        for link, label in page_links(course, stem, q['id'], q['pages'], pair):
+            body.append('<a class="exercise-page" href="%s">%s</a>' % (ui.esc(link), ui.esc(label)))
         practice_link = '/_drill?' + urlencode({'course':course, 'stem':stem, 'qid':q['id']})
         body.append('<a class="exercise-practice" href="%s">练本题</a>' % ui.esc(practice_link))
         body += ['</div><details class="exercise-answer"><summary>查看答案与详解</summary><p class="exercise-text">%s</p>' % ui.esc(q['answer']),

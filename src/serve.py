@@ -1062,7 +1062,8 @@ class Handler(BaseHTTPRequestHandler):
                                                    lesson=(q.get('lesson') or [''])[0],
                                                    exercise=(q.get('exercise') or [''])[0],
                                                    drill_mode=(q.get('drill') or [''])[0],
-                                                   source_sha256=(q.get('source_sha256') or [''])[0])
+                                                   source_sha256=(q.get('source_sha256') or [''])[0],
+                                                   exercise_from=(q.get('exercise_from') or [''])[0])
                 except ValueError as exc:
                     return self._json({'ok': False, 'msg': str(exc)}, 400)
                 return self._send(200, body.encode('utf-8'), 'text/html; charset=utf-8')

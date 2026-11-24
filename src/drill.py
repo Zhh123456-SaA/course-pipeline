@@ -6,6 +6,7 @@ from threading import RLock
 from urllib.parse import urlencode
 
 import exercises
+import exercise_versions
 import delayed_drill
 import ledger
 import selfstudy
@@ -341,6 +342,9 @@ def _chapter(lib, course, stem, qid, origin):
         nav += _link(_url(course, stem), '返回本章练习')
     nav += '</nav>'
     heading = nav + f'<h2>{_esc(pack["title"])}</h2>'
+    pair = exercise_versions.match(lib, course, stem)
+    if pair:
+        heading += f'<p class="hint">{exercise_versions.DESCRIPTION}</p>'
     if not pack['items']:
         return heading + '<p>本章暂无题目。</p>' + retest_menu
     if state['finished'] and not qid and not origin:
@@ -353,9 +357,8 @@ def _chapter(lib, course, stem, qid, origin):
     item, qid, record = _target(state, pack, qid, origin, variant)
     events = _events(record, origin, item)
     feedback = any(event['kind'] in _FEEDBACK for event in events)
-    reader = selfstudy.reader_url(course, stem)
-    query = urlencode({'exercise': qid, 'drill': 'retest' if origin else 'practice'})
-    sources = ' '.join(_link(f'{reader}?{query}#p{page}', f'原文第 {page} 页') for page in dict.fromkeys(item['pages']))
+    sources = ' '.join(_link(address, label) for address, label in exercises.page_links(
+        course, stem, qid, item['pages'], pair, 'retest' if origin else 'practice'))
     prompt, control = _question(item)
     if item.get('curve') and origin:
         prompt += delayed_drill.chart(item['curve'])

@@ -1,7 +1,6 @@
 """Curated chapter links to existing lecture and study materials."""
 from urllib.parse import urlencode
 
-import handouts_ui
 import selfstudy
 import ui
 import video_materials
@@ -11,6 +10,10 @@ SUBJECT = '生物'
 COURSE = '细胞生物学导论'
 UPPER = '第10章_细胞分裂与细胞周期_(上)'
 LOWER = '第10章_细胞分裂与细胞周期（下）'
+TITLES = {
+    UPPER: '第 10 章 细胞分裂与细胞周期（上）',
+    LOWER: '第 10 章 细胞分裂与细胞周期（下）',
+}
 _FILES = {
     'cell-cycle-illustrated': (
         '初学图文讲义', '第10章_细胞分裂与细胞周期（上）.pdf', 'application/pdf'),
@@ -50,6 +53,7 @@ def route(handler, key):
 def links(lib, subject, stem, sources):
     if subject != SUBJECT or stem not in (UPPER, LOWER):
         return []
+    import handouts_ui
     result = []
     for other, label in [(UPPER, '老师课件（上）'), (LOWER, '老师课件（下）')]:
         if other != stem and other in sources:
