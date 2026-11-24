@@ -26,6 +26,7 @@ import coursepack
 import desk_home
 import selfstudy
 import exercises
+import chapter_materials
 import extsources
 import mistakes
 import selfstudy_ui
@@ -353,6 +354,7 @@ def course_stats(library_root: str, course: str) -> dict:
     kcs_by_stem = {str(c.get("id")): c for c in (kcs.get("chapters") or [])
                    if isinstance(c, dict)}
     config = catalog.load_config(library_root)
+    chapter_stems = {chapter_materials.UPPER, chapter_materials.LOWER}
 
     rows: list[dict] = []
     for stem in sorted(src_recs):
@@ -397,6 +399,8 @@ def course_stats(library_root: str, course: str) -> dict:
             "exercises": exercise_sets.get(stem, {}),
             "url": courseware_url(course, course_name, stem),
         }
+        if course == chapter_materials.SUBJECT and stem in chapter_stems:
+            row["chapter_materials"] = chapter_materials.links(library_root, course, stem, src_recs)
         static = next((one for one in row["lessons"] if one["mode"] == "survey"), None)
         if os.path.isfile(os.path.join(led, "pages", stem + ".json")):
             row["readable_url"] = row["reader_url"]
@@ -1046,7 +1050,8 @@ def _cw_card(row: dict, *, show_exercises: bool = True) -> str:
         links.append('<a class="exercise-entry" href="%s" aria-label="%s · %d 题">配套习题 · %d 题</a>'
                      % (ui.esc(exercise["url"]), label, exercise["count"], exercise["count"]))
     if row.get("readable_url"):
-        links.append(f'<a href="{detail}">课件详情</a>')
+        label = '课件详情与章节资料' if row.get('chapter_materials') else '课件详情'
+        links.append(f'<a href="{detail}">{label}</a>')
         action = "阅读 →"
     else:
         action = "查看资料 →"
@@ -1118,6 +1123,7 @@ def render_courseware(c: dict, group_name: str, stem: str, *,
         out.append('<a class="btn ghost exercise-entry" href="%s">配套习题 · %d 题 →</a>'
                    % (ui.esc(exercise["url"]), exercise["count"]))
     out.append('</div>')
+    out.append(chapter_materials.render(row.get('chapter_materials')))
     if row.get("lessons"):
         out.append('<details class="fold"><summary>其他课页与学习方式</summary>'
                    + _lesson_rows(c["name"], row["lessons"]) + '</details>')

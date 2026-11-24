@@ -293,7 +293,7 @@ def send_asset(handler, lib, query, *, frame=False):
     return send_file(handler, path, mime)
 
 
-def send_file(handler, path, mime):
+def send_file(handler, path, mime, *, extra_headers=None):
     """Stream an already resolved local asset, including browser Range requests."""
     size = path.stat().st_size
     start, end, status = 0, size - 1, 200
@@ -322,6 +322,8 @@ def send_file(handler, path, mime):
     handler.send_response(status)
     for key, value in [('Content-Type', mime), ('Content-Length', str(end - start + 1)),
                        ('Accept-Ranges', 'bytes'), ('Cache-Control', 'no-store'), ('X-Content-Type-Options', 'nosniff')]:
+        handler.send_header(key, value)
+    for key, value in (extra_headers or {}).items():
         handler.send_header(key, value)
     if status == 206:
         handler.send_header('Content-Range', f'bytes {start}-{end}/{size}')

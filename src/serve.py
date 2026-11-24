@@ -83,6 +83,7 @@ from ledger import content_hash, sha256_file
 import mistakes
 import mistakes_html
 import handouts_ui
+import chapter_materials
 import reconcile
 import study
 import targets
@@ -982,6 +983,9 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, body.encode('utf-8'), 'text/html; charset=utf-8')
             if path == '/_handouts':
                 return handouts_ui.route(self, urllib.parse.parse_qs(parsed.query))
+            if path == '/_chapter-material':
+                key = (urllib.parse.parse_qs(parsed.query).get('id') or [''])[0]
+                return chapter_materials.route(self, key)
             if chatgpt_chat.route(self, 'GET', path, urllib.parse.parse_qs(parsed.query)):
                 return
             if practice.route(self, 'GET', path, urllib.parse.parse_qs(parsed.query)):
