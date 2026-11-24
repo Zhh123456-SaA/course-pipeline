@@ -2,18 +2,19 @@ from datetime import datetime
 from pathlib import Path
 import json
 import re
-from threading import RLock
 from urllib.parse import urlencode
 
 import exercises
 import exercise_versions
 import delayed_drill
+import drill_inheritance
+import drill_revisions
 import ledger
 import selfstudy
 import ui
 
 
-_LOCK = RLock()
+_LOCK = exercises.LOCK
 _OPTION = re.compile(r'([A-H])(?:[.．、]|(?=[ \t　]+\S))')
 _EVENTS = {'hint': '提示', 'first': '首次作答', 'assisted': '提示后作答',
            'correction': '订正', 'reveal': '查看答案'}
@@ -104,16 +105,35 @@ def _versions(path):
     return ledger.load_json(path) if path.exists() else {}
 
 
-def _state(versions, course, stem, pack):
-    return versions.setdefault(exercises.pack_version(pack), {
+def _blank(pack):
+    return {
         'cursor': pack['items'][0]['id'] if pack['items'] else '',
         'finished': False, 'revision': 0, 'records': {}, 'retests': {},
-    })
+    }
+
+
+def _state(versions, course, stem, pack, prior=()):
+    key = exercises.edition_key(pack, len(prior))
+    if key not in versions:
+        state = _blank(pack)
+        if prior:
+            lineage = [*prior, pack]
+            for i in range(len(prior)-1, -1, -1):
+                old_key = exercises.edition_key(lineage[i], i)
+                if old_key in versions:
+                    state = versions[old_key]
+                    for old, current in zip(lineage[i:], lineage[i+1:]):
+                        state = drill_inheritance.inherit(old, current, state, _correct)
+                    break
+        versions[key] = state
+    versions[key]['edition'] = key
+    return versions[key]
 
 
 def progress(lib, course, stem, pack):
     with _LOCK:
-        return _state(_versions(_path(lib, course)), course, stem, pack)
+        return _state(_versions(_path(lib, course)), course, stem, pack,
+                      exercises.prior_packs(lib, course, stem))
 
 
 def _target(state, pack, qid, origin, variant):
@@ -134,7 +154,7 @@ def _target(state, pack, qid, origin, variant):
 
 def _revision(course, stem, pack, state, record, qid, origin, item):
     generation = record.get('revision', 0) if origin else state['revision']
-    return json.dumps([exercises.pack_version(pack), qid, origin, item['id'], generation],
+    return json.dumps([state['edition'], qid, origin, item['id'], generation],
                       ensure_ascii=False, separators=(',', ':'))
 
 
@@ -203,11 +223,11 @@ def act(lib, payload):
             raise ValueError('这份课件尚无题集')
         path = _path(lib, course)
         versions = _versions(path)
-        state = _state(versions, course, stem, pack)
+        state = _state(versions, course, stem, pack, exercises.prior_packs(lib, course, stem))
         variant = delayed_drill.variant(pack, state, origin) if origin else None
         item, qid, record = _target(state, pack, qid, origin, variant)
         if action == 'preview':
-            if origin or payload.get('version') != exercises.pack_version(pack):
+            if origin or payload.get('version') != state['edition']:
                 raise ValueError('题集已更新，请刷新后重试。')
             if not any(event['kind'] in _FEEDBACK for event in record['events']):
                 record['events'].append({'kind': 'reveal', 'at': datetime.now().isoformat(timespec='seconds'),
@@ -342,6 +362,8 @@ def _chapter(lib, course, stem, qid, origin):
         nav += _link(_url(course, stem), '返回本章练习')
     nav += '</nav>'
     heading = nav + f'<h2>{_esc(pack["title"])}</h2>'
+    if not origin:
+        heading += _link(drill_revisions.url(course, stem), '题库版本与作答历史')
     pair = exercise_versions.match(lib, course, stem)
     if pair:
         heading += f'<p class="hint">{exercise_versions.DESCRIPTION}</p>'
@@ -394,13 +416,17 @@ def _chapter(lib, course, stem, qid, origin):
     return (heading + prompt + f'<nav aria-label="原文页码">{sources}</nav>'
             '<form id="drill-form" method="post" action="/api/drill">' + hidden + control
             + f'<div class="drill-actions">{buttons}</div></form><p id="drill-status" role="status"></p>'
-            + solution + _history(events) + revisit + retest_menu + _SCRIPT)
+            + solution + _history(events)
+            + (drill_revisions.comparisons(record) if feedback and not origin else '')
+            + revisit + retest_menu + _SCRIPT)
 
 
 def render(lib, params: dict[str, str]):
     course, stem, qid, origin = (params.get(key, '') for key in ('course', 'stem', 'qid', 'origin'))
     if course and stem:
-        content = _chapter(lib, course, stem, qid, origin)
+        with _LOCK:
+            content = (drill_revisions.panel(lib, course, stem, params, _state, _versions(_path(lib, course)), _history)
+                       if 'versions' in params else _chapter(lib, course, stem, qid, origin))
     else:
         content = _listing(lib, course)
     return ui.page('随时练', 'courses', '<article class="drill"><h1>随时练</h1>' + content + '</article>', css=_CSS)

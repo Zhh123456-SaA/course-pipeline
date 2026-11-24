@@ -19,6 +19,39 @@ def pack_version(pack):
     return sha256_bytes(dumps(pack).encode('utf-8'))
 
 
+def edition_key(pack, number):
+    digest = pack_version(pack)
+    return f'{digest}:{number}' if number else digest
+
+
+def prior_packs(lib, course, stem):
+    return _read(lib, course).get('revisions', {}).get(stem, [])
+
+
+def publish_revision(lib, course, stem, pack, expected):
+    """Keep prior packs and the new active pack in the same atomic ledger write."""
+    selfstudy.component(stem)
+    if not isinstance(expected, str) or not expected:
+        raise ValueError('请刷新章节后再更新题库')
+    with LOCK:
+        data = _read(lib, course)
+        active = data['sets'].get(stem)
+        if active is None:
+            raise ValueError('该章节还没有可更新的题集')
+        _validate(lib, course, stem, pack)
+        prior = data.setdefault('revisions', {}).setdefault(stem, [])
+        current_key = edition_key(active, len(prior))
+        if active == pack:
+            if expected == current_key or (prior and expected == edition_key(prior[-1], len(prior)-1)):
+                return {'ok': True, 'changed': False, 'edition': current_key}
+        if expected != current_key:
+            raise ValueError('题库已在其他页面更新，请刷新后核对当前版本')
+        prior.append(active)
+        data['sets'][stem] = pack
+        atomic_write_json(_path(lib, course), data)
+        return {'ok': True, 'changed': True, 'edition': edition_key(pack, len(prior))}
+
+
 _ANSWER_PREVIEW = """
 <script>
 (() => {
@@ -279,6 +312,7 @@ def render_page(lib, course, stem, *, section='', kind='', query='', focus='', r
         body += ['</div><details class="exercise-answer"><summary>查看答案与详解</summary><p class="exercise-text">%s</p>' % ui.esc(q['answer']),
             '<details class="exercise-reference"><summary>对照原参考答案（可能有误，请结合详解核对）</summary><p class="exercise-text">%s</p></details></details>' % ui.esc(q.get('reference', '')),
             exercise_marks.row(q['id'], marks.get(q['id'], '')), '</article>']
-    body.append('<p id="exercise-preview-status" role="status" data-version="%s"></p>' % pack_version(pack))
+    edition = edition_key(pack, len(prior_packs(lib, course, stem)))
+    body.append('<p id="exercise-preview-status" role="status" data-version="%s"></p>' % edition)
     body.append(_ANSWER_PREVIEW + exercise_marks.SCRIPT)
     return ui.page(pack['title'], 'courses', ''.join(body), css=CSS + exercise_marks.CSS, crumb=pack['title'])

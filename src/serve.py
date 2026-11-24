@@ -983,6 +983,16 @@ class Handler(BaseHTTPRequestHandler):
         parsed = urllib.parse.urlparse(self.path)
         path = urllib.parse.unquote(parsed.path)
         try:
+            if path == '/_drill/pack.json':
+                query = urllib.parse.parse_qs(parsed.query)
+                try:
+                    pack = exercises.load_pack(self.library_root, query.get('course', [''])[0],
+                                               query.get('stem', [''])[0])
+                    if not pack:
+                        raise ValueError('该章节还没有题集')
+                except (ValueError, OSError) as exc:
+                    return self._json({'ok': False, 'msg': str(exc)}, 404)
+                return self._json(pack)
             if path == '/_drill':
                 import drill
                 params = {k: v[0] for k,v in urllib.parse.parse_qs(parsed.query).items()}
@@ -1242,14 +1252,14 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:  # noqa: N802
         path = urllib.parse.urlparse(self.path).path
-        if path in ('/api/exercise-mark', '/api/drill'):
+        if path in ('/api/exercise-mark', '/api/drill', '/api/drill-update'):
             origin = self.headers.get('Origin')
             if ((origin and urllib.parse.urlsplit(origin).netloc != self.headers.get('Host'))
                     or self.headers.get('Sec-Fetch-Site') == 'cross-site'
                     or self.headers.get_content_type() != 'application/json'):
                 return self._json({'ok': False, 'msg': '请从学习库页面提交'}, 403)
             try:
-                limit = 65536 if path == '/api/drill' else 8192
+                limit = {'/api/drill-update': 13*1024*1024, '/api/drill': 65536}.get(path, 8192)
                 if not 0 < int(self.headers.get('Content-Length') or 0) <= limit:
                     return self._json({'ok': False, 'msg': '标记请求大小不符'}, 400)
                 mark = self._body()
@@ -1258,6 +1268,9 @@ class Handler(BaseHTTPRequestHandler):
                 if path == '/api/drill':
                     import drill
                     return self._json(drill.act(self.library_root, mark))
+                if path == '/api/drill-update':
+                    return self._json(exercises.publish_revision(self.library_root, mark.get('course'),
+                                      mark.get('stem'), mark.get('pack'), mark.get('expected')))
                 return self._json(exercise_marks.save(self.library_root, mark.get('course'),
                     mark.get('stem'), mark.get('qid'), mark.get('status')))
             except (ValueError, OSError) as exc:
