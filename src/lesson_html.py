@@ -722,6 +722,23 @@ _NET_JS = """
     } catch(e){ lost(); return true; }
   }
 
+  function appendAnswerSource(turn, source){
+    if (!source || !Number.isInteger(source.page) || source.page < 1) return;
+    var target;
+    try { target = new URL(source.url, location.origin); } catch(e){ return; }
+    if (target.origin !== location.origin || !target.pathname.startsWith("/_study/") ||
+        !/^[a-f0-9]{64}$/.test(target.searchParams.get("source_sha256") || "") ||
+        target.hash !== "#p" + source.page) return;
+    var row = document.createElement("div"), link = document.createElement("a");
+    link.href = target.href;
+    link.target = "_blank";
+    link.rel = "noopener";
+    link.textContent = "本轮课件材料 · 第 " + source.page + " 页";
+    row.appendChild(link);
+    turn.appendChild(row);
+  }
+  window.__appendAnswerSource = appendAnswerSource;
+
   // ---- 阶梯式追问（默认不直接给答案）-----------------------------------------
   // 抄 Flagrare/llm-tutor 的五级提示阶梯：先反问他该往哪想；连续卡壳 3 次、
   // 或明说「别问了直接讲」，才给完整讲解，且给完必须再问一个反向验证题。
@@ -793,6 +810,7 @@ _NET_JS = """
       delete window.__pendingTids[pendingKey];
       wait.textContent = j && j.ok ? j.text : (j && j.handoff ? j.msg : ("（没能问到："
         + ((j && j.msg) || "未知错误") + "）"));
+      if (j && j.ok) appendAnswerSource(wait, j.page_source);
       if (window.__conversationResult) window.__conversationResult(tid, ctx.page, j, q, ctx.draftKey, ctx.requestId);
       // ★ ② 写回那个框：鼠标悬停在框上就能看到 AI 说了什么
       if (mk && j && j.ok){
@@ -1003,6 +1021,7 @@ figure.pg.tome figcaption{background:#2f6f4e}
   white-space:pre-wrap;font-size:14px}
 .turn.me{background:#243026;color:#b8e0c8;margin-left:24px}
 .turn.ai{background:#232830;color:#dfe4ea;margin-right:24px}
+.turn.ai a{color:#b5d9ff}
 .turn.note{background:#33290f;color:#e0c675;font-size:12px}
 .turn.ctx{background:#1e2126;color:#9aa0a6;font-size:12px;border:1px dashed #2c3036}
 /* ★ 自动配图（判据 .ai-memory/web-images-req.md）：图存在你库里，所以离线也显示。 */
@@ -1490,6 +1509,7 @@ _SURVEY_JS = """
         if (x.a){
           var a = document.createElement("div");
           a.className = "turn ai"; a.textContent = x.a;
+          if (window.__appendAnswerSource) window.__appendAnswerSource(a, x.page_source);
           flow.appendChild(a);
         }
         if ((x.images || []).length) appendTurnFigures(flow, x.images);

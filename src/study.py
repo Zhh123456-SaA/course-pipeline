@@ -554,6 +554,9 @@ def threads_of(root: str, lesson: str = "", *, page: int | None = None) -> list[
                   "gave_answer": bool(x.get("gave_answer"))} for x in g]
         for index, (turn, row) in enumerate(zip(turns, g)):
             if row.get('billing_id'):turn['billing_id']=row['billing_id']
+            page_source = (row.get('context') or {}).get('page_source')
+            if page_source:
+                turn['page_source'] = page_source
             turn["images"] = [pic for pic in pictures
                               if pic.get("lesson") == key[0] and int(pic.get("p") or 0) == int(row.get("p") or 0)
                               and (pic.get("tid") or f"@p{pic.get('p') or 0}") == key[1]

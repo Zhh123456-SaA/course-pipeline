@@ -84,6 +84,7 @@ import mistakes
 import mistakes_html
 import handouts_ui
 import chapter_materials
+import chapter_evidence
 import reconcile
 import study
 import targets
@@ -538,6 +539,7 @@ def _ask_page(library_root, cdir, course, lesson, page, tid, question, request_i
     page_text = str(payload.get("page_text") or "")
     stem = study.stem_of(lesson)
     revision = ""
+    source_digest = ""
     pages = []
     try:
         root, rec, data = selfstudy.source(library_root, course, stem)
@@ -559,6 +561,7 @@ def _ask_page(library_root, cdir, course, lesson, page, tid, question, request_i
             except (ValueError, OSError):
                 pass
         revision = content_hash([rec.get("sha256"), data.get("sha256"), current, image_hash])
+        source_digest = rec.get("sha256") or ""
 
     _, rect = frame_of(cdir, lesson, page, payload.get("rect"), course)
     if rect is None and page and course:
@@ -579,7 +582,8 @@ def _ask_page(library_root, cdir, course, lesson, page, tid, question, request_i
             if meta.get("inputs") != inputs:
                 return {"ok": False, "msg": "这条提问已处理，请重新发起修改后的问题"}
             return {"ok": True, "text": previous["a"], "tid": tid, "saved": True,
-                    "visual_context": meta.get("visual") or {}, "replayed": True}
+                    "visual_context": meta.get("visual") or {},
+                    "page_source": meta.get("page_source"), "replayed": True}
     # 老记录此前没有材料指纹，继续按原页接续。新版记录过期后仍可留在账本中。
     versions = {(row.get("context") or {}).get("revision") for row in rows} - {None, ""}
     if revision and (versions - {revision}):
@@ -610,6 +614,9 @@ def _ask_page(library_root, cdir, course, lesson, page, tid, question, request_i
         visual_note = "本轮没有发送图片。仅根据已有文字回答，不能核对原图细节。"
     else:
         visual_note = f"本轮未能附上原图（{region['msg']}）。仅根据文字回答，不能核对原图细节。"
+    page_source = None
+    if source_digest and (page_text.strip() or page_picture):
+        page_source = chapter_evidence.page_source(course, stem, source_digest, page)
 
     if region["scope"] == "selection":
         visual_note = f"[框选区域] 第 {page} 页 rect={rect}。{visual_note}"
@@ -634,6 +641,9 @@ def _ask_page(library_root, cdir, course, lesson, page, tid, question, request_i
         system = LADDER_SYSTEM
         if payload.get('learning_mode') != 'practice':
             system += '\n' + page_guide.EXPLAIN_MODE
+            system += ('\n标明哪些关键说法直接来自送入的课件页。'
+                       '从现有材料推出的结论另标“AI 推断”，用常识补充时标“背景补充”。'
+                       '只有本轮材料写明书名和章节时才给教材出处。')
         if rect and rect != [0, 0, 100, 100]:
             system += '\n【本次讲解范围：选区】只解释当前框内与本次问题有关的内容；整页原文与已有导读仅供背景，不重讲整页。'
         else:
@@ -660,7 +670,8 @@ def _ask_page(library_root, cdir, course, lesson, page, tid, question, request_i
                                 stalls=stalls, gave_answer=gave, tid=tid,
                                 stall=is_stall(question), sel=selection, rect=rect,
                                 context={"request_id": request_id, "inputs": inputs,
-                                         "revision": revision, "visual": region})
+                                         "revision": revision, "visual": region,
+                                         "page_source": page_source})
         persisted = True
     except Exception as error:  # noqa: BLE001 - preserve the generated answer
         save_diagnostic_id = engine.error_report(error, stage='save')['diagnostic_id']
@@ -671,6 +682,7 @@ def _ask_page(library_root, cdir, course, lesson, page, tid, question, request_i
             "img_query": img_query,
             "channel": backend,
             "visual_context": region,
+            "page_source": page_source,
             "saved": persisted,
             "save_diagnostic_id": save_diagnostic_id,
             "answer_key": hashlib.sha1(text.encode("utf-8")).hexdigest()}
@@ -1049,7 +1061,8 @@ class Handler(BaseHTTPRequestHandler):
                     body = selfstudy.render_reader(self.library_root, *reader.groups(),
                                                    lesson=(q.get('lesson') or [''])[0],
                                                    exercise=(q.get('exercise') or [''])[0],
-                                                   drill_mode=(q.get('drill') or [''])[0])
+                                                   drill_mode=(q.get('drill') or [''])[0],
+                                                   source_sha256=(q.get('source_sha256') or [''])[0])
                 except ValueError as exc:
                     return self._json({'ok': False, 'msg': str(exc)}, 400)
                 return self._send(200, body.encode('utf-8'), 'text/html; charset=utf-8')

@@ -27,6 +27,7 @@ import desk_home
 import selfstudy
 import exercises
 import chapter_materials
+import chapter_evidence
 import extsources
 import mistakes
 import selfstudy_ui
@@ -401,6 +402,7 @@ def course_stats(library_root: str, course: str) -> dict:
         }
         if course == chapter_materials.SUBJECT and stem in chapter_stems:
             row["chapter_materials"] = chapter_materials.links(library_root, course, stem, src_recs)
+            row["chapter_evidence"] = chapter_evidence.render(course, stem, rec)
         static = next((one for one in row["lessons"] if one["mode"] == "survey"), None)
         if os.path.isfile(os.path.join(led, "pages", stem + ".json")):
             row["readable_url"] = row["reader_url"]
@@ -1124,6 +1126,7 @@ def render_courseware(c: dict, group_name: str, stem: str, *,
                    % (ui.esc(exercise["url"]), exercise["count"]))
     out.append('</div>')
     out.append(chapter_materials.render(row.get('chapter_materials')))
+    out.append(row.get('chapter_evidence') or '')
     if row.get("lessons"):
         out.append('<details class="fold"><summary>其他课页与学习方式</summary>'
                    + _lesson_rows(c["name"], row["lessons"]) + '</details>')

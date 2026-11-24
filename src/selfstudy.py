@@ -164,10 +164,13 @@ def start_import(lib: str, course: str, filename: str, raw: bytes, group: str) -
 
 
 def render_reader(lib: str, course: str, stem: str, lesson: str = '', *,
-                  exercise: str = '', drill_mode: str = '') -> str:
+                  exercise: str = '', drill_mode: str = '', source_sha256: str = '') -> str:
+    import chapter_evidence
     import lesson_html
     import study
     root, rec, data = source(lib, course, stem)
+    if source_sha256 and rec.get('sha256') != source_sha256:
+        raise ValueError('课件版本已改变，请从章节资料打开现版核对。')
     canonical = f'{course}:{stem}:{stem}:survey'
     if lesson and (lesson.split(':')[0] != course or study.stem_of(lesson) != stem
                    or (lesson != canonical and lesson not in study.lessons_of(str(root)))):
@@ -191,7 +194,8 @@ def render_reader(lib: str, course: str, stem: str, lesson: str = '', *,
     course_url = '/_c/' + quote(course, safe='') + '/' + quote(group, safe='')
     return lesson_html.build_survey(course, {'id': stem, 'label': stem}, pages,
                                     html_name=stem, lesson_id=lesson, course_url=course_url,
-                                    related_links=exercises.reader_nav(lib, course, stem, exercise, drill_mode))
+                                    related_links=exercises.reader_nav(lib, course, stem, exercise, drill_mode)
+                                    + chapter_evidence.reader_link(course, stem, rec))
 
 
 def page_context(lib: str, payload: dict) -> tuple[Path, str, int, dict]:

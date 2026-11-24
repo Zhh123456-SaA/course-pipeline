@@ -4,12 +4,16 @@ import threading
 import unittest
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
+from unittest.mock import patch
 
 from test_exercises import E, fixture
 import chapter_materials as materials
+import chapter_evidence
 import handouts_ui
 import ledger
 import serve
+import selfstudy
+import study
 import workbench
 
 
@@ -28,7 +32,7 @@ def add_lecture(lib, template, stem, digest, page_count=3):
 
 def chapter_fixture(lib):
     _, template, _ = fixture(lib)
-    add_lecture(lib, template, materials.UPPER, 'c' * 64, 70)
+    add_lecture(lib, template, materials.UPPER, chapter_evidence.LECTURE_SHA, 70)
     add_lecture(lib, template, materials.LOWER, 'd' * 64)
     for key, (folder, filename, mime) in materials._FILES.items():
         path = Path(lib, materials.SUBJECT, folder, filename)
@@ -82,6 +86,41 @@ class ChapterMaterialsTests(unittest.TestCase):
                 finally:
                     server.shutdown()
                     thread.join(3)
+
+    def test_evidence_is_linked_to_the_reviewed_lecture_version(self):
+        with tempfile.TemporaryDirectory() as lib:
+            template = chapter_fixture(lib)
+            stats = workbench.course_stats(lib, materials.SUBJECT)
+            html = workbench.render_courseware(stats, materials.COURSE, materials.UPPER)
+            self.assertIn('#p35">课件第 35 页', html)
+            self.assertIn('10.3 The M Checkpoint', html)
+            self.assertIn('AI 推断', html)
+            add_lecture(lib, template, materials.UPPER, 'e' * 64, 70)
+            changed = workbench.course_stats(lib, materials.SUBJECT)
+            self.assertNotIn('chapter-evidence', workbench.render_courseware(changed, materials.COURSE, materials.UPPER))
+
+    def test_answer_material_is_replayed_and_bound_to_its_version(self):
+        with tempfile.TemporaryDirectory() as lib:
+            template = chapter_fixture(lib)
+            stem, course = materials.UPPER, materials.SUBJECT
+            lesson = f'{course}:{stem}:{stem}:survey'
+            payload = dict(course=course, lesson=lesson, page=35, question='这里为什么要等？',
+                           attach_image=False, request_id='fixture-request', tid='page:p35')
+            with patch.object(serve.engine, 'available', return_value=(True, '')), \
+                 patch.object(serve.engine, 'chat', return_value=('先检查动粒的附着。', {})) as chat:
+                first = serve.ask_once(lib, payload)
+                replay = serve.ask_once(lib, payload)
+                self.assertEqual(chat.call_count, 1)
+            citation = first['page_source']
+            self.assertTrue(replay['replayed'])
+            self.assertEqual(citation, replay['page_source'])
+            self.assertEqual(citation, study.threads_of(lib, lesson)[0]['turns'][0]['page_source'])
+            self.assertTrue(citation['url'].endswith(chapter_evidence.LECTURE_SHA + '#p35'))
+            html = selfstudy.render_reader(lib, course, stem, source_sha256=chapter_evidence.LECTURE_SHA)
+            self.assertTrue('data-p="35"' in html or '"n": 35' in html)
+            add_lecture(lib, template, stem, 'e'*64, 70)
+            with self.assertRaisesRegex(ValueError, '课件版本已改变'):
+                selfstudy.render_reader(lib, course, stem, source_sha256=chapter_evidence.LECTURE_SHA)
 
 
 if __name__ == '__main__':
