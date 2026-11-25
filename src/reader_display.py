@@ -101,6 +101,7 @@ JS = r'''
   const el = id => document.getElementById(id), dialog = el('figure-reader');
   if (!dialog) return;
   const image = el('figure-image'), viewport = el('figure-viewport');
+  image.referrerPolicy = 'no-referrer';
   let zoom = 1, opener = null, drag = null, current = null;
   const node = (tag, text, parent) => {const n=document.createElement(tag);n.textContent=text;parent.appendChild(n);return n;};
   const resize = scale => {

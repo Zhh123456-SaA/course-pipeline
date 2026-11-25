@@ -829,7 +829,7 @@ _NET_JS = """
               + (j.save_diagnostic_id ? " · 诊断编号：" + j.save_diagnostic_id : "") : "");
         if (wait.parentNode) wait.parentNode.insertBefore(d, wait.nextSibling);
       }
-      if (j && j.ok && j.saved && j.img_query && request.request_id){
+      if (j && j.ok && j.saved && (j.img_query || j.reader_figure) && request.request_id){
         requestAnswerFigure(request, wait);
       }
       if (wait.parentNode === flow) scroller.scrollTop = scroller.scrollHeight;
@@ -878,12 +878,16 @@ _NET_JS = """
     }).catch(discardSlot);
   }
 
-  // 服务端保存原图及出处。模型文本只作为文本插入。
+  // 服务端记录配图及出处。模型文本只作为文本插入。
   // 一律 createElement/textContent —— **不走 innerHTML**（模型给的东西永不当代码）。
   function figureOf(it){
     var f = document.createElement("figure");
     f.className = "fig";
     var im = document.createElement("img");
+    im.referrerPolicy = "no-referrer";
+    if (it.kind === "remote_reference" || it.kind === "course_figure"){
+      im.onerror = function(){ f.remove(); };
+    }
     im.src = it.src || "";
     im.alt = it.caption || "配图";
     im.loading = "lazy";
@@ -903,10 +907,10 @@ _NET_JS = """
     if (it.author) bits.push("作者：" + it.author);
     cap.textContent = bits.join(" · ");
     var origin = it.source_page || it.url || "";
-    if (String(origin).indexOf("https://") === 0){
+    if (String(origin).indexOf("https://") === 0 || String(origin).indexOf("/_study/") === 0){
       var source = document.createElement("a");
       source.href = origin; source.target = "_blank"; source.rel = "noopener noreferrer";
-      source.textContent = " · 查看来源";
+      source.textContent = it.kind === "course_figure" ? " · 查看课件原页" : " · 查看来源";
       cap.appendChild(source);
     }
     f.appendChild(im);

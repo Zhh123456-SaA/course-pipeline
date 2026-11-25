@@ -560,7 +560,7 @@ def threads_of(root: str, lesson: str = "", *, page: int | None = None) -> list[
             if page_source:
                 turn['page_source'] = page_source
             request_id = context.get("request_id") or ""
-            if request_id and context.get("img_query"):
+            if request_id and (context.get("img_query") or context.get("reader_figure")):
                 turn["request_id"] = request_id
             answer_key = hashlib.sha1(turn["a"].encode("utf-8")).hexdigest()
             turn["images"] = [pic for pic in pictures

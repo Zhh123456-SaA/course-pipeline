@@ -49,10 +49,10 @@ try {
     let th=threads.find(t=>t.tid===body.tid && t.page===body.page);
     if(!th){th={tid:body.tid,page:body.page,turns:[]};threads.push(th);}
     const answer=body.page===1?'稍晚到达的第 1 页回答':'第 2 页独立讲解';
-    const img_query=body.question==='第 1 页等待中的选区提问'?'cell nucleus':'';
-    th.turns.push({q:body.question,a:answer,billing:bill,request_id:img_query?body.request_id:undefined});
+    const reader_figure=body.question==='第 1 页等待中的选区提问';
+    th.turns.push({q:body.question,a:answer,billing:bill,request_id:reader_figure?body.request_id:undefined});
     th.n=th.turns.length;
-    await json({tid:body.tid,text:answer,saved:true,visual_context:{ok:true},img_query,billing:bill});
+    await json({tid:body.tid,text:answer,saved:true,visual_context:{ok:true},reader_figure,billing:bill});
    });return;
   }
   if(u.pathname==='/api/reader-figure'){

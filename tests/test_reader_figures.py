@@ -14,6 +14,8 @@ PROJ = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(PROJ / "src"), str(PROJ / "vendor")]
 
 from PIL import Image
+from ledger import atomic_write_json
+import reader_figures
 import serve
 import study
 import webimg
@@ -52,9 +54,6 @@ class ReaderFigureTests(unittest.TestCase):
         webimg.src_reset()
         self.addCleanup(webimg.src_reset)
         self.requests = []
-        output = io.BytesIO()
-        Image.new("RGB", (30, 20), "white").save(output, "PNG")
-        self.png = output.getvalue()
         self.allow_image = True
         self.response = ANSWER + "\n【图】" + QUERY
         for target, key, replacement in [
@@ -89,9 +88,9 @@ class ReaderFigureTests(unittest.TestCase):
         if parsed.hostname == "commons.wikimedia.org" and parsed.path == "/w/api.php":
             pages = {}
             for n, (title, link, license_) in enumerate([
-                ("Reptile scales.jpg", FIGURE, "CC BY 4.0"),
+                ("Reptile scales.jpg", "https://upload.wikimedia.org/test/scales.png", "CC BY 4.0"),
                 ("Fluid_Mosaic_Model.jpg", "https://example.org/foreign.png", "CC BY 4.0"),
-                ("Fluid_Mosaic_Model_unclear.png", FIGURE, ""),
+                ("Fluid_Mosaic_Model_unclear.png", "https://upload.wikimedia.org/test/unclear.png", ""),
                 ("Fluid_Mosaic_Model.png", FIGURE, "CC BY-SA 4.0"),
             ], 1):
                 if n == 4 and not self.allow_image:
@@ -101,8 +100,9 @@ class ReaderFigureTests(unittest.TestCase):
                     "extmetadata": {"LicenseShortName": {"value": license_}, "Artist": {"value": "Test Author"}},
                 }]}
             return "fixture", {"raw": json.dumps({"query": {"pages": pages}}).encode(), "mime": "application/json"}
-        self.assertEqual(url, FIGURE)
-        return "fixture", {"raw": self.png, "mime": "image/png"}
+        if parsed.hostname == "api.openverse.org":
+            return "fixture", {"raw": b'{"results":[]}', "mime": "application/json"}
+        self.fail("Reference previews must not download image files")
 
     def get(self, path, data=None, *, expect=200, **headers):
         method = "GET" if data is None else "POST"
@@ -126,7 +126,7 @@ class ReaderFigureTests(unittest.TestCase):
     def turns(self):
         return self.json(f"/api/threads?lesson={LESSON}&page=1")["threads"][0]["turns"]
 
-    def test_live_reference_is_scoped_archived_and_idempotent(self):
+    def test_live_reference_is_scoped_linked_and_idempotent(self):
         answer = self.ask()
         self.assertEqual((answer["text"], answer["img_query"], self.requests), (ANSWER, QUERY, []))
         second = {**self.identity, "request_id": "question_2"}
@@ -148,23 +148,27 @@ class ReaderFigureTests(unittest.TestCase):
         self.assertEqual((image["source_page"], image["author"], image["license"], image["caption"]),
                          (SOURCE, "Test Author", "CC BY-SA 4.0", "Fluid Mosaic Model"))
         self.assertEqual(len(self.requests), 2)
-        self.assertEqual(parse_qs(urlsplit(self.requests[0]).query)["gsrsearch"], [QUERY])
-        self.assertEqual(self.requests[1], FIGURE)
+        sent = {urlsplit(url).hostname: parse_qs(urlsplit(url).query) for url in self.requests}
+        self.assertEqual(sent["commons.wikimedia.org"]["gsrsearch"], [QUERY])
+        self.assertEqual(sent["api.openverse.org"]["q"], [QUERY])
+        self.assertEqual(image["src"], FIGURE)
+        self.assertNotIn("file", image)
         turns = {turn["request_id"]: turn for turn in self.turns()}
         self.assertEqual(turns["question_1"]["images"][0]["src"], image["src"])
         self.assertEqual(turns["question_2"]["images"], [], "identical text in two different rounds")
 
-        paths = [Path(study.study_ledger_path(str(self.cdir))), Path(webimg.ledger_path(str(self.cdir)))]
-        before = [path.read_bytes() for path in paths]
-        asset = Path(webimg.web_dir(str(self.cdir))) / image["file"]
-        asset.unlink()
-        self.assertEqual(self.get(image["src"]), self.png)
+        path = Path(study.study_ledger_path(str(self.cdir)))
+        before = path.read_bytes()
+        self.assertFalse(Path(webimg.web_dir(str(self.cdir))).exists())
+        self.assertFalse(Path(webimg.ledger_path(str(self.cdir))).exists())
+        self.assertEqual(webimg.images_by_page_for_stem(str(self.cdir), "slides"), {})
+        self.assertEqual(webimg.images_for_page(str(self.cdir), LESSON), [])
         replay = self.ask()
         self.assertTrue(replay["replayed"])
         self.assertEqual(replay["img_query"], QUERY)
         self.assertEqual(self.json("/api/reader-figure", self.identity), results[0])
         self.assertEqual(len(self.requests), 2)
-        self.assertEqual([path.read_bytes() for path in paths], before)
+        self.assertEqual(path.read_bytes(), before)
 
     def test_empty_or_unusable_lookup_keeps_the_answer(self):
         self.ask()
@@ -173,8 +177,49 @@ class ReaderFigureTests(unittest.TestCase):
         self.assertEqual(len(self.requests), 2, "each fallback sends only a topic and downloads nothing")
         self.assertEqual(self.turns()[0]["a"], ANSWER)
         self.assertEqual(self.turns()[0]["images"], [])
-        self.assertFalse(self.json("/api/reader-figure", self.identity)["ok"])
-        self.assertEqual(len(self.requests), 2, "short negative cache prevents repeated lookups")
+        self.assertFalse(Path(webimg.web_dir(str(self.cdir))).exists())
+
+    def test_page_figure_needs_no_model_hint_and_renders_from_the_original(self):
+        digest = reader_figures.RIBOSOME_DECK
+        source = self.cdir / ".ledger/source.json"
+        atomic_write_json(str(source), {"sources": {"slides": {"sha256": digest, "slug": "slides"}}})
+        pages = self.cdir / ".ledger/pages/slides.json"
+        atomic_write_json(str(pages), {"sha256": digest, "pages": [
+            {"no": 11, "text": "rRNA processing"},
+            {"no": 12, "text": "Ribosome assembly", "image": "p012.png"},
+        ]})
+        asset = self.cdir / "assets/slides/p012.png"
+        asset.parent.mkdir(parents=True)
+        Image.new("RGB", (200, 100), "#154a9f").save(asset)
+        original = asset.read_bytes()
+
+        identity = {**self.identity, "page": 11, "tid": "page:p11"}
+        self.response = "组装发生在核内。亚基前体经核孔到达胞质。"
+        answer = self.ask(identity, question="什么叫输出因子、组装因子")
+        self.assertEqual(answer["img_query"], "")
+        self.assertTrue(answer["reader_figure"])
+        image, = self.json("/api/reader-figure", identity)["images"]
+        self.assertEqual(image["kind"], "course_figure")
+        self.assertEqual(urlsplit(image["source_page"]).fragment, "p12")
+        with Image.open(io.BytesIO(self.get(image["src"]))) as crop:
+            self.assertEqual(crop.size, (88, 45))
+        self.assertEqual(original, asset.read_bytes())
+        self.assertFalse(Path(webimg.web_dir(str(self.cdir))).exists())
+        self.assertEqual(self.requests, [])
+        self.assertEqual(self.ask(identity, question="什么叫输出因子、组装因子")["reader_figure"], True)
+
+        atomic_write_json(str(source), {"sources": {"slides": {"sha256": "a" * 64, "slug": "slides"}}})
+        self.get(image["src"], expect=404)
+
+    def test_caption_can_supply_topic_but_cannot_override_incompatible_title(self):
+        right = {"url": FIGURE, "source_page": SOURCE, "title": "Nuclear assembly",
+                 "license": "CC BY 4.0", "description": "Eukaryotic ribosome biogenesis overview"}
+        wrong = {**right, "url": "https://upload.wikimedia.org/test/bacteria.png",
+                 "title": "Bacterial ribosome biogenesis"}
+        with patch.object(webimg, "collect_candidates", return_value={"items": [wrong, right]}) as search:
+            image = webimg.find_reader_image("eukaryotic ribosome biogenesis")
+        self.assertEqual(image["url"], FIGURE)
+        self.assertFalse(search.call_args.kwargs["include_papers"])
 
     def test_no_lookup_for_practice_missing_topic_or_unsaved_answer(self):
         self.assertEqual(self.ask(learning_mode="practice")["img_query"], "")

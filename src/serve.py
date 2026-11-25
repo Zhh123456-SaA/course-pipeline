@@ -85,6 +85,7 @@ import mistakes_html
 import handouts_ui
 import chapter_materials
 import chapter_evidence
+import reader_figures
 import reconcile
 import study
 import targets
@@ -588,6 +589,7 @@ def _ask_page(library_root, cdir, course, lesson, page, tid, question, request_i
             return {"ok": True, "text": previous["a"], "tid": tid, "saved": True,
                     "visual_context": meta.get("visual") or {},
                     "img_query": meta.get("img_query") or "",
+                    "reader_figure": meta.get("reader_figure", False),
                     "page_source": meta.get("page_source"), "replayed": True}
     # 老记录此前没有材料指纹，继续按原页接续。新版记录过期后仍可留在账本中。
     versions = {(row.get("context") or {}).get("revision") for row in rows} - {None, ""}
@@ -653,6 +655,8 @@ def _ask_page(library_root, cdir, course, lesson, page, tid, question, request_i
             system += '\n【本次讲解范围：选区】只解释当前框内与本次问题有关的内容；整页原文与已有导读仅供背景，不重讲整页。'
         else:
             system += '\n【本次讲解范围：整页】针对用户具体卡住的部分补充；已有导读或历史讲过的背景不要重复，除非用户要求重新系统讲解。'
+        if payload.get("learning_mode") != "practice":
+            system += "\n讲解结构、空间位置或过程时，尽量在末行给出对应本题的【图】检索词，即使学生只问「这页在说什么」。"
         pictures = [page_picture] if page_picture else []
         text, _meta = engine.chat(system, prompt, max_tokens=1600, retries=0,
                                   backend=backend, images=pictures, reader=True)
@@ -661,7 +665,10 @@ def _ask_page(library_root, cdir, course, lesson, page, tid, question, request_i
 
     text = engine.strip_think(text or "").strip()
     text, img_query = webimg.hint_of(text)
-    img_query = webimg.reader_query(img_query) if text and payload.get("learning_mode") != "practice" else ""
+    practice_mode = payload.get("learning_mode") == "practice"
+    img_query = webimg.reader_query(img_query) if text and not practice_mode else ""
+    reviewed_figure = bool(text and not practice_mode and reader_figures.choose(
+        source_digest, page, question, text, visual=region, rect=rect))
     stalls = int(bool(hist) and is_stall(question)) + sum(1 for h in hist if h.get("role") == "user" and h.get("stall"))
     # ★ 有没有"真的讲了"**看文本**，不看"这一轮是不是被强制要求讲" ——
     #   强制了它仍可能只反问一句，那种不能记成讲了（否则会做出背面是空的卡）。
@@ -677,6 +684,8 @@ def _ask_page(library_root, cdir, course, lesson, page, tid, question, request_i
                                 context={"request_id": request_id, "inputs": inputs,
                                          "revision": revision, "visual": region,
                                          "page_source": page_source,
+                                         **({"learning_mode": "practice"} if practice_mode else {}),
+                                         **({"reader_figure": True} if reviewed_figure else {}),
                                          **({"img_query": img_query} if img_query else {})})
         persisted = True
     except Exception as error:  # noqa: BLE001 - preserve the generated answer
@@ -685,6 +694,7 @@ def _ask_page(library_root, cdir, course, lesson, page, tid, question, request_i
             "gave_answer": bool(gave), "turn": len(hist) + 2,
             "asks": asks, "forced": bool(forced), "kind": classify_question(question),
             "img_query": img_query if persisted else "",
+            "reader_figure": bool(persisted and reviewed_figure),
             "channel": backend,
             "visual_context": region,
             "page_source": page_source,
@@ -711,21 +721,39 @@ def reader_figure(library_root: str, payload: dict) -> dict:
         return next((row for row in _thread_rows(study.ladder_of(cdir, lesson), tid, page)
                      if (row.get("context") or {}).get("request_id") == request_id), None)
 
+    def saved_picture(question, answer_key):
+        return next((item for item in study.images_of(cdir, lesson, page)
+                     if item.get("tid") == tid and (item.get("request_id") == request_id or (
+                         not item.get("request_id") and item.get("question") == question
+                         and item.get("answer_key") == answer_key))), None)
+
     with _IMAGE_REQUEST_LOCK:
         turn = saved_turn()
-        query = webimg.reader_query(((turn or {}).get("context") or {}).get("img_query") or "")
-        if not query:
+        if not turn:
             return empty
-        result = webimg.find_reader_image(cdir, course, query)
-        if not result.get("images"):
+        context = turn.get("context") or {}
+        if context.get("learning_mode") == "practice":
             return empty
-        item = result["images"][0]
+        answer_key = hashlib.sha1(turn["a"].encode("utf-8")).hexdigest()
+        saved = saved_picture(turn["q"], answer_key)
+        if saved:
+            return {"ok": True, "images": [webimg.image_payload(course, saved)]}
+        digest = reader_figures.digest_of(context)
+        reference = reader_figures.choose(digest, page, turn["q"], turn["a"],
+                                          visual=context.get("visual"), rect=turn.get("rect"))
+        item = reader_figures.item_for(library_root, course, study.stem_of(lesson), digest, reference)
+        query = webimg.reader_query(context.get("img_query") or "")
+        if item is None and query:
+            item = webimg.find_reader_image(query)
+        if item is None:
+            return empty
         item = {**item, "request_id": request_id, "question": turn["q"][:600],
-                "answer_key": hashlib.sha1(turn["a"].encode("utf-8")).hexdigest()}
+                "answer_key": answer_key}
         with _STUDY_WRITE_LOCK:
             if saved_turn() != turn:
                 return empty
             study.append_images(cdir, lesson, page, tid, query, [item])
+            item = saved_picture(turn["q"], answer_key) or item
     return {"ok": True, "images": [webimg.image_payload(course, item)]}
 
 
@@ -1026,6 +1054,13 @@ class Handler(BaseHTTPRequestHandler):
         parsed = urllib.parse.urlparse(self.path)
         path = urllib.parse.unquote(parsed.path)
         try:
+            if path == reader_figures.CROP_PATH:
+                params = {k: v[0] for k, v in urllib.parse.parse_qs(parsed.query).items()}
+                try:
+                    image = reader_figures.page_crop(self.library_root, params)
+                except (ValueError, KeyError, OSError, TypeError):
+                    return self._json({"ok": False}, 404)
+                return self._send(200, image, "image/jpeg")
             if path in ('/_figure', '/_figure/image.png', '/_figure/quiz.apkg'):
                 import figure_quiz
                 params = {k:v[0] for k,v in urllib.parse.parse_qs(parsed.query).items()}

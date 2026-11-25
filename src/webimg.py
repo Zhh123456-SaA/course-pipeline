@@ -12,7 +12,6 @@ import base64
 import concurrent.futures
 import hashlib
 import html
-import io
 import ipaddress
 import json
 import os
@@ -94,9 +93,9 @@ BLOCK_HOSTS = ["699pic.com", "shutterstock.com", "gettyimages.com", "alamy.com",
 _TAG_RE = re.compile(r"<[^>]+>")
 
 
-def _plain(s: str) -> str:
+def _plain(s: str, limit: int = 120) -> str:
     """去掉 HTML 标签并压空白（Commons 的 `Artist` 字段是 HTML）。"""
-    return re.sub(r"\s+", " ", html.unescape(_TAG_RE.sub("", str(s or "")))).strip()[:120]
+    return re.sub(r"\s+", " ", html.unescape(_TAG_RE.sub("", str(s or "")))).strip()[:limit]
 
 
 def wikimedia_api_urls(concept: str, *, timeout: int = TIMEOUT,
@@ -134,6 +133,7 @@ def wikimedia_api_urls(concept: str, *, timeout: int = TIMEOUT,
                     "title": str(pg.get("title") or "").replace("File:", "")[:120],
                     "license": _plain(val("LicenseShortName")),
                     "author": _plain(val("Artist")),
+                    **({"description": _plain(val("ImageDescription"), 800)} if val("ImageDescription") else {}),
                     "source_page": str(info.get("descriptionurl") or "")})
     return out[:limit]
 
@@ -159,6 +159,7 @@ def openverse_urls(concept: str, *, timeout: int = TIMEOUT,
                                    str(it.get("license_version") or "")) if x).strip()
         out.append({"url": u, "title": str(it.get("title") or "")[:120],
                     "license": lic, "author": str(it.get("creator") or "")[:120],
+                    **({"description": _plain(it["description"], 800)} if it.get("description") else {}),
                     "source_page": str(it.get("foreign_landing_url")
                                        or it.get("detail_url") or "")})
     return out[:limit]
@@ -616,7 +617,7 @@ def _url_key(url: str) -> str:
 
 
 def collect_candidates(query: str, concept: str = "", *, namer=None,
-                       timeout: int = 8) -> dict:
+                       timeout: int = 8, include_papers: bool = True) -> dict:
     """官方源独立并发，源内有限降词。稳定轮流分配候选，保留下载失败补位余量。
 
     query 是专门生成的检索词，concept 是原问题，后者只在没有 query 时兜底。
@@ -674,9 +675,10 @@ def collect_candidates(query: str, concept: str = "", *, namer=None,
         return got
 
     sources = [("wikimedia", wiki),
-               ("openverse", lambda q: openverse_urls(q, timeout=timeout, limit=8)),
-               # 论文检索采用最短的双词核心，示意图修饰词不应成为全文检索条件。
-               ("europepmc", lambda q: epmc_figure_urls(q, timeout=timeout, limit=8))]
+               ("openverse", lambda q: openverse_urls(q, timeout=timeout, limit=8))]
+    if include_papers:
+        # 论文检索采用最短的双词核心，示意图修饰词不应成为全文检索条件。
+        sources.append(("europepmc", lambda q: epmc_figure_urls(q, timeout=timeout, limit=8)))
     with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
         jobs = {}
         for src, fn in sources:
@@ -818,7 +820,7 @@ _READER_FIGURE_WORDS = frozenset(
     "a an of in the and to diagram diagrams schematic illustration illustrations "
     "model models structure labeled labelled educational simple english".split()
 )
-_COMMONS_MEDIA = {"upload.wikimedia.org", "thumb.wikimedia.org"}
+DISPLAY_FIGURE_KINDS = frozenset({"course_figure", "remote_reference"})
 _READER_IMAGE_BYTES = 2 * 1024 * 1024
 _RASTER_FORMATS = {".png": "PNG", ".jpg": "JPEG", ".webp": "WEBP"}
 
@@ -838,55 +840,47 @@ def reader_query(hint: str) -> str:
 
 
 def _reader_candidates(query: str, _concept: str) -> dict:
-    terms = _reader_terms(query)
-    core = " ".join(terms)
-    variants = (query,) if query.lower() == core else (query, core)
-    items = []
-    if not src_available("wikimedia"):
-        return {"items": []}
-    for variant in variants:
-        try:
-            candidates = wikimedia_api_urls(variant, timeout=4, limit=12)
-        except (OSError, ValueError) as error:
-            src_failed("wikimedia", error=error)
-            return {"items": [], "errors": {"wikimedia": type(error).__name__}}
-        src_ok("wikimedia")
-        for item in candidates:
-            try:
-                image = urllib.parse.urlsplit(item["url"])
-                source = urllib.parse.urlsplit(item["source_page"])
-            except ValueError:
-                continue
-            title = re.sub(r"\.[a-z\d]+$", "", item["title"], flags=re.I).replace("_", " ")
-            if (image.scheme == source.scheme == "https" and image.netloc in _COMMONS_MEDIA
-                    and source.netloc == "commons.wikimedia.org"
-                    and urllib.parse.unquote(source.path).startswith("/wiki/File:")
-                    and _license_ok(item["license"]) and set(terms).issubset(_reader_terms(title))):
-                items.append({**item, "title": title})
-        if items:
-            break
-    return {"items": items[:3]}
+    terms = set(_reader_terms(query))
+    candidates = collect_candidates(query, timeout=4, include_papers=False)
+    scored = []
+    for item in candidates["items"]:
+        title = re.sub(r"\.[a-z\d]+$", "", item.get("title") or "", flags=re.I).replace("_", " ")
+        title_terms = set(_reader_terms(title))
+        description_terms = set(_reader_terms(item.get("description") or ""))
+        if (terms & {"eukaryotic", "human"} and title_terms & {"bacterial", "prokaryotic"}
+                and not title_terms & terms & {"eukaryotic", "human"}):
+            continue
+        if terms <= title_terms | description_terms and title:
+            scored.append((len(terms & title_terms), {**item, "title": title}))
+    scored.sort(key=lambda candidate: -candidate[0])
+    return {**candidates, "items": [item for _, item in scored]}
 
 
-def _download_reader_image(url: str) -> dict | None:
-    got = download(url, timeout=4, max_bytes=_READER_IMAGE_BYTES)
-    if not got or got["ext"] not in _RASTER_FORMATS:
+def _reader_media_url(url: str) -> bool:
+    return url.startswith("https://") and not is_proxied(url) and public_image_url(url) and host_allowed(host_of(url))
+
+
+def reader_reference(url, source_page, caption, *, author="", license="", guide="", verified=False):
+    """Return display metadata without downloading the image."""
+    if (not _reader_media_url(url) or not source_page.startswith("https://")
+            or not public_image_url(source_page) or not _license_ok(license)):
         return None
-    from PIL import Image
-    try:
-        with Image.open(io.BytesIO(got["raw"])) as image:
-            if image.format != _RASTER_FORMATS[got["ext"]] or image.width * image.height > 8_000_000:
-                return None
-            image.verify()
-    except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
+    return {"sha1": hashlib.sha1(url.encode()).hexdigest(), "kind": "remote_reference",
+            "url": url, "source_page": source_page, "caption": caption,
+            "domain": host_of(source_page), "guide": guide,
+            "author": author, "license": license, "gate": True if verified else None}
+
+
+def find_reader_image(query: str) -> dict | None:
+    query = reader_query(query)
+    if not query:
         return None
-    return got
-
-
-def find_reader_image(course_dir: str, course: str, query: str) -> dict:
-    return find_images(course_dir, course, reader_query(query), sources=_reader_candidates,
-                       fetch=_download_reader_image, gate=lambda *_: None,
-                       limit=1, archive=True)
+    for item in _reader_candidates(query, "")["items"]:
+        figure = reader_reference(item["url"], item.get("source_page") or "", item["title"],
+                                  author=item.get("author") or "", license=item.get("license") or "")
+        if figure:
+            return figure
+    return None
 
 
 def _drop_file(course_dir: str, cache: dict, sha: str, name: str,
@@ -931,6 +925,11 @@ def image_rel(course: str, name: str) -> str:
 
 
 def image_payload(course: str, item: dict) -> dict:
+    if item.get("kind") in DISPLAY_FIGURE_KINDS:
+        url = str(item.get("url") or "")
+        valid = (_reader_media_url(url) if item["kind"] == "remote_reference"
+                 else url.startswith("/_reader-figure?"))
+        return {**item, "src": url if valid else ""}
     name = str(item.get("sha1") or "") + str(item.get("ext") or ".png")
     out = {**item, "file": name, "src": image_rel(course, name)}
     if item.get("original_sha1"):
@@ -1204,6 +1203,8 @@ def images_for_page(course_dir: str, lesson: str, page: int = 0) -> list[dict]:
     import study
     out: list[dict] = []
     for it in study.images_of(course_dir, lesson, page):
+        if it.get("kind") in DISPLAY_FIGURE_KINDS:
+            continue
         course = (it.get("lesson") or "").split(":")[0]
         name = f"{it.get('sha1')}{it.get('ext') or '.png'}"
         out.append({**it, "file": name, "src": image_rel(course, name)})
@@ -1225,7 +1226,7 @@ def images_by_page_for_stem(course_dir: str, stem: str) -> dict:
     out: dict = {}
     seen: set = set()
     for it in study.images_of(course_dir):
-        if study.stem_of(it.get("lesson") or "") != stem:
+        if it.get("kind") in DISPLAY_FIGURE_KINDS or study.stem_of(it.get("lesson") or "") != stem:
             continue
         sha = str(it.get("sha1") or "")
         if not sha or sha in seen:
