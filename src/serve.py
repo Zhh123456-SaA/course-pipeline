@@ -216,11 +216,12 @@ LADDER_SYSTEM = """你是一个坐在学生旁边的助教。他框选了课件�
 3. 用中文，口语一点，像坐在旁边的助教。除完整讲解外不超过 120 字。
 4. 他明说"别问了直接讲"→ 直接给完整讲解，末尾再问一个**反向验证**的小问题。
 5. 我要是写了「这一轮必须给完整讲解」—— 那一轮**把讲解讲全**，别再用反问挡着。
-6. **要配图就自报检索词**：如果这一问在问**看得见的结构 / 过程 / 概念**
-   （细胞膜、线粒体、有丝分裂、膜蛋白长什么样…），在回答的**最后单独一行**写
-   `【图】<检索词>`（英文短语优先，例：`cell membrane fluid mosaic model diagram`）。
-   不需要图的问题（推导、计算、定义辨析）**就不要写这一行**。
-   这一行是给程序去联网找图用的，**正文里不要提它、不要解释它**。"""
+6. **有助理解时附参考图检索词**：讲看得见的结构、变化过程或空间关系时，
+   如果一张图能帮学生看清关键点，或学生明确希望看图，在完整回答的**最后单独一行**写
+   `【图】<检索词>`。选一个最贴合本轮的公开概念，用 1～8 个英文词，例如
+   `fluid mosaic model`、`sodium potassium pump`、`mitosis diagram`。
+   检索词不要包含课件名、个人信息、原话或网址。纯计算、只有符号推导或图不会增加信息时省略。
+   正文照常讲清楚，这一行只给程序读取。"""
 
 
 def build_ask_prompt(page_text: str, selection: str, question: str,
@@ -280,6 +281,7 @@ def build_ask_prompt(page_text: str, selection: str, question: str,
 _ASK_LOCK = threading.Lock()
 _ASK_IN_FLIGHT: set[tuple[str, str, str, int, str]] = set()
 _STUDY_WRITE_LOCK = threading.Lock()
+_REQUEST_ID = re.compile(r"[a-zA-Z0-9_-]{8,96}")
 
 
 def kcs_flat(library_root: str, course: str, stem: str = "") -> list[dict]:
@@ -520,7 +522,7 @@ def ask_once(library_root: str, payload: dict) -> dict:
     sid = str(payload.get("session") or "default")
     tid = str(payload.get("tid") or "").strip() or f"{sid}:p{page}"
     request_id = str(payload.get("request_id") or "")
-    if request_id and not re.fullmatch(r"[a-zA-Z0-9_-]{8,96}", request_id):
+    if request_id and not _REQUEST_ID.fullmatch(request_id):
         return {"ok": False, "msg": "提问标识不正确，请重新发送"}
     key = (os.path.normcase(os.path.abspath(cdir)), lesson, tid, page, request_id)
     with _ASK_LOCK:
@@ -583,6 +585,7 @@ def _ask_page(library_root, cdir, course, lesson, page, tid, question, request_i
                 return {"ok": False, "msg": "这条提问已处理，请重新发起修改后的问题"}
             return {"ok": True, "text": previous["a"], "tid": tid, "saved": True,
                     "visual_context": meta.get("visual") or {},
+                    "img_query": meta.get("img_query") or "",
                     "page_source": meta.get("page_source"), "replayed": True}
     # 老记录此前没有材料指纹，继续按原页接续。新版记录过期后仍可留在账本中。
     versions = {(row.get("context") or {}).get("revision") for row in rows} - {None, ""}
@@ -655,8 +658,8 @@ def _ask_page(library_root, cdir, course, lesson, page, tid, question, request_i
         return engine.error_report(e, stage='text')
 
     text = engine.strip_think(text or "").strip()
-    # 只保留模型建议的检索词；页面必须主动请求后才能找图。
     text, img_query = webimg.hint_of(text)
+    img_query = webimg.reader_query(img_query) if text and payload.get("learning_mode") != "practice" else ""
     stalls = int(bool(hist) and is_stall(question)) + sum(1 for h in hist if h.get("role") == "user" and h.get("stall"))
     # ★ 有没有"真的讲了"**看文本**，不看"这一轮是不是被强制要求讲" ——
     #   强制了它仍可能只反问一句，那种不能记成讲了（否则会做出背面是空的卡）。
@@ -671,15 +674,15 @@ def _ask_page(library_root, cdir, course, lesson, page, tid, question, request_i
                                 stall=is_stall(question), sel=selection, rect=rect,
                                 context={"request_id": request_id, "inputs": inputs,
                                          "revision": revision, "visual": region,
-                                         "page_source": page_source})
+                                         "page_source": page_source,
+                                         **({"img_query": img_query} if img_query else {})})
         persisted = True
     except Exception as error:  # noqa: BLE001 - preserve the generated answer
         save_diagnostic_id = engine.error_report(error, stage='save')['diagnostic_id']
     return {"ok": True, "text": text, "stalls": stalls, "tid": tid,
             "gave_answer": bool(gave), "turn": len(hist) + 2,
             "asks": asks, "forced": bool(forced), "kind": classify_question(question),
-            # ★ 有值 = 模型说"这一问值得配张图"，页面据此去 /api/find-image
-            "img_query": img_query,
+            "img_query": img_query if persisted else "",
             "channel": backend,
             "visual_context": region,
             "page_source": page_source,
@@ -689,6 +692,39 @@ def _ask_page(library_root, cdir, course, lesson, page, tid, question, request_i
 
 
 _IMAGE_REQUEST_LOCK = threading.RLock()
+
+
+def reader_figure(library_root: str, payload: dict) -> dict:
+    """Find a reference for one saved reader answer, independently of the model response."""
+    lesson, course = str(payload.get("lesson") or ""), str(payload.get("course") or "")
+    tid, request_id = str(payload.get("tid") or ""), str(payload.get("request_id") or "")
+    page = payload.get("page")
+    empty = {"ok": False, "images": []}
+    if (type(page) is not int or page < 1 or not tid or not _REQUEST_ID.fullmatch(request_id)
+            or not study.stem_of(lesson) or lesson.split(":", 1)[0] != course):
+        return empty
+    cdir = str(selfstudy.course_dir(library_root, course))
+
+    def saved_turn():
+        return next((row for row in _thread_rows(study.ladder_of(cdir, lesson), tid, page)
+                     if (row.get("context") or {}).get("request_id") == request_id), None)
+
+    with _IMAGE_REQUEST_LOCK:
+        turn = saved_turn()
+        query = webimg.reader_query(((turn or {}).get("context") or {}).get("img_query") or "")
+        if not query:
+            return empty
+        result = webimg.find_reader_image(cdir, course, query)
+        if not result.get("images"):
+            return empty
+        item = result["images"][0]
+        item = {**item, "request_id": request_id, "question": turn["q"][:600],
+                "answer_key": hashlib.sha1(turn["a"].encode("utf-8")).hexdigest()}
+        with _STUDY_WRITE_LOCK:
+            if saved_turn() != turn:
+                return empty
+            study.append_images(cdir, lesson, page, tid, query, [item])
+    return {"ok": True, "images": [webimg.image_payload(course, item)]}
 
 
 @billing.tracked('辅助图搜索')
@@ -831,9 +867,12 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"ok": False, "msg": "非法路径"}, 400)
         p = os.path.join(root, *rel.split("/"))
         if not os.path.isfile(p):
-            generated = re.fullmatch(r"([^/]+)/assets/web/([a-f0-9]{40})\.(?:svg|png|jpg|webp)", rel)
+            generated = re.fullmatch(r"([^/]+)/assets/web/([a-f0-9]{40})(\.(?:svg|png|jpg|webp))", rel)
             if generated:
-                illustrations.rebuild_asset(os.path.join(root, generated.group(1)), generated.group(2))
+                course, sha, ext = generated.groups()
+                cdir = os.path.join(root, course)
+                if not webimg.restore_archived_image(cdir, sha, ext):
+                    illustrations.rebuild_asset(cdir, sha)
         if not os.path.isfile(p):
             return self._json({"ok": False, "msg": "找不到 " + rel}, 404)
         ext = os.path.splitext(p)[1].lower()
@@ -1270,7 +1309,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:  # noqa: N802
         path = urllib.parse.urlparse(self.path).path
-        if path in ('/api/exercise-mark', '/api/drill', '/api/drill-update', '/api/figure-quiz'):
+        if path in ('/api/exercise-mark', '/api/drill', '/api/drill-update', '/api/figure-quiz',
+                    '/api/reader-figure'):
             origin = self.headers.get('Origin')
             if ((origin and urllib.parse.urlsplit(origin).netloc != self.headers.get('Host'))
                     or self.headers.get('Sec-Fetch-Site') == 'cross-site'
@@ -1283,6 +1323,8 @@ class Handler(BaseHTTPRequestHandler):
                 mark = self._body()
                 if not isinstance(mark, dict):
                     raise ValueError('标记格式不正确')
+                if path == '/api/reader-figure':
+                    return self._json(reader_figure(self.library_root, mark))
                 if path == '/api/drill':
                     import drill
                     return self._json(drill.act(self.library_root, mark))
@@ -1397,11 +1439,12 @@ class Handler(BaseHTTPRequestHandler):
                 page5 = int(payload.get("page") or 0)
                 if not (lesson5 and tid5):
                     return self._json({"ok": False, "msg": "缺 lesson/tid"})
-                if path == "/api/thread-del":
-                    n = study.delete_thread(root5, lesson5, tid5, page5)
-                else:
-                    n = study.delete_turn(root5, lesson5, tid5,
-                                          int(payload.get("index") or 0), page5)
+                with _STUDY_WRITE_LOCK:
+                    if path == "/api/thread-del":
+                        n = study.delete_thread(root5, lesson5, tid5, page5)
+                    else:
+                        n = study.delete_turn(root5, lesson5, tid5,
+                                              int(payload.get("index") or 0), page5)
                 return self._json({"ok": bool(n), "removed": n,
                                    "msg": "" if n else "没找到那一段（可能已经删过了）"})
             # ★ 错题本（判据 ../../.ai-memory/mistakes-req.md）：

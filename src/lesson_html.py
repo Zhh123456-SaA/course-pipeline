@@ -829,6 +829,9 @@ _NET_JS = """
               + (j.save_diagnostic_id ? " · 诊断编号：" + j.save_diagnostic_id : "") : "");
         if (wait.parentNode) wait.parentNode.insertBefore(d, wait.nextSibling);
       }
+      if (j && j.ok && j.saved && j.img_query && request.request_id){
+        requestAnswerFigure(request, wait);
+      }
       if (wait.parentNode === flow) scroller.scrollTop = scroller.scrollHeight;
       if (j && j.ok && j.tid && wait.parentNode === flow && window.__curTid === tid){
         window.__curTid = j.tid;
@@ -846,8 +849,39 @@ _NET_JS = """
     }
   }
 
-  // ---- 自动配图：拿模型自报的检索词去联网找"能看的图" --------------------------
-  // 图不是外链：服务端把它下载进 <课程>/assets/web/（内容寻址），这里只负责显示。
+  // ---- 参考图独立加载，按原请求归位 ------------------------------------------
+  var readerFigureSlots = new Map();
+  function answerFigureKey(page, tid, requestId){
+    return JSON.stringify([page, tid, requestId]);
+  }
+  function requestAnswerFigure(request, answer){
+    var key = answerFigureKey(request.page, request.tid, request.request_id);
+    if (readerFigureSlots.has(key)) return;
+    var slot = document.createElement("div"), status = document.createElement("div");
+    status.className = "turn ctx";
+    status.setAttribute("role", "status");
+    status.textContent = "正在找参考图…";
+    slot.appendChild(status);
+    readerFigureSlots.set(key, slot);
+    if (readerFigureSlots.size > 32) readerFigureSlots.delete(readerFigureSlots.keys().next().value);
+    if (answer.parentNode) answer.after(slot);
+    var identity = {course:request.course, lesson:request.lesson, page:request.page,
+                    tid:request.tid, request_id:request.request_id};
+    fetch("/api/reader-figure", {
+      method:"POST", headers:{"Content-Type":"application/json"},
+      body:JSON.stringify(identity), keepalive:true,
+      signal:typeof AbortSignal !== "undefined" && AbortSignal.timeout ? AbortSignal.timeout(40000) : undefined
+    }).then(function(r){ return r.json(); }).then(function(j){
+      if (j && j.ok && (j.images || []).length){
+        status.remove();
+        appendTurnFigures(slot, j.images);
+      } else status.textContent = "暂未找到合适的参考图";
+    }).catch(function(){
+      status.textContent = "参考图暂未加载";
+    });
+  }
+
+  // 服务端保存原图及出处。模型文本只作为文本插入。
   // 一律 createElement/textContent —— **不走 innerHTML**（模型给的东西永不当代码）。
   function figureOf(it){
     var f = document.createElement("figure");
@@ -1512,7 +1546,17 @@ _SURVEY_JS = """
           if (window.__appendAnswerSource) window.__appendAnswerSource(a, x.page_source);
           flow.appendChild(a);
         }
-        if ((x.images || []).length) appendTurnFigures(flow, x.images);
+        var figures = x.images || [];
+        if (figures.length) appendTurnFigures(flow, figures);
+        if (x.request_id){
+          var key = answerFigureKey(th.page, tid, x.request_id);
+          if (figures.some(function(item){ return item.request_id === x.request_id; })){
+            readerFigureSlots.delete(key);
+          } else {
+            var slot = readerFigureSlots.get(key);
+            if (slot) flow.appendChild(slot);
+          }
+        }
       });
       showPending(tid);
       var scroller = document.getElementById("explain-scroll") || flow;

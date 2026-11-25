@@ -9,6 +9,8 @@ const browser=await chromium.launch({headless:true,executablePath:process.env.RE
 const image={src:'/diagram.svg',kind:'generated',caption:'细胞结构 · 先看边界，再看参与者',
   guide:'先辨认细胞边界，再看细胞内部的细胞核。编号与这轮讲解对应。',
   notes:[{label:'细胞核',explanation:'储存遗传信息，位于细胞内部。',quote:'细胞核储存遗传信息。'}]};
+const reference={src:'/diagram.svg',caption:'本轮的细胞核参考图',license:'CC BY 4.0',
+  source_page:'https://commons.wikimedia.org/wiki/File:Test_figure.png',author:'Test author'};
 const guide={goal:'这一页先弄清谁在哪里、起什么作用',prerequisites:[{term:'细胞核',meaning:'储存遗传信息的结构'}],
   figures:[{anchor:'原图中央紫色椭圆',steps:['先找到细胞边界','再定位内部的细胞核']}],
   mechanism:['对照编号看结构与作用'],check_prompt:'请指出细胞核在哪里',revision:'test',uncertainties:['图为合成验收材料'],visual_status:'隔离材料，不代表真实模型结果'};
@@ -16,7 +18,7 @@ const marks=[{p:1,r:[10,20,30,40],q:'细胞核在哪里？'},{p:1,r:[55,20,25,30
 const threads=[{tid:'m1-10_20_30_40',page:1,title:marks[0].q,n:1,turns:[{q:marks[0].q,a:'细胞核储存遗传信息。',images:[image]}]},
   {tid:'m1-55_20_25_30',page:1,title:marks[1].q,n:1,turns:[{q:marks[1].q,a:'这是另一段独立对话。'}]},
   {tid:'guide:p1',page:1,title:'本页整体怎么理解？',n:1,turns:[{q:'本页整体怎么理解？',a:'先定位结构，再看各自作用。'}]}];
-const errors=[],calls=[],pending=[];
+const errors=[],calls=[],pending=[],pendingFigures=[];
 const budget={month:'2026-10',limit_yuan:20,used_yuan:1.2,remaining_yuan:18.8,notice:'隔离验收材料，费用为模拟数据'};
 const receipt={id:'fixture-bill',amount_yuan:.0123,new_amount_yuan:.0123,calls:2,uncertain_calls:0,
   components:[{kind:'text',amount_yuan:.0023},{kind:'vision',amount_yuan:.01}],budget};
@@ -47,11 +49,21 @@ try {
     let th=threads.find(t=>t.tid===body.tid && t.page===body.page);
     if(!th){th={tid:body.tid,page:body.page,turns:[]};threads.push(th);}
     const answer=body.page===1?'稍晚到达的第 1 页回答':'第 2 页独立讲解';
-    th.turns.push({q:body.question,a:answer,billing:bill});th.n=th.turns.length;
-    await json({tid:body.tid,text:answer,saved:true,visual_context:{ok:true},img_query:'cell nucleus',billing:bill});
+    const img_query=body.question==='第 1 页等待中的选区提问'?'cell nucleus':'';
+    th.turns.push({q:body.question,a:answer,billing:bill,request_id:img_query?body.request_id:undefined});
+    th.n=th.turns.length;
+    await json({tid:body.tid,text:answer,saved:true,visual_context:{ok:true},img_query,billing:bill});
    });return;
   }
-  if(u.pathname==='/api/find-image')throw new Error('Reader must use the ordinary Chat handoff for visuals');
+  if(u.pathname==='/api/reader-figure'){
+   pendingFigures.push(async()=>{
+    const target=threads.find(t=>t.tid===body.tid && t.page===body.page);
+    const turn=target.turns.find(t=>t.request_id===body.request_id);
+    turn.images=[{...reference,request_id:body.request_id}];
+    await json({images:turn.images});
+   });return;
+  }
+  if(u.pathname==='/api/find-image')throw new Error('Legacy image generation route is disabled');
   return json({note:null,ladder:[],kcs:[]});
  });
  await page.goto(url);
@@ -130,6 +142,7 @@ try {
  assert.equal(nextAsk.tid,'page:p2');
  assert.deepEqual(nextAsk.rect,[0,0,100,100]);
  assert.equal(nextAsk.attach_image,'auto');
+ const figureRequest=page.waitForRequest('**/api/reader-figure');
  await pending.shift()();
  await page.waitForFunction(()=>Object.keys(window.__pendingTids).length===1);
  assert.doesNotMatch(await page.locator('#ladderflow').innerText(),/稍晚到达的第 1 页回答/);
@@ -139,6 +152,20 @@ try {
  await moveTo(1);
  await page.waitForFunction(()=>document.querySelector('#ladderflow').textContent.includes('稍晚到达的第 1 页回答'));
  assert.equal(await page.locator('#qbox').inputValue(),'第 1 页选区草稿');
+ await page.getByText('正在找参考图…',{exact:true}).waitFor();
+ const lookup=(await figureRequest).postDataJSON();
+ assert.equal(lookup.page,1);
+ assert.equal(lookup.tid,'m1-55_20_25_30');
+ assert.deepEqual(Object.keys(lookup).sort(),['course','lesson','page','request_id','tid']);
+ await moveTo(2);
+ await pendingFigures.shift()();
+ assert.equal(await page.locator('#ladderflow .fig').count(),0,'late image stays on the original page');
+ await moveTo(1);
+ await page.locator('#ladderflow .fig img[alt="本轮的细胞核参考图"]').waitFor();
+ const referenceLink=page.locator('#ladderflow .fig figcaption a');
+ assert.equal(await referenceLink.getAttribute('href'),reference.source_page);
+ await page.reload();
+ await page.locator('#ladderflow .fig img[alt="本轮的细胞核参考图"]').waitFor();
  await page.locator('#qbox').fill('另一段的新草稿');
  const before=calls.filter(c=>c.path==='/api/ask').length;
  await page.locator('#qbox').dispatchEvent('keydown',{key:'Enter',isComposing:true});
@@ -157,7 +184,7 @@ try {
  await page.locator('#qbox').fill('只解释这个变量的方向');await page.locator('#qsend').click();
  await page.waitForFunction(()=>document.querySelector('#qsend').disabled);
  await pending.shift()();await page.waitForFunction(()=>!Object.keys(window.__pendingTids||{}).length);
- assert.equal(calls.filter(c=>c.path==='/api/find-image').length,0,'answers must never automatically search for images');
+ assert.equal(calls.filter(c=>c.path==='/api/reader-figure').length,1,'text-only answers and viewing saved history do not search');
  assert.equal(await page.locator('#ladderflow .visual-tools').count(),0);
  assert.equal(await page.locator('[data-billing-id]').count(),0);
  await page.setViewportSize({width:390,height:844});

@@ -415,7 +415,7 @@ def append_images(library_root: str, lesson: str, page: int, tid: str, query: st
     lst = rec.setdefault("images", [])
     def provenance(it):
         return (it.get('operation') or ('generate' if it.get('kind') == 'generated' else ''),
-                it.get('origin') or '', it.get('source_page') or '')
+                it.get('origin') or '', it.get('source_page') or '', it.get('request_id') or '')
     seen = {(int(x.get("p") or 0), x.get("tid") or "", str(x.get("sha1") or ""),
              x.get("question") or "", x.get("answer_key") or "", provenance(x))
             for x in lst if isinstance(x, dict)}
@@ -437,7 +437,8 @@ def append_images(library_root: str, lesson: str, page: int, tid: str, query: st
                     "gate": it.get("gate"),
                     "at": str(it.get("at") or _now()),
                     **{k: str(it[k])[:600] for k in ("license", "author", "source_page", "kind", "guide",
-                                                      "original_sha1", "original_ext", "question", "answer_key", "origin", "operation") if it.get(k)},
+                                                      "original_sha1", "original_ext", "question", "answer_key",
+                                                      "origin", "operation", "request_id") if it.get(k)},
                     **{k: it[k] for k in ('width', 'height') if type(it.get(k)) is int and it[k] > 0},
                     "notes": [{k: str(note.get(k) or "")[:240] for k in ("label", "explanation", "quote")}
                               for note in (it.get("notes") or [])[:6] if isinstance(note, dict)]})
@@ -554,15 +555,21 @@ def threads_of(root: str, lesson: str = "", *, page: int | None = None) -> list[
                   "gave_answer": bool(x.get("gave_answer"))} for x in g]
         for index, (turn, row) in enumerate(zip(turns, g)):
             if row.get('billing_id'):turn['billing_id']=row['billing_id']
-            page_source = (row.get('context') or {}).get('page_source')
+            context = row.get('context') or {}
+            page_source = context.get('page_source')
             if page_source:
                 turn['page_source'] = page_source
+            request_id = context.get("request_id") or ""
+            if request_id and context.get("img_query"):
+                turn["request_id"] = request_id
+            answer_key = hashlib.sha1(turn["a"].encode("utf-8")).hexdigest()
             turn["images"] = [pic for pic in pictures
                               if pic.get("lesson") == key[0] and int(pic.get("p") or 0) == int(row.get("p") or 0)
                               and (pic.get("tid") or f"@p{pic.get('p') or 0}") == key[1]
-                              and ((pic.get("question") == turn["q"] and
-                                    (not pic.get("answer_key") or pic["answer_key"] == hashlib.sha1(turn["a"].encode("utf-8")).hexdigest()))
-                                   or (not pic.get("question") and index == 0))]
+                              and (pic["request_id"] == request_id if pic.get("request_id") else
+                                   ((pic.get("question") == turn["q"] and
+                                     (not pic.get("answer_key") or pic["answer_key"] == answer_key))
+                                    or (not pic.get("question") and index == 0)))]
         out.append({
             "tid": key[1], "lesson": first.get("lesson") or "",
             "page": key[2],

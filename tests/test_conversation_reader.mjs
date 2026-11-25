@@ -3,14 +3,15 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 
 const source = fs.readFileSync(process.argv[2], 'utf8');
-function grab(name) {
-  const start = source.indexOf('function ' + name + '(');
+const network = fs.readFileSync(process.argv[3], 'utf8');
+function grab(name, script=source) {
+  const start = script.indexOf('function ' + name + '(');
   assert.ok(start >= 0, 'missing ' + name);
-  const open = source.indexOf('{', start);
+  const open = script.indexOf('{', start);
   let depth = 0;
-  for (let i = open; i < source.length; i++) {
-    if (source[i] === '{') depth++;
-    if (source[i] === '}' && --depth === 0) return source.slice(start, i + 1);
+  for (let i = open; i < script.length; i++) {
+    if (script[i] === '{') depth++;
+    if (script[i] === '}' && --depth === 0) return script.slice(start, i + 1);
   }
   throw Error('unclosed ' + name);
 }
@@ -20,7 +21,7 @@ const functions = ['rememberReader', 'draftKey', 'rememberDraft',
   'threadOfMark', 'openMark', 'selectPage', 'markKey', 'markTid', 'savePageScope',
   'clearFlow', 'pageThread', 'showPending', 'enterPageScope', 'changePage', 'showPageHistory', 'askId',
   'publishPage', 'pendingTurn', 'fillMarkAnswers']
-  .map(grab).join('\n');
+  .map(name=>grab(name)).join('\n');
 const clickHandler = source.match(/document\.addEventListener\("click", (function\(e\)\{[\s\S]*?)\n  \}\);/)[1]+'\n  }';
 const threads = [
   {tid:'old',page:1,title:'旧标题',turns:[{q:'原问题',a:'答案中有 KDEL 位置',sel:''}]},
@@ -29,7 +30,9 @@ const threads = [
 function context(view={}, requested='', explicit=null, navigation=false) {
   const box={value:'',focus(){}};
   function element() {
-    return {children:[],dataset:{},appendChild(child){this.children.push(child);},
+    return {children:[],dataset:{},setAttribute(){},
+      appendChild(child){this.children.push(child);child.parentNode=this;},
+      remove(){this.parentNode.children=this.parentNode.children.filter(n=>n!==this);},
       set innerHTML(value){this.html=value;this.children=[];},get innerHTML(){return this.html;}};
   }
   const ctx = vm.createContext({
@@ -244,4 +247,37 @@ assert.equal(c.restoredFigures.length,1,'resuming a thread restores its turn-spe
 assert.equal(c.restoredFigures[0][0].kind,'annotated');
 c.resumeThread('new');
 assert.equal(c.restoredFigures.length,1,'another thread cannot inherit the previous illustrations');
+
+c=context({},'',null,true);
+vm.runInContext('var readerFigureSlots = new Map();\n'+
+  ['answerFigureKey','requestAnswerFigure'].map(name=>grab(name,network)).join('\n'),c);
+const identity={course:'bio',lesson:'bio:membrane:membrane:survey',page:1,tid:'old',request_id:'question_1'};
+const figure={src:'/assets/bio/web/test.png',caption:'讲解参考图',request_id:identity.request_id};
+const turn=c.__threads[0].turns[0];
+turn.request_id=identity.request_id;
+let completeLookup, lookups=0;
+c.fetch=(url, options)=>{
+  assert.equal(url,'/api/reader-figure');
+  assert.deepEqual(JSON.parse(options.body),identity);
+  lookups++;
+  return new Promise(resolve=>{completeLookup=resolve;});
+};
+c.resumeThread('old',true,true);
+const answer=c.flow.children.at(-1);
+answer.after=node=>c.flow.appendChild(node);
+c.requestAnswerFigure({...identity,question:'not sent to the lookup'},answer);
+c.requestAnswerFigure(identity,answer);
+assert.equal(lookups,1);
+assert.match(answer.textContent,/答案中有 KDEL/);
+assert.equal(c.flow.children.at(-1).children[0].textContent,'正在找参考图…');
+c.resumeThread('new',true,true);
+completeLookup({json:async()=>({ok:true,images:[figure]})});
+await new Promise(setImmediate);
+assert.equal(c.flow.children.at(-1).textContent,'独立回答');
+c.resumeThread('old',true,true);
+assert.equal(c.flow.children.at(-1).children[0].images[0],figure);
+turn.images=[figure];
+c.resumeThread('old',true,true);
+assert.equal(c.flow.children.at(-1).images[0],figure);
+assert.equal(lookups,1,'restoring a saved image never starts another lookup');
 console.log('page isolation, restore, drafts, frame clicks and illustrations: OK');

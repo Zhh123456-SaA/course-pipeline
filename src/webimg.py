@@ -8,13 +8,16 @@ Commons / Openverse / Europe PMC 独立并发；源内最多三级降词。
 """
 from __future__ import annotations
 
+import base64
 import concurrent.futures
 import hashlib
 import html
+import io
 import ipaddress
 import json
 import os
 import re
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -811,6 +814,81 @@ def query_from_image(image_path: str, question: str = "", *, ask=None) -> str:
         return ""
 
 
+_READER_FIGURE_WORDS = frozenset(
+    "a an of in the and to diagram diagrams schematic illustration illustrations "
+    "model models structure labeled labelled educational simple english".split()
+)
+_COMMONS_MEDIA = {"upload.wikimedia.org", "thumb.wikimedia.org"}
+_READER_IMAGE_BYTES = 2 * 1024 * 1024
+_RASTER_FORMATS = {".png": "PNG", ".jpg": "JPEG", ".webp": "WEBP"}
+
+
+def _reader_terms(text: str) -> tuple[str, ...]:
+    return tuple(dict.fromkeys(word for word in re.findall(r"[a-z0-9]+", text.lower())
+                               if word not in _READER_FIGURE_WORDS))
+
+
+def reader_query(hint: str) -> str:
+    """Only a short public topic goes to Commons."""
+    query = " ".join(hint.split())
+    if (not re.fullmatch(r"[a-zA-Z][a-zA-Z0-9 '\-]{2,89}", query)
+            or len(query.split()) > 8 or not _reader_terms(query)):
+        return ""
+    return query
+
+
+def _reader_candidates(query: str, _concept: str) -> dict:
+    terms = _reader_terms(query)
+    core = " ".join(terms)
+    variants = (query,) if query.lower() == core else (query, core)
+    items = []
+    if not src_available("wikimedia"):
+        return {"items": []}
+    for variant in variants:
+        try:
+            candidates = wikimedia_api_urls(variant, timeout=4, limit=12)
+        except (OSError, ValueError) as error:
+            src_failed("wikimedia", error=error)
+            return {"items": [], "errors": {"wikimedia": type(error).__name__}}
+        src_ok("wikimedia")
+        for item in candidates:
+            try:
+                image = urllib.parse.urlsplit(item["url"])
+                source = urllib.parse.urlsplit(item["source_page"])
+            except ValueError:
+                continue
+            title = re.sub(r"\.[a-z\d]+$", "", item["title"], flags=re.I).replace("_", " ")
+            if (image.scheme == source.scheme == "https" and image.netloc in _COMMONS_MEDIA
+                    and source.netloc == "commons.wikimedia.org"
+                    and urllib.parse.unquote(source.path).startswith("/wiki/File:")
+                    and _license_ok(item["license"]) and set(terms).issubset(_reader_terms(title))):
+                items.append({**item, "title": title})
+        if items:
+            break
+    return {"items": items[:3]}
+
+
+def _download_reader_image(url: str) -> dict | None:
+    got = download(url, timeout=4, max_bytes=_READER_IMAGE_BYTES)
+    if not got or got["ext"] not in _RASTER_FORMATS:
+        return None
+    from PIL import Image
+    try:
+        with Image.open(io.BytesIO(got["raw"])) as image:
+            if image.format != _RASTER_FORMATS[got["ext"]] or image.width * image.height > 8_000_000:
+                return None
+            image.verify()
+    except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
+        return None
+    return got
+
+
+def find_reader_image(course_dir: str, course: str, query: str) -> dict:
+    return find_images(course_dir, course, reader_query(query), sources=_reader_candidates,
+                       fetch=_download_reader_image, gate=lambda *_: None,
+                       limit=1, archive=True)
+
+
 def _drop_file(course_dir: str, cache: dict, sha: str, name: str,
                keep: bool = False) -> None:
     """不再引用这张图时，把文件删掉 —— **除非别处还在用它**。
@@ -829,17 +907,21 @@ def _drop_file(course_dir: str, cache: dict, sha: str, name: str,
         pass
 
 
+_ASSET_WRITE_LOCK = threading.Lock()
+
+
 def store_image(course_dir: str, got: dict) -> str:
     """按内容 sha1 落盘（同图不重复写）。返回文件名。"""
     d = web_dir(course_dir)
     os.makedirs(d, exist_ok=True)
     name = f"{got['sha1']}{got['ext']}"
     p = os.path.join(d, name)
-    if not os.path.exists(p):
-        tmp = p + ".tmp"
-        with open(tmp, "wb") as f:
-            f.write(got["raw"])
-        os.replace(tmp, p)
+    with _ASSET_WRITE_LOCK:
+        if not os.path.exists(p):
+            tmp = p + ".tmp"
+            with open(tmp, "wb") as f:
+                f.write(got["raw"])
+            os.replace(tmp, p)
     return name
 
 
@@ -934,6 +1016,23 @@ def save_ledger(course_dir: str, data: dict) -> None:
     atomic_write_json(ledger_path(course_dir), data)
 
 
+def restore_archived_image(course_dir: str, sha: str, ext: str, *, cache=None) -> bool:
+    if ext not in _RASTER_FORMATS:
+        return False
+    data = load_ledger(course_dir) if cache is None else cache
+    entry = (data.get("by_sha1") or {}).get(sha) or {}
+    if entry.get("archive_ext") != ext:
+        return False
+    try:
+        raw = base64.b64decode(entry.get("raw_base64") or "", validate=True)
+        if len(raw) > _READER_IMAGE_BYTES or hashlib.sha1(raw).hexdigest() != sha:
+            return False
+        store_image(course_dir, {"raw": raw, "sha1": sha, "ext": ext})
+        return True
+    except (ValueError, OSError):
+        return False
+
+
 def query_key(query: str) -> str:
     """缓存键**内容寻址**：同一个检索词问两遍不重复搜（省钱 + 幂等）。"""
     return hashlib.sha1((query or "").strip().lower().encode("utf-8")).hexdigest()
@@ -943,7 +1042,7 @@ def query_key(query: str) -> str:
 
 def find_images(course_dir: str, course: str, query: str, concept: str = "",
                 *, force: bool = False, sources=None, fetch=None, gate=None,
-                namer=None, limit=None) -> dict:
+                namer=None, limit=None, archive: bool = False) -> dict:
     """一条龙：多源找候选 → 白名单过滤 → 下载 → 落盘 → 闸门 → 记账。
 
     ★ 第一个参数是**课程目录**（不是库根）—— 和 `study.*` 的约定一致：
@@ -959,13 +1058,17 @@ def find_images(course_dir: str, course: str, query: str, concept: str = "",
         return {"ok": False, "msg": "没有检索词（模型没写【图】那一行？）"}
 
     cache = load_ledger(course_dir)
-    ck = query_key(q or concept)
+    ck = query_key(("reader-figure-v1:" if archive else "") + (q or concept))
     if not force and ck in (cache.get("by_query") or {}):
         ent = cache["by_query"][ck]
         images = list(ent.get("images") or [])
-        ready = bool(images) and all(os.path.isfile(os.path.join(
-            web_dir(course_dir), str(it.get("sha1") or "") + str(it.get("ext") or ".png")))
-            for it in images)
+        ready = bool(images)
+        for it in images:
+            sha, ext = str(it.get("sha1") or ""), str(it.get("ext") or ".png")
+            if not os.path.isfile(os.path.join(web_dir(course_dir), sha + ext)):
+                if not archive or not restore_archived_image(course_dir, sha, ext, cache=cache):
+                    ready = False
+                    break
         fresh_empty = (not images and ent.get("cache_revision") == 2
                        and 0 <= time.time() - float(ent.get("checked_at") or 0)
                        < NEGATIVE_CACHE_SECONDS)
@@ -1067,11 +1170,14 @@ def find_images(course_dir: str, course: str, query: str, concept: str = "",
                      "source_page": str(meta.get("source_page") or "")[:300],
                      "title": str(meta.get("title") or "")[:120],
                      "at": _now()})
-        cache.setdefault("by_sha1", {})[got["sha1"]] = {
+        entry = cache.setdefault("by_sha1", {}).setdefault(got["sha1"], {})
+        entry.update({
             "url": unwrap_proxy(u), "fetch_url": u, "domain": host_of(u),
             "license": str(meta.get("license") or "")[:80],
             "author": str(meta.get("author") or "")[:80],
-            "at": _now(), "mime": got.get("mime") or "", "bytes": got.get("bytes") or 0}
+            "at": _now(), "mime": got.get("mime") or "", "bytes": got.get("bytes") or 0})
+        if archive:
+            entry.update(archive_ext=got["ext"], raw_base64=base64.b64encode(got["raw"]).decode("ascii"))
 
     msg = "" if kept else "免费图源这次没找到能用的图，可以重试或打开图片搜索。"
     ent = {

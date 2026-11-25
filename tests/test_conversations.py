@@ -136,7 +136,9 @@ class ConversationTests(unittest.TestCase):
     def test_reader_state_behavior(self):
         js = self.lib / 'reader.js'
         js.write_text(lesson_html._SURVEY_JS, encoding='utf-8')
-        out = subprocess.run(['node', str(PROJ / 'tests/test_conversation_reader.mjs'), str(js)],
+        net = self.lib / 'reader-network.js'
+        net.write_text(lesson_html._NET_JS, encoding='utf-8')
+        out = subprocess.run(['node', str(PROJ / 'tests/test_conversation_reader.mjs'), str(js), str(net)],
                              capture_output=True, encoding='utf-8')
         self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
 
