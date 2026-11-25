@@ -152,7 +152,8 @@ try {
  await moveTo(1);
  await page.waitForFunction(()=>document.querySelector('#ladderflow').textContent.includes('稍晚到达的第 1 页回答'));
  assert.equal(await page.locator('#qbox').inputValue(),'第 1 页选区草稿');
- await page.getByText('正在找参考图…',{exact:true}).waitFor();
+ assert.equal(await page.locator('#ladderflow .fig').count(),0);
+ assert.doesNotMatch(await page.locator('#ladderflow').innerText(),/正在找参考图|暂未找到合适的参考图|参考图暂未加载/);
  const lookup=(await figureRequest).postDataJSON();
  assert.equal(lookup.page,1);
  assert.equal(lookup.tid,'m1-55_20_25_30');

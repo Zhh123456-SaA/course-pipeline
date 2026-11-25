@@ -857,14 +857,14 @@ _NET_JS = """
   function requestAnswerFigure(request, answer){
     var key = answerFigureKey(request.page, request.tid, request.request_id);
     if (readerFigureSlots.has(key)) return;
-    var slot = document.createElement("div"), status = document.createElement("div");
-    status.className = "turn ctx";
-    status.setAttribute("role", "status");
-    status.textContent = "正在找参考图…";
-    slot.appendChild(status);
+    var slot = document.createElement("div");
     readerFigureSlots.set(key, slot);
     if (readerFigureSlots.size > 32) readerFigureSlots.delete(readerFigureSlots.keys().next().value);
     if (answer.parentNode) answer.after(slot);
+    function discardSlot(){
+      if (readerFigureSlots.get(key) === slot) readerFigureSlots.delete(key);
+      slot.remove();
+    }
     var identity = {course:request.course, lesson:request.lesson, page:request.page,
                     tid:request.tid, request_id:request.request_id};
     fetch("/api/reader-figure", {
@@ -873,12 +873,9 @@ _NET_JS = """
       signal:typeof AbortSignal !== "undefined" && AbortSignal.timeout ? AbortSignal.timeout(40000) : undefined
     }).then(function(r){ return r.json(); }).then(function(j){
       if (j && j.ok && (j.images || []).length){
-        status.remove();
         appendTurnFigures(slot, j.images);
-      } else status.textContent = "暂未找到合适的参考图";
-    }).catch(function(){
-      status.textContent = "参考图暂未加载";
-    });
+      } else discardSlot();
+    }).catch(discardSlot);
   }
 
   // 服务端保存原图及出处。模型文本只作为文本插入。

@@ -30,9 +30,9 @@ const threads = [
 function context(view={}, requested='', explicit=null, navigation=false) {
   const box={value:'',focus(){}};
   function element() {
-    return {children:[],dataset:{},setAttribute(){},
+  return {children:[],dataset:{},
       appendChild(child){this.children.push(child);child.parentNode=this;},
-      remove(){this.parentNode.children=this.parentNode.children.filter(n=>n!==this);},
+      remove(){if(this.parentNode)this.parentNode.children=this.parentNode.children.filter(n=>n!==this);},
       set innerHTML(value){this.html=value;this.children=[];},get innerHTML(){return this.html;}};
   }
   const ctx = vm.createContext({
@@ -269,7 +269,7 @@ c.requestAnswerFigure({...identity,question:'not sent to the lookup'},answer);
 c.requestAnswerFigure(identity,answer);
 assert.equal(lookups,1);
 assert.match(answer.textContent,/答案中有 KDEL/);
-assert.equal(c.flow.children.at(-1).children[0].textContent,'正在找参考图…');
+assert.equal(c.flow.children.at(-1).children.length,0,'pending reference lookup adds no message');
 c.resumeThread('new',true,true);
 completeLookup({json:async()=>({ok:true,images:[figure]})});
 await new Promise(setImmediate);
@@ -280,4 +280,18 @@ turn.images=[figure];
 c.resumeThread('old',true,true);
 assert.equal(c.flow.children.at(-1).images[0],figure);
 assert.equal(lookups,1,'restoring a saved image never starts another lookup');
+
+c.resumeThread('new',true,true);
+const plainAnswer=c.flow.children.at(-1);
+plainAnswer.after=node=>c.flow.appendChild(node);
+for (const outcome of [async()=>({ok:false,images:[]}), async()=>{throw Error('fixture network');}]){
+  const noMatch={...identity,page:2,tid:'new',request_id:'question_2'};
+  c.fetch=(_url, options)=>{
+    assert.deepEqual(JSON.parse(options.body),noMatch);
+    return Promise.resolve({json:outcome});
+  };
+  c.requestAnswerFigure(noMatch,plainAnswer);
+  await new Promise(setImmediate);
+  assert.equal(c.flow.children.at(-1),plainAnswer,'no matching or available image leaves no message');
+}
 console.log('page isolation, restore, drafts, frame clicks and illustrations: OK');
