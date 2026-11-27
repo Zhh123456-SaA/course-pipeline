@@ -132,7 +132,7 @@ def _validate(lib, course, stem, pack):
     return pack
 
 
-def import_packs(lib, course, packs, *, source_paths=None, check_only=False):
+def import_packs(lib, course, packs, *, source_paths=None, check_only=False, append_only=False):
     """Validate the entire course batch before writing a single ledger update."""
     proposed = {}
     for pack in packs:
@@ -145,13 +145,21 @@ def import_packs(lib, course, packs, *, source_paths=None, check_only=False):
     with LOCK:
         data = _read(lib, course)
         changes = {}
+        previous_packs = {}
         for stem, pack in proposed.items():
             previous = data['sets'].get(stem)
             if previous is not None and previous != pack:
-                raise ValueError(f'该课件已有不同题集，请先核对版本：{stem}')
+                if not append_only:
+                    raise ValueError(f'该课件已有不同题集，请先核对版本：{stem}')
+                reference_exercises.validate_append(previous, pack)
+                previous_packs[stem] = previous
             changed = previous != pack
             changes[stem] = {'count': len(pack['items']), 'changed': changed}
         if not check_only and any(entry['changed'] for entry in changes.values()):
+            if previous_packs:
+                revisions = data.setdefault('revisions', {})
+                for stem, previous in previous_packs.items():
+                    revisions.setdefault(stem, []).append(previous)
             data['sets'].update(proposed)
             atomic_write_json(_path(lib, course), data)
         return changes

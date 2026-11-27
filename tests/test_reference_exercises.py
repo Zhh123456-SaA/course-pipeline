@@ -92,6 +92,51 @@ class ReferenceExercises(unittest.TestCase):
             E.publish_revision(self.lib, self.course, self.stem, altered, E.pack_version(self.pack))
         self.assertEqual(self.path.read_bytes(), original)
 
+    def test_verified_append_inherits_answers_and_is_idempotent(self):
+        from pypdfium2 import PdfDocument
+
+        self.install()
+        html = E.render_page(self.lib, self.course, self.stem, focus='fill-1')
+        revision = re.search(r'data-revision="([^"]+)"', html)[1]
+        response = drill.act(self.lib, dict(course=self.course, stem=self.stem, qid='fill-1',
+                                           surface='sheet', action='answer', text='1/3', revision=revision))
+        self.assertTrue(response['ok'])
+        supplemental = self.root / '补充习题.pdf'
+        with PdfDocument.new() as doc:
+            doc.new_page(72, 72).close()
+            doc.save(supplemental)
+        expanded = deepcopy(self.pack)
+        expanded['question_source']['files'][supplemental.name] = reference.inspect_pdf(supplemental)
+        extra = dict(expanded['items'][1], id='fill-2', number=4, question='新题 __。',
+                     origin={'file': supplemental.name, 'pages': [1], 'number': '补充题'})
+        expanded['items'].append(extra)
+        before = self.path.read_bytes()
+        with self.assertRaises(ValueError):
+            self.install(expanded, append_only=True)
+        self.paths[supplemental.name] = supplemental
+        with self.assertRaises(ValueError):
+            self.install(expanded)
+        self.assertTrue(self.install(expanded, append_only=True, check_only=True)[self.stem]['changed'])
+        self.assertEqual(before, self.path.read_bytes())
+        self.assertTrue(self.install(expanded, append_only=True)[self.stem]['changed'])
+        self.assertEqual(E.prior_packs(self.lib, self.course, self.stem), [self.pack])
+        reloaded = E.render_page(self.lib, self.course, self.stem)
+        self.assertIn('客观题已作答 <strong>1</strong> / 3 题', reloaded)
+        self.assertIn('补充习题.pdf · PDF 第 1 页 · 补充题', reloaded)
+        fingerprint = (self.path.read_bytes(), self.path.stat().st_mtime_ns)
+        self.assertFalse(self.install(expanded, append_only=True)[self.stem]['changed'])
+        self.assertEqual(fingerprint, (self.path.read_bytes(), self.path.stat().st_mtime_ns))
+
+    def test_append_rejects_old_item_mutation(self):
+        self.install()
+        original = self.path.read_bytes()
+        expanded = deepcopy(self.pack)
+        expanded['items'].append(dict(self.pack['items'][1], id='fill-2', number=4))
+        expanded['items'][1]['answer'] = '另一个答案'
+        with self.assertRaises(ValueError):
+            self.install(expanded, append_only=True)
+        self.assertEqual(self.path.read_bytes(), original)
+
     def test_directory_reader_and_sheet_use_the_same_pack(self):
         self.install()
         listing = workbench.render_course_group(workbench.course_stats(self.lib, self.course), '细胞生物学')

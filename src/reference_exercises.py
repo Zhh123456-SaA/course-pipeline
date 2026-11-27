@@ -35,6 +35,19 @@ def validate_sources(source):
         raise ValueError('题集主来源与 PDF 版本不符')
 
 
+def validate_append(previous, proposed):
+    if not is_pack(previous) or not is_pack(proposed):
+        raise ValueError('追加导入需要已核验的参考习题题集')
+    old_items = previous['items']
+    source = proposed['question_source']
+    retained_source = dict(source, files={
+        name: source['files'].get(name) for name in previous['question_source']['files']
+    })
+    retained = dict(proposed, items=proposed['items'][:len(old_items)], question_source=retained_source)
+    if len(proposed['items']) <= len(old_items) or retained != previous:
+        raise ValueError(f'已有题目、课件或题源发生变化，无法追加：{proposed["stem"]}')
+
+
 def validate_item(source, item):
     for field in ('origin', 'answer_origin'):
         if field == 'answer_origin' and field not in item:
