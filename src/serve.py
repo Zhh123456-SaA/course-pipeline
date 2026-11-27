@@ -1349,22 +1349,39 @@ class Handler(BaseHTTPRequestHandler):
         if path in ('/api/exercise-mark', '/api/drill', '/api/drill-update', '/api/figure-quiz',
                     '/api/reader-figure'):
             origin = self.headers.get('Origin')
+            sheet_form = path == '/api/drill' and self.headers.get_content_type() == 'application/x-www-form-urlencoded'
             if ((origin and urllib.parse.urlsplit(origin).netloc != self.headers.get('Host'))
                     or self.headers.get('Sec-Fetch-Site') == 'cross-site'
-                    or self.headers.get_content_type() != 'application/json'):
+                    or (sheet_form and not origin and self.headers.get('Sec-Fetch-Site') != 'same-origin')
+                    or (not sheet_form and self.headers.get_content_type() != 'application/json')):
                 return self._json({'ok': False, 'msg': '请从学习库页面提交'}, 403)
             try:
                 limit = {'/api/drill-update': 13*1024*1024, '/api/drill': 65536}.get(path, 8192)
                 if not 0 < int(self.headers.get('Content-Length') or 0) <= limit:
                     return self._json({'ok': False, 'msg': '标记请求大小不符'}, 400)
-                mark = self._body()
+                if sheet_form:
+                    raw = self.rfile.read(int(self.headers['Content-Length'])).decode('utf-8')
+                    fields = urllib.parse.parse_qs(raw, keep_blank_values=True, max_num_fields=30)
+                    mark = {k: values[0] for k, values in fields.items()}
+                    mark.update(surface='sheet', text=''.join(fields.get('choice', ())) or mark.get('text', ''))
+                else:
+                    mark = self._body()
                 if not isinstance(mark, dict):
                     raise ValueError('标记格式不正确')
                 if path == '/api/reader-figure':
                     return self._json(reader_figure(self.library_root, mark))
                 if path == '/api/drill':
                     import drill
-                    return self._json(drill.act(self.library_root, mark))
+                    result = drill.act(self.library_root, mark)
+                    if sheet_form and result['ok']:
+                        self.send_response(303)
+                        self.send_header('Location', exercises.url(mark['course'], mark['stem'], mark['qid']))
+                        self.send_header('Content-Length', '0')
+                        self.end_headers()
+                        return
+                    if sheet_form:
+                        return self._json({'ok': False, 'msg': '本题已有新记录，请返回并刷新后核对。'}, 409)
+                    return self._json(result)
                 if path == '/api/figure-quiz':
                     import figure_quiz
                     return self._json(figure_quiz.act(self.library_root, mark))

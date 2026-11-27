@@ -1084,7 +1084,8 @@ def render_course_group(c: dict, group_name: str, *, engine_ok: bool | None = No
         for section in sections:
             label = ui.esc(section["title"])
             items = '<div class="material-list">' + "".join(
-                _cw_card(r, show_exercises=False) for r in section["sources"]) + '</div>'
+                _cw_card(r, show_exercises=bool((r.get("exercises") or {}).get("reference")))
+                for r in section["sources"]) + '</div>'
             if section["folded"]:
                 count = len(section["sources"])
                 out.append(f'<details class="fold"><summary>{label} · {count} 份</summary>'

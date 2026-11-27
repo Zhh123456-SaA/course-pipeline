@@ -1,10 +1,11 @@
 from datetime import datetime
 from pathlib import Path
 import json
-import re
 from urllib.parse import urlencode
 
 import exercises
+import exercise_inputs
+import reference_exercises
 import exercise_versions
 import delayed_drill
 import drill_inheritance
@@ -15,7 +16,6 @@ import ui
 
 
 _LOCK = exercises.LOCK
-_OPTION = re.compile(r'([A-H])(?:[.．、]|(?=[ \t　]+\S))')
 _EVENTS = {'hint': '提示', 'first': '首次作答', 'assisted': '提示后作答',
            'correction': '订正', 'reveal': '查看答案'}
 _FEEDBACK = {'first', 'assisted', 'correction', 'reveal'}
@@ -44,13 +44,14 @@ _SCRIPT = '''
     event.preventDefault();
     if (pending) return;
     const action = event.submitter?.value || 'answer';
-    const payload = Object.fromEntries(new FormData(form));
+    const data = new FormData(form);
+    const payload = Object.fromEntries(data);
+    payload.text = data.getAll('choice').join('') || (data.get('text') || '').trim();
     payload.action = action;
-    if (action === 'answer' && !payload.choice && !payload.text.trim()) {
+    if (action === 'answer' && !payload.text) {
       status.textContent = '请先填写或选择答案。';
       return;
     }
-    if (payload.choice) payload.text = payload.choice;
     delete payload.choice;
     pending = true;
     form.setAttribute('aria-busy', 'true');
@@ -171,40 +172,38 @@ def _unfinished(pack, state):
                        for event in records.get(item['id'], {}).get('events', ()))]
 
 
-def _choices(item):
-    if item['kind'] == '判断题':
-        return [('√', '正确'), ('×', '错误')]
-    if item['kind'] not in ('单选题','选择题'):
-        return []
-    text = item['question']
-    matches = list(_OPTION.finditer(text))
-    labels = ''.join(m[1] for m in matches)
-    if len(labels) < 2 or labels != 'ABCDEFGH'[:len(labels)]:
-        return []
-    ends = [m.start() for m in matches[1:]] + [len(text)]
-    return [(m[1], text[m.end():end].strip()) for m,end in zip(matches, ends)]
-
-
-def _correct(item, text):
-    labels = dict(_choices(item))
-    if text not in labels:
-        return None
-    pattern = (r'^[(（]?\s*(√|×|正确|错误|[TF](?![a-zA-Z]))' if '√' in labels else
-               r'^(?:答案[：:]?\s*|选)?([A-H])(?=$|[\s\u3000。．、.，:：)）])')
-    keys = set()
-    for field in ('answer', 'reference'):
-        match = re.match(pattern, item.get(field, '').strip())
-        if match:
-            key = {'T':'√','F':'×','正确':'√','错误':'×'}.get(match[1], match[1])
-            if key in labels:
-                keys.add(key)
-    return text in keys if len(keys) == 1 else None
+_correct = exercise_inputs.grade
 
 
 def _hint(item):
-    if _choices(item):
+    if exercise_inputs.parts(item)[1]:
         return '圈出题干中的限定词，再逐一判断选项是否满足这些条件。'
     return '先找出题干中的已知条件和要求，再写下能把它们联系起来的概念或步骤。'
+
+
+def sheet_revision(state, qid):
+    events = state['records'].get(qid, {}).get('events', [])
+    return f'{state["edition"]}/{qid}/{len(events)}'
+
+
+def sheet_items(pack):
+    external = reference_exercises.is_pack(pack)
+    return {item['id'] for item in pack['items']
+            if not external or item['kind'] in reference_exercises.OBJECTIVE_KINDS}
+
+
+def sheet_count(state, answerable):
+    return sum(any(e['kind'] in ('first', 'assisted', 'correction') for e in rec['events'])
+               for qid, rec in state['records'].items() if qid in answerable)
+
+
+def _answer_result(url, state, qid, sheet, pack):
+    result = {'ok': True, 'url': url}
+    if sheet:
+        events = state['records'][qid]['events']
+        result.update(revision=sheet_revision(state, qid), generation=state['revision'],
+                      answered=sheet_count(state, sheet_items(pack)), history=history_rows(events))
+    return result
 
 
 def act(lib, payload):
@@ -214,6 +213,9 @@ def act(lib, payload):
         raise ValueError('提交格式无效')
     if not course or not stem or not qid or action not in {'hint', 'answer', 'reveal', 'next', 'preview'}:
         raise ValueError('练习操作无效')
+    sheet = payload.get('surface') == 'sheet'
+    if sheet and (origin or action not in ('answer', 'preview')):
+        raise ValueError('题单操作无效')
     text = text.strip()
     if action == 'answer' and (not text or len(text) > 4000):
         raise ValueError('请填写答案，最多 4000 字')
@@ -226,6 +228,13 @@ def act(lib, payload):
         state = _state(versions, course, stem, pack, exercises.prior_packs(lib, course, stem))
         variant = delayed_drill.variant(pack, state, origin) if origin else None
         item, qid, record = _target(state, pack, qid, origin, variant)
+        if action == 'answer':
+            text = exercise_inputs.normalize(item, text)
+            if sheet:
+                labels = dict(exercise_inputs.parts(item)[1])
+                if labels and not (set(text) <= labels.keys() and
+                                   (item['kind'] in exercise_inputs.MULTIPLE or len(text) == 1)):
+                    raise ValueError('请选择本题列出的选项')
         if action == 'preview':
             if origin or payload.get('version') != state['edition']:
                 raise ValueError('题集已更新，请刷新后重试。')
@@ -234,8 +243,8 @@ def act(lib, payload):
                                          'text': '', 'correct': None})
                 state['revision'] += 1
                 ledger.atomic_write_json(str(path), versions)
-            return {'ok': True, 'url': _url(course, stem, qid)}
-        expected = _revision(course, stem, pack, state, record, qid, origin, item)
+            return _answer_result(_url(course, stem, qid), state, qid, sheet, pack)
+        expected = sheet_revision(state, qid) if sheet else _revision(course, stem, pack, state, record, qid, origin, item)
         owner = record if origin else state
         if origin:
             track = record.setdefault('variants', {}).setdefault(item['id'], {})
@@ -244,7 +253,7 @@ def act(lib, payload):
         request = [payload.get('revision'), action, text if action == 'answer' else '']
         previous = track.get('last_submission')
         if previous and previous['request'] == request:
-            return {'ok': True, 'url': previous['url']}
+            return _answer_result(previous['url'], state, qid, sheet, pack)
         if request[0] != expected:
             return {'ok': False, 'stale': True, 'url': _url(course, stem, qid, origin)}
         events = _events(record, origin, item)
@@ -283,7 +292,7 @@ def act(lib, payload):
         track['last_submission'] = {'request': request, 'url': url}
         path.parent.mkdir(parents=True, exist_ok=True)
         ledger.atomic_write_json(str(path), versions)
-        return {'ok': True, 'url': url}
+        return _answer_result(url, state, qid, sheet, pack)
 
 
 def _listing(lib, course):
@@ -320,34 +329,25 @@ def _listing(lib, course):
     return ''.join(groups) or '<p>暂无可练习的章节。</p>'
 
 
-def _history(events):
-    if not events:
-        return ''
+def history_rows(events):
     rows = []
     for event in events:
         kind = event['kind']
         result = {True: '正确', False: '有误', None: '请对照答案'}[event['correct']] if kind in {'first', 'assisted', 'correction'} else ''
-        timestamp = event['at']
-        rows.append(f'<li><time datetime="{_attr(timestamp)}">{_esc(timestamp.replace("T", " "))}</time> '
-                    f'{_esc(_EVENTS[kind])} {_esc(result)}'
-                    f'<div class="drill-copy">{_esc(event["text"])}</div></li>')
-    return '<section><h2>本题记录</h2><ol>' + ''.join(rows) + '</ol></section>'
+        rows.append(dict(kind=kind, label=(_EVENTS[kind]+' '+result).strip(),
+                         text=event['text'], at=event['at'].replace('T',' ')))
+    return rows
 
 
-def _question(item):
-    choices = _choices(item)
-    if not choices:
-        return (f'<p class="drill-copy">{_esc(item["question"])}</p>',
-                '<label for="drill-text">你的答案</label><textarea id="drill-text" name="text" rows="4" maxlength="4000"></textarea>')
-    prompt = item['question']
-    if item['kind'] == '判断题':
-        prompt = re.split(r'\n\s*T\s+正确\s*\n', prompt, maxsplit=1)[0]
-    else:
-        prompt = prompt[:_OPTION.search(prompt).start()].strip()
-    radios = ''.join(f'<label><input type="radio" name="choice" value="{_attr(letter)}">'
-                     f'<span>{_esc(letter)}. {_esc(label)}</span></label>' for letter, label in choices)
-    return (f'<p class="drill-copy">{_esc(prompt)}</p>',
-            '<fieldset><legend>选择答案</legend>' + radios + '</fieldset><input type="hidden" name="text" value="">')
+def history_list(rows):
+    return ''.join(f'<li><time>{_esc(row["at"])}</time> {_esc(row["label"])}'
+                   f'<div class="drill-copy">{_esc(row["text"])}</div></li>' for row in rows)
+
+
+def _history(events):
+    if not events:
+        return ''
+    return '<section><h2>本题记录</h2><ol>' + history_list(history_rows(events)) + '</ol></section>'
 
 
 def _chapter(lib, course, stem, qid, origin):
@@ -381,7 +381,10 @@ def _chapter(lib, course, stem, qid, origin):
     feedback = any(event['kind'] in _FEEDBACK for event in events)
     sources = ' '.join(_link(address, label) for address, label in exercises.page_links(
         course, stem, qid, item['pages'], pair, 'retest' if origin else 'practice'))
-    prompt, control = _question(item)
+    prompt_text, control = exercise_inputs.question(item)
+    prompt = f'<p class="drill-copy">{_esc(prompt_text)}</p>'
+    if reference_exercises.is_pack(pack) and not origin:
+        prompt += reference_exercises.citation(item)
     if item.get('curve') and origin:
         prompt += delayed_drill.chart(item['curve'])
     fields = dict(course=course, stem=stem, qid=qid, origin=origin,
@@ -406,6 +409,8 @@ def _chapter(lib, course, stem, qid, origin):
         solution = f'<section><h2>参考答案</h2><p class="drill-copy">{_esc(item["answer"])}</p>'
         if item['reference']:
             solution += f'<p class="drill-copy">{_esc(item["reference"])}</p>'
+        if reference_exercises.is_pack(pack) and not origin:
+            solution += reference_exercises.citation(item, 'answer_origin')
         solution += '</section>'
     revisit = ''
     if not origin:

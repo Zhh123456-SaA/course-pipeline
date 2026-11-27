@@ -10,6 +10,7 @@ import selfstudy
 import ui
 import exercise_marks
 import exercise_versions
+import reference_exercises
 
 LOCK = threading.RLock()
 ID = re.compile(r'[A-Za-z0-9_-]{1,64}\Z')
@@ -39,6 +40,9 @@ def publish_revision(lib, course, stem, pack, expected):
         if active is None:
             raise ValueError('该章节还没有可更新的题集')
         _validate(lib, course, stem, pack)
+        if (reference_exercises.is_pack(active) or reference_exercises.is_pack(pack)) and (
+                active['question_source'] != pack['question_source']):
+            raise ValueError('题库更新须沿用已核验的 PDF 版本')
         prior = data.setdefault('revisions', {}).setdefault(stem, [])
         current_key = edition_key(active, len(prior))
         if active == pack:
@@ -50,52 +54,6 @@ def publish_revision(lib, course, stem, pack, expected):
         data['sets'][stem] = pack
         atomic_write_json(_path(lib, course), data)
         return {'ok': True, 'changed': True, 'edition': edition_key(pack, len(prior))}
-
-
-_ANSWER_PREVIEW = """
-<script>
-(() => {
-  const info = document.getElementById('exercise-preview-status');
-  const pending = new WeakMap();
-  const saved = new WeakSet();
-  function record(row) {
-    if (saved.has(row)) return Promise.resolve(true);
-    if (pending.has(row)) return pending.get(row);
-    const url = new URL(row.querySelector('.exercise-practice').href);
-    const payload = Object.fromEntries(url.searchParams);
-    Object.assign(payload, {action: 'preview', version: info.dataset.version});
-    const request = fetch('/api/drill', {method:'POST', keepalive:true,
-      headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)})
-      .then(async response => {
-        if (!response.ok || !(await response.json()).ok) throw Error();
-        saved.add(row);
-        info.textContent = '';
-        return true;
-      }).catch(() => {
-        info.textContent = '查看详解的记录未保存。点击本题的“练本题”可重试。';
-        return false;
-      }).finally(() => pending.delete(row));
-    pending.set(row, request);
-    return request;
-  }
-  document.addEventListener('toggle', event => {
-    const detail = event.target;
-    if (detail.matches('.exercise-answer') && detail.open) {
-      const row = detail.closest('.exercise-row');
-      row.dataset.previewed = 'true';
-      record(row);
-    }
-  }, true);
-  document.addEventListener('click', async event => {
-    const link = event.target.closest('.exercise-practice');
-    if (!link) return;
-    const row = link.closest('.exercise-row');
-    if ((!row.dataset.previewed && !row.querySelector('.exercise-answer').open) || saved.has(row)) return;
-    event.preventDefault();
-    if (await record(row)) location.assign(link.href);
-  });
-})();
-</script>"""
 
 
 def url(course, stem, focus=''):
@@ -133,9 +91,15 @@ def _validate(lib, course, stem, pack):
             or not isinstance(question_source.get('sha256'), str)
             or not re.fullmatch('[a-f0-9]{64}', question_source['sha256'])):
         raise ValueError('缺少习题原件标识')
-    manifest = load_json(str(selfstudy.contained(root, '.ledger', 'source.json')), {})
-    qrec = manifest.get('sources', {}).get(question_source.get('stem'))
-    if not qrec or qrec.get('sha256') != question_source.get('sha256'):
+    external = reference_exercises.is_pack(pack)
+    if external:
+        reference_exercises.validate_sources(question_source)
+        source_ok = True
+    else:
+        manifest = load_json(str(selfstudy.contained(root, '.ledger', 'source.json')), {})
+        qrec = manifest.get('sources', {}).get(question_source.get('stem'))
+        source_ok = qrec and qrec.get('sha256') == question_source.get('sha256')
+    if not source_ok:
         raise ValueError('习题原件版本不符')
     items = pack.get('items')
     if not isinstance(items, list) or not 1 <= len(items) <= 2000:
@@ -163,21 +127,38 @@ def _validate(lib, course, stem, pack):
             raise ValueError('题目引用的课件页不存在')
         if len(refs) != len(set(refs)):
             raise ValueError('题目页码重复')
+        if external:
+            reference_exercises.validate_item(question_source, item)
     return pack
 
 
-def import_pack(lib, course, pack):
-    stem = pack.get('stem') if isinstance(pack, dict) else ''
-    _validate(lib, course, stem, pack)
+def import_packs(lib, course, packs, *, source_paths=None, check_only=False):
+    """Validate the entire course batch before writing a single ledger update."""
+    proposed = {}
+    for pack in packs:
+        stem = pack.get('stem') if isinstance(pack, dict) else ''
+        _validate(lib, course, stem, pack)
+        if stem in proposed:
+            raise ValueError('导入中含有重复课件')
+        proposed[stem] = pack
+    reference_exercises.verify_files(proposed.values(), source_paths)
     with LOCK:
         data = _read(lib, course)
-        previous = data['sets'].get(stem)
-        if previous is not None and previous != pack:
-            raise ValueError('该课件已有不同题集，未覆盖；请先核对版本')
-        if previous != pack:
-            data['sets'][stem] = pack
+        changes = {}
+        for stem, pack in proposed.items():
+            previous = data['sets'].get(stem)
+            if previous is not None and previous != pack:
+                raise ValueError(f'该课件已有不同题集，请先核对版本：{stem}')
+            changed = previous != pack
+            changes[stem] = {'count': len(pack['items']), 'changed': changed}
+        if not check_only and any(entry['changed'] for entry in changes.values()):
+            data['sets'].update(proposed)
             atomic_write_json(_path(lib, course), data)
-        return {'count': len(pack['items']), 'changed': previous != pack}
+        return changes
+
+
+def import_pack(lib, course, pack):
+    return next(iter(import_packs(lib, course, [pack]).values()))
 
 
 def load_pack(lib, course, stem):
@@ -196,6 +177,8 @@ def summary(lib, course):
         try:
             pack = load_pack(lib, course, stem)
             result[stem] = {'title': pack['title'], 'count': len(pack['items']), 'url': url(course, stem)}
+            if reference_exercises.is_pack(pack):
+                result[stem]['reference'] = True
         except (ValueError, OSError, TypeError, KeyError):
             continue
     return result
@@ -255,18 +238,25 @@ CSS = '''
 .exercise-reference summary{cursor:pointer;padding:8px 0}.exercise-form button{align-self:end}
 .exercise-provenance summary{cursor:pointer;width:fit-content;padding:3px 0}
 .exercise-provenance p{margin:4px 0 12px}
+.exercise-citation{margin:4px 0;overflow-wrap:anywhere}
 @media(max-width:520px){.exercise-row{padding:20px 0}.exercise-form label{flex-basis:140px}.exercise-stem{font-size:16px}}
 '''
 
 
 def render_page(lib, course, stem, *, section='', kind='', query='', focus='', review=''):
-    pack = load_pack(lib, course, stem)
-    if not pack:
-        raise ValueError('这份课件尚未导入配套习题')
+    import drill
+    import exercise_sheet
+    with LOCK:
+        pack = load_pack(lib, course, stem)
+        if not pack:
+            raise ValueError('这份课件尚未导入配套习题')
+        state = drill.progress(lib, course, stem, pack)
     _root, record, _pages = selfstudy.source(lib, course, stem)
     pair = exercise_versions.match(lib, course, stem)
     base = url(course, stem)
     items = pack['items']
+    external = reference_exercises.is_pack(pack)
+    answerable = drill.sheet_items(pack)
     marks = exercise_marks.load(lib, course, stem)
     review = review if review in ('passed', 'unfamiliar', 'unmarked') else ''
     focus = focus if any(q['id'] == focus for q in items) else ''
@@ -277,7 +267,11 @@ def render_page(lib, course, stem, *, section='', kind='', query='', focus='', r
         all(t in ('\n'.join([q['question'], q['answer'], q.get('reference', '')])).casefold() for t in terms))]
     quote_course = '/_c/' + quote(course, safe='') + '/' + quote(record.get('group') or course, safe='')
     body = ['<div class="crumbline"><a href="/">书架</a> / <a href="%s">%s</a> / 配套习题</div>' % (quote_course, ui.esc(record.get('group') or course)),
-        '<h1>%s</h1><p class="lead">先作答，再对照详解。点“不熟悉”留到下轮复习；再点已选标记可撤销。</p>' % ui.esc(pack['title']),
+        '<h1>%s</h1>' % ui.esc(pack['title']),
+        (f'<p class="lead" id="sheet-progress" data-generation="{state["revision"]}">'
+         f'{"客观题" if external else ""}已作答 <strong>{drill.sheet_count(state, answerable)}</strong> / {len(answerable)} 题</p>'
+         if answerable else ''),
+        '<noscript><style>.exercise-row:has(.sheet-form[data-feedback="0"]) .exercise-answer{display:none}</style></noscript>',
         f'<p>{exercise_versions.DESCRIPTION}</p>' if pair else '',
         '<details class="hint exercise-provenance"><summary>题库来源与说明</summary><p>%s</p></details>' % ui.esc(pack['provenance']),
         '<div class="actions"><a class="btn ghost" href="%s">打开课件</a><a class="btn ghost" href="%s">返回课程</a></div>' % (selfstudy.reader_url(course, stem), quote_course),
@@ -290,29 +284,33 @@ def render_page(lib, course, stem, *, section='', kind='', query='', focus='', r
         body.append('<label>%s<select name="%s"><option value="">全部</option>' % (label, name))
         body.extend('<option value="%s"%s>%s</option>' % (ui.esc(v), ' selected' if v == current else '', ui.esc(v)) for v in values)
         body.append('</select></label>')
-    body += ['<label>搜索题目或解析<input type="search" name="q" value="%s" placeholder="例如：胆固醇、Na+、桥粒"></label>' % ui.esc(query),
+    body += ['<label>搜索题目或解析<input type="search" name="q" value="%s"></label>' % ui.esc(query),
         '<button class="btn" type="submit">筛选</button>' +
         ('<a class="btn ghost" href="%s">清除筛选</a>' % ui.esc(base) if any((review, section, kind, query, focus)) else '') + '</form>',
         '<p class="hint exercise-count">当前 %d / %d 题%s</p>' % (len(rows), len(items), ' · 正在返回原题' if focus else '')]
     if not rows:
         body.append('<p class="empty">没有匹配的题目，请调整筛选条件或返回全部题目。</p>')
     for q in rows:
-        text = q['question']
-        markers = list(re.finditer(r'([A-D])[.．]', text))
-        if q['kind'] == '选择题' and [m[1] for m in markers] == ['A', 'B', 'C', 'D']:
-            for marker in reversed(markers):
-                text = text[:marker.start()] + '\n' + text[marker.start():]
-        text = text.lstrip()
+        solution_only = q['id'] not in answerable
+        text, answer_form = (q['question'], '') if solution_only else exercise_sheet.row(course, stem, q, state)
         body += ['<article class="exercise-row" id="q%s"><div class="exercise-meta">%s · %s %d</div><p class="exercise-stem exercise-text">%s</p>' % (q['id'], ui.esc(q['section']), ui.esc(q['kind']), q['number'], ui.esc(text)),
+            answer_form,
             '<div class="exercise-links"><span>回看课件</span>']
         for link, label in page_links(course, stem, q['id'], q['pages'], pair):
             body.append('<a class="exercise-page" href="%s">%s</a>' % (ui.esc(link), ui.esc(label)))
         practice_link = '/_drill?' + urlencode({'course':course, 'stem':stem, 'qid':q['id']})
-        body.append('<a class="exercise-practice" href="%s">练本题</a>' % ui.esc(practice_link))
-        body += ['</div><details class="exercise-answer"><summary>查看答案与详解</summary><p class="exercise-text">%s</p>' % ui.esc(q['answer']),
-            '<details class="exercise-reference"><summary>对照原参考答案（可能有误，请结合详解核对）</summary><p class="exercise-text">%s</p></details></details>' % ui.esc(q.get('reference', '')),
-            exercise_marks.row(q['id'], marks.get(q['id'], '')), '</article>']
-    edition = edition_key(pack, len(prior_packs(lib, course, stem)))
-    body.append('<p id="exercise-preview-status" role="status" data-version="%s"></p>' % edition)
-    body.append(_ANSWER_PREVIEW + exercise_marks.SCRIPT)
-    return ui.page(pack['title'], 'courses', ''.join(body), css=CSS + exercise_marks.CSS, crumb=pack['title'])
+        if not solution_only:
+            body.append('<a class="exercise-practice" href="%s">练本题</a>' % ui.esc(practice_link))
+        body.append('</div>')
+        if external:
+            body.append(reference_exercises.citation(q))
+        body.append('<details class="exercise-answer"><summary>查看答案与详解</summary>'
+                    '<p class="exercise-text">%s</p>' % ui.esc(q['answer']))
+        if q.get('reference') or not external:
+            body.append('<details class="exercise-reference"><summary>对照原参考答案（可能有误，请结合详解核对）</summary>'
+                        '<p class="exercise-text">%s</p></details>' % ui.esc(q.get('reference', '')))
+        if external:
+            body.append(reference_exercises.citation(q, 'answer_origin'))
+        body += ['</details>', exercise_marks.row(q['id'], marks.get(q['id'], '')), '</article>']
+    body.append(exercise_sheet.SCRIPT + exercise_marks.SCRIPT)
+    return ui.page(pack['title'], 'courses', ''.join(body), css=CSS + exercise_marks.CSS + exercise_sheet.CSS, crumb=pack['title'])

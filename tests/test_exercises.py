@@ -80,7 +80,7 @@ class ExerciseTests(unittest.TestCase):
         page=E.render_page(self.lib,self.course,self.stem)
         self.assertEqual(page,E.render_page(self.lib,self.course,self.stem))
         self.assertIn('&lt;script&gt;',page);self.assertNotIn('<script>bad()',page)
-        self.assertIn('ATP\nB.',page)
+        self.assertIn('<span>A. ATP</span>',page);self.assertIn('<span>B. 脂质</span>',page)
         self.assertLess(page.index('class="exercise-page"'),page.index('<details class="exercise-answer"'))
         self.assertNotIn('<details class="exercise-answer" open',page)
         self.assertIn('?exercise=1-1-1#p3',page)
