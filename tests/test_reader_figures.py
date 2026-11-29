@@ -221,6 +221,60 @@ class ReaderFigureTests(unittest.TestCase):
         self.assertEqual(image["url"], FIGURE)
         self.assertFalse(search.call_args.kwargs["include_papers"])
 
+    def test_answer_naming_an_original_figure_beats_external_query(self):
+        digest = "b" * 64
+        atomic_write_json(str(self.cdir / ".ledger/source.json"),
+                          {"sources": {"slides": {"sha256": digest, "slug": "slides"}}})
+        atomic_write_json(str(self.cdir / ".ledger/pages/slides.json"),
+                          {"sha256": digest, "pages": [{"no": 1, "text": "Cell cycle", "image": "p001.png"}]})
+        asset = self.cdir / "assets/slides/p001.png"
+        asset.parent.mkdir(parents=True)
+        original = Image.new("RGB", (200, 120), "white")
+        original.paste("#164a9e", (120, 10, 195, 60))
+        original.save(asset)
+        original_bytes = asset.read_bytes()
+        self.response = ("G0 是 G1 期时可以离开细胞周期的一条岔路。"
+                         "看课件右上角的小图，G0 的箭头从主环指向外面。\n"
+                         "【图】cell cycle G0 G1 branch diagram")
+        answer = self.ask(question="G0期在哪两个时期之间", attach_image=True, rect=[1, 3, 98, 96])
+        self.assertTrue(answer["reader_figure"])
+        image, = self.json("/api/reader-figure", self.identity)["images"]
+        self.assertEqual(image["kind"], "course_figure")
+        with Image.open(io.BytesIO(self.get(image["src"]))) as crop:
+            self.assertLess(crop.width, original.width)
+            self.assertLess(crop.height, original.height)
+            red, _, blue = crop.getpixel((crop.width // 2, crop.height // 2))
+            self.assertGreater(blue, red + 70)
+        self.assertEqual(asset.read_bytes(), original_bytes)
+        self.assertFalse(Path(webimg.web_dir(str(self.cdir))).exists())
+        self.assertEqual(self.requests, [])
+        before = Path(study.study_ledger_path(str(self.cdir))).read_bytes()
+        self.assertEqual(self.json("/api/reader-figure", self.identity)["images"], [image])
+        self.assertEqual(Path(study.study_ledger_path(str(self.cdir))).read_bytes(), before)
+
+    def test_missing_figure_evidence_does_not_repeat_formula_or_text(self):
+        for answer in ("没看到课件右上角的小图，只读到了公式。",
+                       "图里只显示公式，没画出作用方向。"):
+            self.assertIsNone(reader_figures.choose("b" * 64, 1, "这页在说什么", answer,
+                                                   visual={"ok": True}, rect=[0, 0, 100, 100]))
+
+    def test_close_up_keeps_the_seen_region(self):
+        rect = [61, 13, 30, 34]
+        figure = reader_figures.choose("b" * 64, 1, "G0期是什么",
+                                       "看课件右上角的小图，G0 的箭头在主环外。",
+                                       visual={"ok": True}, rect=rect)
+        self.assertEqual(figure.area, tuple(rect))
+
+    def test_caption_subscripts_and_query_layout_words(self):
+        right = {"url": FIGURE, "source_page": SOURCE, "title": "Cell cycle",
+                 "license": "CC BY 4.0", "description": "Path from G₀ back to G₁"}
+        wrong = {**right, "url": "https://upload.wikimedia.org/test/mitosis.png",
+                 "description": "G₁ phase and mitosis"}
+        with patch.object(webimg, "collect_candidates", return_value={"items": [wrong, right]}) as search:
+            image = webimg.find_reader_image("cell cycle G₀ G₁ branch diagram")
+        self.assertEqual(image["url"], FIGURE)
+        self.assertEqual(search.call_args.args[0], "cell cycle G0 G1 diagram")
+
     def test_no_lookup_for_practice_missing_topic_or_unsaved_answer(self):
         self.assertEqual(self.ask(learning_mode="practice")["img_query"], "")
         self.assertFalse(self.json("/api/reader-figure", self.identity)["ok"])

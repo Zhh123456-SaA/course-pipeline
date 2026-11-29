@@ -18,6 +18,7 @@ import os
 import re
 import threading
 import time
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -820,19 +821,22 @@ _READER_FIGURE_WORDS = frozenset(
     "a an of in the and to diagram diagrams schematic illustration illustrations "
     "model models structure labeled labelled educational simple english".split()
 )
+_READER_LAYOUT_WORDS = frozenset({"overview", "flowchart"})
+_PHASE_LAYOUT_WORDS = frozenset({"branch", "branches", "arrow", "arrows"})
 DISPLAY_FIGURE_KINDS = frozenset({"course_figure", "remote_reference"})
 _READER_IMAGE_BYTES = 2 * 1024 * 1024
 _RASTER_FORMATS = {".png": "PNG", ".jpg": "JPEG", ".webp": "WEBP"}
 
 
 def _reader_terms(text: str) -> tuple[str, ...]:
-    return tuple(dict.fromkeys(word for word in re.findall(r"[a-z0-9]+", text.lower())
-                               if word not in _READER_FIGURE_WORDS))
+    words = re.findall(r"[a-z0-9]+", unicodedata.normalize("NFKC", text).lower())
+    return tuple(dict.fromkeys(word for word in words
+                               if word not in _READER_FIGURE_WORDS and word not in _READER_LAYOUT_WORDS))
 
 
 def reader_query(hint: str) -> str:
     """Only a short public topic goes to Commons."""
-    query = " ".join(hint.split())
+    query = " ".join(unicodedata.normalize("NFKC", hint).split())
     if (not re.fullmatch(r"[a-zA-Z][a-zA-Z0-9 '\-]{2,89}", query)
             or len(query.split()) > 8 or not _reader_terms(query)):
         return ""
@@ -840,8 +844,13 @@ def reader_query(hint: str) -> str:
 
 
 def _reader_candidates(query: str, _concept: str) -> dict:
-    terms = set(_reader_terms(query))
-    candidates = collect_candidates(query, timeout=4, include_papers=False)
+    layout_words = _READER_LAYOUT_WORDS
+    if len(set(re.findall(r"\bg[0-2]\b", query.lower()))) >= 2:
+        # In a question naming multiple phases, these words describe the drawing.
+        layout_words |= _PHASE_LAYOUT_WORDS
+    lookup = " ".join(word for word in query.split() if word.lower() not in layout_words)
+    terms = set(_reader_terms(lookup))
+    candidates = collect_candidates(lookup, timeout=4, include_papers=False)
     scored = []
     for item in candidates["items"]:
         title = re.sub(r"\.[a-z\d]+$", "", item.get("title") or "", flags=re.I).replace("_", " ")
