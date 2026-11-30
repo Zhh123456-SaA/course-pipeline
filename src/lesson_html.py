@@ -1151,6 +1151,38 @@ _SURVEY_JS = """
   var stage = document.getElementById("stage");
   var drag = null, editorFor = -1, curPage = 1;
   var readerRestored = false, threadsPage = 0, historyRequest = 0;
+  var markReadVersion = 0, markDeletes = new Set();
+  function removeDrawnMark(index){
+    if (activeMark === index) {
+      rememberDraft(); activeMark = -1; restoreDraft();
+    } else if (activeMark > index) activeMark--;
+    if (editorFor === index) hideEditor();
+    else if (editorFor > index) editorFor--;
+    marks().splice(index, 1);
+  }
+  function deleteMark(index){
+    var m = marks()[index], lesson = document.body.dataset.lesson;
+    if (!m || !lesson) return;
+    var key = markKey(m);
+    if (markDeletes.has(key)) return;
+    markDeletes.add(key);
+    function done(j){
+      markDeletes.delete(key);
+      if (!j || !j.ok) {
+        toast(j && j.result_unknown ? "删除未确认，请刷新查看后重试" :
+          "删除未保存，请连接学习库后重试");
+        return;
+      }
+      markReadVersion++;
+      for (var i = marks().length - 1; i >= 0; i--){
+        if (markKey(marks()[i]) === key) removeDrawnMark(i);
+      }
+      save(); render(); updateCtx();
+      toast("已删除选区，问答保留");
+    }
+    if (!srvPost("/api/mark-del", {course: window.__COURSE__ || "",
+      lesson: lesson, mark: {p: m.p, r: m.r}}, done)) done(null);
+  }
   var initialView = Object.assign({}, st.__reader || {});
   var params = new URLSearchParams(location.search || "");
   var requestedThread = params.get("thread") || "";
@@ -1717,7 +1749,7 @@ _SURVEY_JS = """
               t: new Date().toISOString().slice(0,16).replace("T"," ") };
     marks().push(m); save(); render();
     var ok = srvPost("/api/mark", { course: window.__COURSE__ || "", at: m.t,
-                                    lesson: document.body.dataset.lesson,
+                                    lesson: document.body.dataset.lesson, new_box: true,
                                     mark: { p:m.p, r:m.r, q:m.q, t:m.t } },
                      function(j){ toast(j && j.ok ? "已记下（进账本了）" : "已记下（本地，服务没应）"); });
     // ★ ① 光标直接进侧栏输入框 —— 拖完就能打字，不用再点任何按钮
@@ -1760,7 +1792,7 @@ _SURVEY_JS = """
       showEditor(parseInt(t.dataset.askmk, 10), r.left, r.bottom + 8); return;
     }
     if (t.dataset && t.dataset.delmk !== undefined){
-      marks().splice(parseInt(t.dataset.delmk, 10), 1); save(); render(); return;
+      deleteMark(parseInt(t.dataset.delmk, 10)); return;
     }
     // 点框（含编号、提示）直接找回对应历史；没有对话的框仍可直接提问。
     var mkb = t.closest && t.closest(".mk");
@@ -1862,12 +1894,19 @@ _SURVEY_JS = """
   function loadMarks(){
     var L = document.body.dataset.lesson || "";
     if (!SRV.on || !L) return;
+    var readVersion = ++markReadVersion;
     fetch("/api/marks?course=" + encodeURIComponent(window.__COURSE__ || "")
           + "&lesson=" + encodeURIComponent(L), { cache: "no-store" })
       .then(function(r){ return r.json(); })
       .then(function(j){
-        var rows = (j && j.marks) || [];
-        if (!rows.length) return;
+        if (!j || !j.ok || readVersion !== markReadVersion) return;
+        var rows = j.marks || [];
+        var deleted = new Set((j.deleted_marks || []).map(markKey));
+        rows.forEach(function(m){ deleted.delete(markKey(m)); });
+        var pruned = 0;
+        for (var i = marks().length - 1; i >= 0; i--){
+          if (deleted.has(markKey(marks()[i]))) { removeDrawnMark(i); pruned++; }
+        }
         var have = {};
         marks().forEach(function(m){ have[markKey(m)] = true; });
         var added = 0;
@@ -1878,7 +1917,8 @@ _SURVEY_JS = """
                          a: m.a || "" });
           have[markKey(m)] = true; added++;
         });
-        if (added){ save(); render(); fillMarkAnswers(); toast("从账本读回了 " + added + " 个框"); }
+        if (added || pruned){ save(); render(); updateCtx(); fillMarkAnswers(); }
+        if (added) toast("从账本读回了 " + added + " 个框");
       })
       .catch(function(){});
   }

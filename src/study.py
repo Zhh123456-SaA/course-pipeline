@@ -29,6 +29,7 @@ import binascii
 import hashlib
 import json
 import os
+import math
 import re
 
 from ledger import atomic_write_json, content_hash, load_json
@@ -227,6 +228,7 @@ def import_export(library_root: str, data: dict, payload: dict) -> list[str]:
     if marks:
         m_list = rec.setdefault("marks", [])
         seen_m = {(x.get("p"), tuple(x.get("r") or []), x.get("q") or "") for x in m_list}
+        tombstones = {mark_identity(x) for x in rec.get("deleted_marks", [])}
         m_add = m_dup = m_bad = 0
         for m in marks:
             if not isinstance(m, dict):
@@ -247,6 +249,13 @@ def import_export(library_root: str, data: dict, payload: dict) -> list[str]:
                 m_bad += 1
                 continue
             q = str(m.get("q") or "").strip()
+            identity = mark_identity({"p": pg, "r": r})
+            if identity is None:
+                m_bad += 1
+                continue
+            if identity in tombstones:
+                m_dup += 1
+                continue
             key = (pg, tuple(r), q)
             if key in seen_m:
                 m_dup += 1
@@ -692,6 +701,55 @@ def backup_study(root: str) -> str:
         got = _backup_study(study_ledger_path(r))
         out = got or out
     return out
+
+
+def mark_identity(mark: dict):
+    """Match the same visible box even if it has several saved question variants."""
+    if not isinstance(mark, dict):
+        return None
+    pg, rect = mark.get("p"), mark.get("r")
+    if not isinstance(rect, (list, tuple)) or len(rect) != 4:
+        return None
+    try:
+        page = int(pg)
+        if isinstance(pg, bool) or float(pg) != page or page < 1:
+            return None
+        coordinates = tuple(round(float(x), 1) for x in rect)
+        if not all(math.isfinite(x) and 0 <= x <= 100 for x in coordinates):
+            return None
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return page, coordinates
+
+
+def delete_mark(root: str, lesson: str, mark: dict) -> int:
+    """Only remove a rectangle; keep its conversation and all other ledger fields."""
+    key = mark_identity(mark)
+    if not lesson or key is None:
+        raise ValueError("缺少有效的课件、页码或选区")
+    data = load_study(root)
+    rec = data["lessons"].get(lesson)
+    if rec is None:
+        return 0
+    rows, deleted = rec.get("marks") or [], rec.get("deleted_marks") or []
+    kept = [row for row in rows if mark_identity(row) != key]
+    if len(kept) == len(rows) and any(mark_identity(row) == key for row in deleted):
+        return 0
+    if not _backup_study(study_ledger_path(root)):
+        raise OSError("未能备份课件账本，已取消删除")
+    rec["marks"] = kept
+    rec["deleted_marks"] = [row for row in deleted if mark_identity(row) != key] + [
+        {"p": key[0], "r": list(key[1])}]
+    save_study(root, data)
+    return len(rows) - len(kept)
+
+
+def deleted_marks_of(root: str, lesson: str) -> list[dict]:
+    if not lesson:
+        return []
+    return [mark for r in _study_roots(root)
+            for mark in (load_study(r)["lessons"].get(lesson) or {}).get("deleted_marks", [])
+            if mark_identity(mark) is not None]
 
 
 def marks_of(root: str, lesson: str = "") -> list[dict]:

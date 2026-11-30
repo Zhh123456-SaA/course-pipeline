@@ -836,6 +836,12 @@ def record(path: str, kind: str, payload: dict, library_root: str) -> dict:
 def _record_study(kind: str, payload: dict, library_root: str, lesson: str) -> dict:
     data = study.load_study(library_root)
     if kind == "mark":
+        if payload.get("new_box") is True:
+            rec = data["lessons"].get(lesson) or {}
+            key = study.mark_identity(payload.get("mark"))
+            if key and rec.get("deleted_marks"):
+                rec["deleted_marks"] = [m for m in rec["deleted_marks"]
+                                        if study.mark_identity(m) != key]
         one = {"lesson": lesson, "mode": "survey",
                "exported_at": payload.get("at") or "",
                "marks": [payload.get("mark") or {}]}
@@ -1291,7 +1297,8 @@ class Handler(BaseHTTPRequestHandler):
                 root4 = os.path.join(self.library_root, course4) if course4 \
                     else self.library_root
                 return self._json({"ok": True,
-                                   "marks": study.marks_of(root4, lesson4)})
+                                   "marks": study.marks_of(root4, lesson4),
+                                   "deleted_marks": study.deleted_marks_of(root4, lesson4)})
             # 子对话：用户原话「我希望制作成**子对话**的形式……可以之后再调出来读」。
             # 同一段对话的来回拼回一起，连标题（第一个问题）和轮数一起给出去。
             if path == '/api/budget':
@@ -1430,6 +1437,27 @@ class Handler(BaseHTTPRequestHandler):
                 if origin and urllib.parse.urlparse(origin).netloc!=self.headers.get('Host'):
                     return self._json({'ok':False,'msg':'请从学习库页面操作'},403)
                 return self._json(billing.set_opening(self.library_root,payload))
+            if path == "/api/mark-del":
+                origin = self.headers.get("Origin")
+                if ((origin and urllib.parse.urlsplit(origin).netloc != self.headers.get("Host"))
+                        or self.headers.get("Sec-Fetch-Site") == "cross-site"
+                        or self.headers.get_content_type() != "application/json"):
+                    return self._json({"ok": False, "msg": "请从学习库页面操作"}, 403)
+                lesson = str(payload.get("lesson") or "").strip()
+                root = os.path.realpath(self.library_root)
+                course = course or lesson.partition(":")[0]
+                if (not course or course in (".", "..") or "/" in course or
+                        chr(92) in course or ":" in course or not lesson.startswith(course + ":")):
+                    return self._json({"ok": False, "msg": "课件与课程不匹配"}, 400)
+                course_root = os.path.realpath(os.path.join(root, course))
+                if os.path.dirname(course_root) != root or not os.path.isdir(course_root):
+                    return self._json({"ok": False, "msg": "课件与课程不匹配"}, 400)
+                try:
+                    with _STUDY_WRITE_LOCK:
+                        n = study.delete_mark(course_root, lesson, payload.get("mark"))
+                except ValueError as exc:
+                    return self._json({"ok": False, "msg": str(exc)}, 400)
+                return self._json({"ok": True, "removed": n})
             if path == "/api/mark":
                 return self._json(record(path, "mark", payload,
                                          os.path.join(self.library_root, course)))

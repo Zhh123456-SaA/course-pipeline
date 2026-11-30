@@ -25,13 +25,14 @@ const errors=[],calls=[],pending=[],pendingFigures=[];
 const budget={month:'2026-10',limit_yuan:20,used_yuan:1.2,remaining_yuan:18.8,notice:'隔离验收材料，费用为模拟数据'};
 const receipt={id:'fixture-bill',amount_yuan:.0123,new_amount_yuan:.0123,calls:2,uncertain_calls:0,
   components:[{kind:'text',amount_yuan:.0023},{kind:'vision',amount_yuan:.01}],budget};
-let failed=false,questionNumber=0,healthChecks=0,recall=null;
+let failed=false,questionNumber=0,healthChecks=0,recall=null,deleteFails=true;
+const deletedMarks=[];
 try {
  const context=await browser.newContext({viewport:{width:1440,height:1000}});
  const page=await context.newPage();
  page.on('pageerror',e=>errors.push(e.message));
- await page.route('**/*',route=>new URL(route.request().url()).origin===new URL(url).origin?route.continue():route.abort());
- await page.route('**/api/**',async route=>{
+ await context.route('**/*',route=>new URL(route.request().url()).origin===new URL(url).origin?route.continue():route.abort());
+ await context.route('**/api/**',async route=>{
   const request=route.request(), u=new URL(request.url()), body=request.postDataJSON()||{};
   calls.push({path:u.pathname,body});
   const json=data=>route.fulfill({json:{ok:true,...data}});
@@ -39,7 +40,14 @@ try {
   if(u.pathname==='/api/ai-settings')return json({settings:{backend:'codex',deepseek_configured:false}});
   if(u.pathname==='/api/health')return json({ok:++healthChecks>1,service:'course-pipeline',protocol:1});
   if(u.pathname==='/api/budget')return json({budget});
-  if(u.pathname==='/api/marks')return json({marks});
+  if(u.pathname==='/api/marks')return json({marks,deleted_marks:deletedMarks});
+  if(u.pathname==='/api/mark-del'){
+   if(deleteFails)return json({ok:false,msg:'test write failure'});
+   assert.equal(body.lesson,'fixture:slides:slides:survey');
+   const i=marks.findIndex(m=>m.p===body.mark.p && m.r.join()===body.mark.r.join());
+   assert.equal(i,0,'delete targets only the first mark');
+   deletedMarks.push(marks.splice(i,1)[0]);return json({removed:1});
+  }
   if(u.pathname==='/api/threads')return json({threads:threads.filter(t=>!u.searchParams.has('page') || t.page===Number(u.searchParams.get('page')))});
   if(u.pathname==='/api/ladder')return json({ladder:[]});
   if(u.pathname==='/api/study-guide-read'||u.pathname==='/api/study-guide-generate')return json({guide:body.page===1?guide:null,stale:false,clips:[],answer:null,...(body.page===1?recall:{})});
@@ -303,6 +311,37 @@ try {
  assert.match(await page.locator('#qctx').innerText(),/第 1 页 · 整页$/);
  assert.equal(await page.locator('#branch-origin').isVisible(),false);
  assert.equal(askCount(),beforeReturning,'switching to the whole page only navigates');
+ await page.setViewportSize({width:1440,height:1000});
+ await page.locator('[data-mkidx="1"]').click();
+ await page.locator('#qbox').fill('保留另一处框选草稿');
+ await page.locator('[data-mkidx="0"]').hover();
+ await page.locator('[data-delmk="0"]').click();
+ await page.getByText('删除未保存，请连接学习库后重试',{exact:true}).waitFor();
+ assert.equal(await page.locator('[data-mkidx]').count(),2,'failed write retains both boxes');
+ deleteFails=false;
+ await page.locator('[data-mkidx="0"]').hover();
+ await page.locator('[data-delmk="0"]').click();
+ await page.waitForFunction(()=>document.querySelectorAll('[data-mkidx]').length===1);
+ assert.equal(await page.locator('#qbox').inputValue(),'保留另一处框选草稿');
+ await page.reload();
+ await page.waitForFunction(()=>window.__threads?.some(t=>t.tid==='m1-10_20_30_40') &&
+   document.querySelectorAll('[data-mkidx]').length===1);
+ assert.equal(await page.locator('[data-mkidx="0"]').evaluate(x=>x.style.left),'55%');
+ assert.equal(await page.locator('#qbox').inputValue(),'保留另一处框选草稿');
+ // A second page sees the same authoritative ledger, even with an old browser cache.
+ const reopened=await context.newPage();
+ await reopened.addInitScript(old=>{
+   const key='c2md:fixture:slides:slides:survey';
+   const state=JSON.parse(localStorage.getItem(key)||'{}');
+   state.__marks=[...(state.__marks||[]),old];
+   localStorage.setItem(key,JSON.stringify(state));
+ },deletedMarks[0]);
+ await reopened.goto(url);
+ await reopened.waitForFunction(()=>window.__threads?.some(t=>t.tid==='m1-10_20_30_40') &&
+   document.querySelectorAll('[data-mkidx]').length===1);
+ assert.equal(await reopened.locator('[data-mkidx="0"]').evaluate(x=>x.style.left),'55%');
+ assert.equal(await reopened.locator('#qbox').inputValue(),'保留另一处框选草稿');
+ await reopened.close();
  assert.deepEqual(errors,[],'no browser script errors');
  console.log(JSON.stringify({passed:true,thumbnailWidth:small.width,largeWidth:large.width,scopeSwitch:true,pageSwitch:true,sameRequestRetry:true,legacyHistory:true,lateReply:true,failedDraft:true,keyboard:true,mobileWidth:390,stepNavigation:true,nestedBranches:true,returnsToParent:true,recallFeedback:true,network:'fixture only'},null,2));
  await context.close();
