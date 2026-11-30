@@ -79,7 +79,8 @@ SCRIPT = """
     payload.action = action;
     payload.text = data.getAll('choice').join('') || (data.get('text') || '').trim();
     delete payload.choice;
-    const response = await fetch(form.action, {method:'POST', keepalive:action==='preview',
+    // The native submit buttons are named action and shadow the form's action property.
+    const response = await fetch(form.getAttribute('action'), {method:'POST', keepalive:action==='preview',
       headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)});
     const result = await response.json();
     if (!response.ok || !result.ok) throw Error(result.stale

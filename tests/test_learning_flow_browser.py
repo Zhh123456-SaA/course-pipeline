@@ -25,6 +25,7 @@ class BrowserFlow(unittest.TestCase):
                 q = dict(pack['items'][0], id='frap', question='FRAP 如何揭示膜内分子的运动？',
                          answer='未漂白分子在膜内侧向扩散。', kind='简答题')
                 pack['items'].append(q)
+                pack['items'].append(dict(pack['items'][0], id='sheet-choice'))
                 E.import_pack(lib, course, pack)
                 diagnostic_fixture(lib)
                 args = dict(course=course, stem=stem, qid=q['id'])
