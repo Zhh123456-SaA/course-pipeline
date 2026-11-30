@@ -31,7 +31,8 @@ class ReaderLayoutTests(unittest.TestCase):
         self.assertEqual(html.count('id="qbox"'), 1)
         self.assertNotIn('id="guide-question"', html)
         self.assertNotIn('id="guide-dialogue"', html)
-        self.assertIn('id="q-page"', html)
+        self.assertNotIn('问当前整页', html)
+        self.assertNotIn('id="q-page"', html)
         self.assertIn('id="q-mode"', html)
 
     def test_guide_and_conversation_share_reading_area(self):

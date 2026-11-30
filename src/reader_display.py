@@ -20,7 +20,6 @@ body.reader-wide aside#side{width:min(66vw,960px);flex-basis:min(66vw,960px)}
 #side>.tabs button{min-width:0;white-space:nowrap}
 .scope-bar{display:flex;gap:8px;align-items:center;padding:10px 14px;border-bottom:1px solid #30363e;background:#20262b}
 .scope-bar .qctx{flex:1;min-width:0;border:0;padding:0;background:transparent;font-size:13px;color:#b8e0c8}
-.scope-bar button{flex:none;font-size:12px}
 #explain-scroll{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
 #ladderflow{overflow:visible;padding:10px 16px 20px}
 #ladderflow:empty{padding:0}

@@ -86,6 +86,9 @@ try {
  assert.equal(await page.locator('.tabs button').count(),0);
  assert.equal(await page.locator('#qbox').count(),1);
  assert.match(await page.locator('#qctx').innerText(),/整页/);
+ assert.equal(await page.getByRole('button',{name:'问当前整页',exact:true}).count(),0);
+ const wholePage=page.locator('#reader-tree').getByRole('button',{name:'整页对话',exact:true});
+ assert.equal(await wholePage.getAttribute('aria-current'),'location');
  assert.equal(calls.filter(c=>c.path==='/api/ask'||c.path==='/api/study-guide-generate').length,0);
  assert.match(await page.locator('#ladderflow').innerText(),/先定位结构/,'opening restores the existing page conversation');
  await page.locator('[data-mkidx="0"]').click();
@@ -116,8 +119,9 @@ try {
  await page.keyboard.press('Enter');assert.equal(await page.locator('#figure-reader').evaluate(n=>n.open),true);
  await page.locator('#figure-close').click();
  await page.locator('#qbox').fill('局部草稿');
- await page.locator('#q-page').click();
+ await wholePage.click();
  assert.match(await page.locator('#qctx').innerText(),/整页/);
+ assert.equal(await page.locator('#qbox').inputValue(),'');
  assert.match(await page.locator('#ladderflow').innerText(),/先定位结构/,'legacy page history uses shared conversation');
  await page.locator('#qbox').fill('整页的新问题');await page.locator('#qsend').click();
  await page.waitForFunction(()=>document.querySelector('#qsend').disabled);
@@ -206,6 +210,12 @@ try {
  await page.screenshot({path:path.join(output,'mobile-page-switch.png')});
  await moveTo(1);
  await page.waitForFunction(()=>document.querySelector('#ladderflow .fig img'));
+ await page.locator('#reader-tree > summary').click();
+ await wholePage.click();
+ assert.match(await page.locator('#qctx').innerText(),/第 1 页 · 整页/);
+ assert.equal(await page.locator('#reader-tree').evaluate(tree=>tree.open),false);
+ await page.locator('[data-mkidx="0"]').click();
+ assert.equal(await page.locator('#qbox').inputValue(),'局部草稿','returning to the frame restores its own draft');
  await page.locator('#reader-width').click();
  assert.equal(await page.locator('#main').isVisible(),false);
  await page.waitForFunction(()=>!document.querySelector('#toast').classList.contains('on'));
@@ -287,6 +297,12 @@ try {
  await savedBranchNode.click();
  assert.match(await page.locator('#branch-origin').innerText(),/再找内部结构/);
  await page.screenshot({path:path.join(output,'visual-learning-branch-mobile.png')});
+ const beforeReturning=askCount();
+ await page.locator('#reader-tree > summary').click();
+ await wholePage.click();
+ assert.match(await page.locator('#qctx').innerText(),/第 1 页 · 整页$/);
+ assert.equal(await page.locator('#branch-origin').isVisible(),false);
+ assert.equal(askCount(),beforeReturning,'switching to the whole page only navigates');
  assert.deepEqual(errors,[],'no browser script errors');
  console.log(JSON.stringify({passed:true,thumbnailWidth:small.width,largeWidth:large.width,scopeSwitch:true,pageSwitch:true,sameRequestRetry:true,legacyHistory:true,lateReply:true,failedDraft:true,keyboard:true,mobileWidth:390,stepNavigation:true,nestedBranches:true,returnsToParent:true,recallFeedback:true,network:'fixture only'},null,2));
  await context.close();

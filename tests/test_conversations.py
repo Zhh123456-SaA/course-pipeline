@@ -16,6 +16,7 @@ PROJ = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(PROJ / 'src'), str(PROJ / 'vendor')]
 sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 import lesson_html
+import reader_tree_ui
 import selfstudy
 import workbench
 import serve
@@ -138,7 +139,9 @@ class ConversationTests(unittest.TestCase):
         js.write_text(lesson_html._SURVEY_JS, encoding='utf-8')
         net = self.lib / 'reader-network.js'
         net.write_text(lesson_html._NET_JS, encoding='utf-8')
-        out = subprocess.run(['node', str(PROJ / 'tests/test_conversation_reader.mjs'), str(js), str(net)],
+        tree = self.lib / 'reader-tree.js'
+        tree.write_text(reader_tree_ui.JS, encoding='utf-8')
+        out = subprocess.run(['node', str(PROJ / 'tests/test_conversation_reader.mjs'), str(js), str(net), str(tree)],
                              capture_output=True, encoding='utf-8')
         self.assertEqual(out.returncode, 0, out.stdout + out.stderr)
 

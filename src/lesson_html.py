@@ -2032,8 +2032,6 @@ _SURVEY_JS = """
   }
   var _qs = document.getElementById("qsend");
   if (_qs) _qs.addEventListener("click", sendQ);
-  var _qp = document.getElementById("q-page");
-  if (_qp) _qp.addEventListener("click", selectPage);
   var _qb = document.getElementById("qbox");
   if (_qb) _qb.addEventListener("input", rememberDraft);
   if (_qb) _qb.addEventListener("keydown", function(e){
@@ -2130,7 +2128,7 @@ def build_survey(course_label: str, chapter: dict, pages: list[dict],
 <aside id="side">
   <div class="reader-heading"><strong>讲解</strong><button id="reader-width" aria-pressed="false">展开讲解</button></div>
   <div class="panel on" id="p-ai">
-    <div class="scope-bar"><div id="qctx" class="qctx" role="status" aria-live="polite"></div><button id="q-page">问当前整页</button></div>
+    <div class="scope-bar"><div id="qctx" class="qctx" role="status" aria-live="polite"></div></div>
     <div id="study-workspace">
       {reader_tree_ui.PANEL}
       <div id="explain-scroll">

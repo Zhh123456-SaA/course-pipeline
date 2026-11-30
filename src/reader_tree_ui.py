@@ -110,19 +110,20 @@ window.ReaderTree = (() => {
     const scroll = nav.scrollTop;
     const root = element('ul');
     const nodes = new Map();
-    const entries = [...rows];
-    const whole = entries.find(row => row.tid === 'page:p' + page || row.tid === 'guide:p' + page);
-    if (!whole) entries.push({tid:'page:p' + page, title:'整页对话'});
+    const pageTid = 'page:p' + page;
+    const savedWhole = rows.find(row => row.tid === pageTid || row.tid === 'guide:p' + page);
+    const whole = savedWhole || {tid:pageTid};
+    const entries = [whole, ...rows.filter(row => row !== savedWhole)];
     if (hasGuide || entries.some(row => row.branch?.kind === 'guide')) entries.unshift({tid:'@guide', title:'本页导读'});
     entries.forEach(row => {
       const item = element('li');
       const button = element('button');
       button.type = 'button';
       button.dataset.treeTid = row.tid;
-      const title = row.title || row.branch?.quote || row.branch?.label || '新的追问';
+      const title = row === whole ? '整页对话' : row.title || row.branch?.quote || row.branch?.label || '新的追问';
       button.append(element('span', title));
-      button.title = title;
-      if (row.tid === (active || whole?.tid || 'page:p' + page)) button.setAttribute('aria-current', 'location');
+      button.title = row.title || title;
+      if (row.tid === (active || whole.tid)) button.setAttribute('aria-current', 'location');
       button.addEventListener('click', () => {
         if (!matchMedia('(min-width:1160px)').matches) document.getElementById('reader-tree').open = false;
         open(row.tid);

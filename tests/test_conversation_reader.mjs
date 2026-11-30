@@ -4,6 +4,7 @@ import vm from 'node:vm';
 
 const source = fs.readFileSync(process.argv[2], 'utf8');
 const network = fs.readFileSync(process.argv[3], 'utf8');
+const tree = fs.readFileSync(process.argv[4], 'utf8');
 function grab(name, script=source) {
   const start = script.indexOf('function ' + name + '(');
   assert.ok(start >= 0, 'missing ' + name);
@@ -20,7 +21,7 @@ const functions = ['rememberReader', 'draftKey', 'rememberDraft',
   'selectMark', 'sendQ', 'rectOfTid', 'loadLadder', 'resumeThread',
   'threadOfMark', 'openMark', 'selectPage', 'markKey', 'markTid', 'savePageScope',
   'clearFlow', 'pageThread', 'showPending', 'enterPageScope', 'changePage', 'showPageHistory', 'askId',
-  'publishPage', 'pendingTurn', 'fillMarkAnswers']
+  'publishPage', 'pendingTurn', 'fillMarkAnswers', 'threadOnPage', 'branchDrafts', 'openTreeThread']
   .map(name=>grab(name)).join('\n');
 const clickHandler = source.match(/document\.addEventListener\("click", (function\(e\)\{[\s\S]*?)\n  \}\);/)[1]+'\n  }';
 const threads = [
@@ -29,9 +30,13 @@ const threads = [
 ];
 function context(view={}, requested='', explicit=null, navigation=false) {
   const box={value:'',focus(){}};
-  function element() {
-  return {children:[],dataset:{},
+  function element(tag, text) {
+  return {tag,textContent:text||'',children:[],dataset:{},attributes:{},handlers:{},
       appendChild(child){this.children.push(child);child.parentNode=this;},
+      append(...children){children.forEach(child=>this.appendChild(child));},
+      replaceChildren(...children){this.children=[];this.append(...children);},
+      setAttribute(key,value){this.attributes[key]=value;},
+      addEventListener(type,handler){this.handlers[type]=handler;},
       remove(){if(this.parentNode)this.parentNode.children=this.parentNode.children.filter(n=>n!==this);},
       set innerHTML(value){this.html=value;this.children=[];},get innerHTML(){return this.html;}};
   }
@@ -54,7 +59,9 @@ function context(view={}, requested='', explicit=null, navigation=false) {
   ctx.srvPing=done=>done();
   ctx.marks=()=>ctx.testMarks || [];
   ctx.updateCtx=()=>{};
+  ctx.updateTree=()=>{};
   ctx.render=()=>{};
+  ctx.renderReaderAnswer=(answer,text)=>{answer.textContent=text;};
   ctx.fetch=()=>Promise.resolve({json:()=>Promise.resolve({ok:true,threads:ctx.__threads || []})});
   ctx.focusRect=()=>{};
   ctx.restoredFigures=[];
@@ -154,6 +161,28 @@ assert.equal(c.box.value,'正在等待时的新输入');
 c=context({},'',null,true);c.__threads.push({tid:'guide:p1',page:1,turns:[{q:'旧导读提问',a:'旧回答'}]});
 c.selectPage();assert.equal(c.__curTid,'guide:p1','legacy page conversations reopen in the shared composer');
 assert.match(c.flow.children[1].textContent,/旧导读提问/);
+
+// Click the real tree node in a compact reader with a saved whole-page conversation.
+const nav=c.document.createElement('nav'), disclosure={open:true};
+const getElement=c.document.getElementById;
+c.document.getElementById=id=>id==='reader-tree-nodes'?nav:id==='reader-tree'?disclosure:getElement(id);
+c.element=c.document.createElement;
+c.matchMedia=()=>({matches:false});
+vm.runInContext(grab('draw',tree),c);
+c.testMarks=[{p:1,r:[10,20,30,40]}];
+c.selectMark(0);c.box.value='未发送的选区问题';
+c.draw(c.__threads.filter(row=>row.page===1),'m1-10_20_30_40',1,true,c.openTreeThread);
+const wholePage=nav.children[0].children.map(item=>item.children[0])
+  .find(button=>button.children[0].textContent==='整页对话');
+assert.equal(wholePage.dataset.treeTid,'guide:p1');
+wholePage.handlers.click();
+assert.equal(disclosure.open,false);
+assert.equal(c.activeMark,-1);
+assert.equal(c.__curTid,'guide:p1');
+assert.equal(c.requests.length,0,'tree navigation does not send a request');
+assert.equal(c.box.value,'');
+c.selectMark(0);
+assert.equal(c.box.value,'未发送的选区问题');
 
 c=context();const legacy='page-guide:bio:membrane:membrane:survey#1:question';
 c.localStorage={getItem:k=>k===legacy?'旧界面未发送的问题':null};c.restoreDraft();
