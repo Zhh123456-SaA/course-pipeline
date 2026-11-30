@@ -13,16 +13,19 @@ const reference={src:'/diagram.svg',caption:'本轮的细胞核参考图',licens
   source_page:'https://commons.wikimedia.org/wiki/File:Test_figure.png',author:'Test author'};
 const guide={goal:'这一页先弄清谁在哪里、起什么作用',prerequisites:[{term:'细胞核',meaning:'储存遗传信息的结构'}],
   figures:[{anchor:'原图中央紫色椭圆',steps:['先找到细胞边界','再定位内部的细胞核']}],
+  steps:[{title:'先看细胞最外侧',text:'沿着蓝色边界找到这一个细胞。',box:[8,8,84,80]},
+    {title:'再找内部结构',text:'中央的紫色区域表示细胞核。',box:[30,20,25,25]},
+    {title:'把位置和作用连起来',text:'细胞核在细胞内部，储存遗传信息。',box:[30,20,25,25]}],
   mechanism:['对照编号看结构与作用'],check_prompt:'请指出细胞核在哪里',revision:'test',uncertainties:['图为合成验收材料'],visual_status:'隔离材料，不代表真实模型结果'};
 const marks=[{p:1,r:[10,20,30,40],q:'细胞核在哪里？'},{p:1,r:[55,20,25,30],q:'边界有什么作用？'}];
 const threads=[{tid:'m1-10_20_30_40',page:1,title:marks[0].q,n:1,turns:[{q:marks[0].q,a:'细胞核储存遗传信息。',images:[image]}]},
   {tid:'m1-55_20_25_30',page:1,title:marks[1].q,n:1,turns:[{q:marks[1].q,a:'这是另一段独立对话。'}]},
-  {tid:'guide:p1',page:1,title:'本页整体怎么理解？',n:1,turns:[{q:'本页整体怎么理解？',a:'先定位结构，再看各自作用。'}]}];
+  {tid:'guide:p1',page:1,title:'本页整体怎么理解？',n:1,turns:[{q:'本页整体怎么理解？',a:'先定位结构，再看各自作用。',turn_key:'r:fixture-main'}]}];
 const errors=[],calls=[],pending=[],pendingFigures=[];
 const budget={month:'2026-10',limit_yuan:20,used_yuan:1.2,remaining_yuan:18.8,notice:'隔离验收材料，费用为模拟数据'};
 const receipt={id:'fixture-bill',amount_yuan:.0123,new_amount_yuan:.0123,calls:2,uncertain_calls:0,
   components:[{kind:'text',amount_yuan:.0023},{kind:'vision',amount_yuan:.01}],budget};
-let failed=false,questionNumber=0,healthChecks=0;
+let failed=false,questionNumber=0,healthChecks=0,recall=null;
 try {
  const context=await browser.newContext({viewport:{width:1440,height:1000}});
  const page=await context.newPage();
@@ -39,7 +42,12 @@ try {
   if(u.pathname==='/api/marks')return json({marks});
   if(u.pathname==='/api/threads')return json({threads:threads.filter(t=>!u.searchParams.has('page') || t.page===Number(u.searchParams.get('page')))});
   if(u.pathname==='/api/ladder')return json({ladder:[]});
-  if(u.pathname==='/api/study-guide-read'||u.pathname==='/api/study-guide-generate')return json({guide:body.page===1?guide:null,stale:false,clips:[],answer:null});
+  if(u.pathname==='/api/study-guide-read'||u.pathname==='/api/study-guide-generate')return json({guide:body.page===1?guide:null,stale:false,clips:[],answer:null,...(body.page===1?recall:{})});
+  if(u.pathname==='/api/study-guide-recall'){
+   recall={answer:{first:body.answer,attempts:[body.answer]},reference:'沿原图从边界读至细胞核',
+     feedback:{right:'你指出了细胞核位于细胞内部。',repair:'',missing:'还可以补上它储存遗传信息。'}};
+   return json(recall);
+  }
   if(u.pathname==='/api/study-note-read')return json({note:null});
   if(u.pathname==='/api/chatgpt-visuals')return json({images:[]});
   if(u.pathname==='/api/ask'){
@@ -47,12 +55,13 @@ try {
    const bill={...receipt,id:'fixture-bill-'+(++questionNumber)};
    pending.push(async()=>{
     let th=threads.find(t=>t.tid===body.tid && t.page===body.page);
-    if(!th){th={tid:body.tid,page:body.page,turns:[]};threads.push(th);}
-    const answer=body.page===1?'稍晚到达的第 1 页回答':'第 2 页独立讲解';
+    if(!th){th={tid:body.tid,page:body.page,title:body.question,branch:body.branch,rect:body.rect,turns:[]};threads.push(th);}
+    const answer=body.branch?'这里解释这个分支所问的关系。':body.page===1?'稍晚到达的第 1 页回答':'第 2 页独立讲解';
     const reader_figure=body.question==='第 1 页等待中的选区提问';
-    th.turns.push({q:body.question,a:answer,billing:bill,request_id:reader_figure?body.request_id:undefined});
+    const turnKey='r:'+body.request_id;
+    th.turns.push({q:body.question,a:answer,turn_key:turnKey,billing:bill,request_id:reader_figure?body.request_id:undefined});
     th.n=th.turns.length;
-    await json({tid:body.tid,text:answer,saved:true,visual_context:{ok:true},reader_figure,billing:bill});
+    await json({tid:body.tid,text:answer,turn_key:turnKey,saved:true,visual_context:{ok:true},reader_figure,billing:bill});
    });return;
   }
   if(u.pathname==='/api/reader-figure'){
@@ -209,7 +218,76 @@ try {
  await page.screenshot({path:path.join(output,'mobile-large.png')});
  await page.keyboard.press('Escape');await page.locator('#reader-width').click();
  assert.equal(await page.locator('#main').isVisible(),true);
+
+ await page.setViewportSize({width:1440,height:900});
+ const guideNode=page.locator('#reader-tree-nodes [data-tree-tid="@guide"]');
+ await page.waitForFunction(()=>document.getElementById('reader-tree').open);
+ await guideNode.click();
+ const step=page.locator('.guide-step');
+ await step.waitFor();
+ const askCount=()=>calls.filter(c=>c.path==='/api/ask').length;
+ const beforeSteps=askCount();
+ assert.match(await step.innerText(),/蓝色边界/);
+ await step.getByRole('button',{name:'下一步'}).click();
+ assert.match(await step.innerText(),/紫色区域/);
+ assert.equal(await step.locator('output').innerText(),'2 / 3');
+ assert.equal(await step.locator('.step-highlight').evaluate(span=>span.style.left),'30%');
+ assert.equal(askCount(),beforeSteps,'step navigation only reads existing material');
+ await page.screenshot({path:path.join(output,'visual-learning-desktop.png')});
+ await step.getByRole('button',{name:'在这一步追问'}).click();
+ await page.locator('#qbox').fill('紫色表示哪一种结构？');
+ await page.reload();
+ await page.getByRole('button',{name:'返回导读步骤'}).waitFor();
+ assert.equal(await page.locator('#qbox').inputValue(),'紫色表示哪一种结构？');
+ await page.locator('#qsend').click();
+ await page.waitForFunction(()=>document.querySelector('#qsend').disabled);
+ const guideAsk=calls.filter(c=>c.path==='/api/ask').at(-1).body;
+ assert.deepEqual(guideAsk.branch,{label:'再找内部结构',kind:'guide',revision:'test',step:1,quote:''});
+ await pending.shift()();
+ await page.waitForFunction(tid=>window.__threads.some(t=>t.tid===tid),guideAsk.tid);
+ const savedBranchNode=page.getByRole('button',{name:'紫色表示哪一种结构？'});
+ await savedBranchNode.waitFor();
+ const answer=page.locator('#ladderflow .answer-copy').last();
+ await answer.scrollIntoViewIfNeeded();
+ await answer.evaluate(el=>{
+  const range=document.createRange();range.setStart(el.firstChild,4);range.setEnd(el.firstChild,9);
+  getSelection().removeAllRanges();getSelection().addRange(range);
+ });
+ await page.getByRole('button',{name:'追问所选内容'}).click();
+ await page.locator('#qbox').fill('这条关系为什么成立？');
+ await page.locator('#qsend').click();
+ await page.waitForFunction(()=>document.querySelector('#qsend').disabled);
+ const nestedAsk=calls.filter(c=>c.path==='/api/ask').at(-1).body;
+ assert.equal(nestedAsk.branch.parent_tid,guideAsk.tid);
+ assert.equal(nestedAsk.branch.turn_key,'r:'+guideAsk.request_id);
+ assert.equal(nestedAsk.branch.quote,'这个分支所');
+ await pending.shift()();
+ await page.waitForFunction(tid=>window.__threads.some(t=>t.tid===tid),nestedAsk.tid);
+ assert.equal(await savedBranchNode.locator('xpath=..').locator('ul').getByRole('button',{name:'这条关系为什么成立？'}).count(),1);
+ await page.screenshot({path:path.join(output,'visual-learning-branch-desktop.png')});
+ await page.getByRole('button',{name:'返回母问题'}).click();
+ assert.equal(await page.evaluate(()=>document.activeElement.dataset.turnKey),'r:'+guideAsk.request_id);
+ await page.getByRole('button',{name:'返回导读步骤'}).click();
+ assert.equal(await step.locator('output').innerText(),'2 / 3');
+ await page.getByRole('button',{name:'闭卷复述'}).click();
+ const recallDialog=page.getByRole('dialog',{name:'闭卷复述'});
+ assert.equal(await recallDialog.isVisible(),true);
+ assert.doesNotMatch(await recallDialog.innerText(),/沿原图从边界/);
+ await recallDialog.getByRole('textbox').fill('细胞核在细胞内部。');
+ await recallDialog.getByRole('button',{name:'提交并请 AI 核对'}).click();
+ await recallDialog.locator('.recall-result').getByText('还可以补上它储存遗传信息。').waitFor();
+ await page.screenshot({path:path.join(output,'visual-learning-recall-desktop.png')});
+ await recallDialog.getByRole('button',{name:'返回讲解'}).click();
+ await page.setViewportSize({width:390,height:844});
+ await page.waitForFunction(()=>!document.getElementById('reader-tree').open);
+ await page.locator('#reader-width').click();
+ await page.screenshot({path:path.join(output,'visual-learning-mobile.png')});
+ assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ if(!await savedBranchNode.isVisible())await page.locator('#reader-tree > summary').click();
+ await savedBranchNode.click();
+ assert.match(await page.locator('#branch-origin').innerText(),/再找内部结构/);
+ await page.screenshot({path:path.join(output,'visual-learning-branch-mobile.png')});
  assert.deepEqual(errors,[],'no browser script errors');
- console.log(JSON.stringify({passed:true,thumbnailWidth:small.width,largeWidth:large.width,scopeSwitch:true,pageSwitch:true,sameRequestRetry:true,legacyHistory:true,lateReply:true,failedDraft:true,keyboard:true,mobileWidth:390,network:'fixture only'},null,2));
+ console.log(JSON.stringify({passed:true,thumbnailWidth:small.width,largeWidth:large.width,scopeSwitch:true,pageSwitch:true,sameRequestRetry:true,legacyHistory:true,lateReply:true,failedDraft:true,keyboard:true,mobileWidth:390,stepNavigation:true,nestedBranches:true,returnsToParent:true,recallFeedback:true,network:'fixture only'},null,2));
  await context.close();
 } finally {await browser.close();}

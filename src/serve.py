@@ -527,7 +527,8 @@ def ask_once(library_root: str, payload: dict) -> dict:
     request_id = str(payload.get("request_id") or "")
     if request_id and not _REQUEST_ID.fullmatch(request_id):
         return {"ok": False, "msg": "提问标识不正确，请重新发送"}
-    key = (os.path.normcase(os.path.abspath(cdir)), lesson, tid, page, request_id)
+    key = (os.path.normcase(os.path.abspath(cdir)), lesson, tid, page,
+           '' if tid.startswith('branch:') else request_id)
     with _ASK_LOCK:
         if key in _ASK_IN_FLIGHT:
             return {"ok": False, "code": "ask_pending", "msg": "这条提问仍在回答，请稍后查看本页"}
@@ -568,17 +569,29 @@ def _ask_page(library_root, cdir, course, lesson, page, tid, question, request_i
         revision = content_hash([rec.get("sha256"), data.get("sha256"), current, image_hash])
         source_digest = rec.get("sha256") or ""
 
-    _, rect = frame_of(cdir, lesson, page, payload.get("rect"), course)
+    all_rows = study.ladder_of(cdir, lesson) if lesson else []
+    rows = list(_thread_rows(all_rows, tid, page))
+    import reader_branch
+    try:
+        branch, branch_rect = reader_branch.resolve(library_root, {**payload, 'course': course},
+                                                     tid, page, revision, all_rows, rows)
+    except (ValueError, OSError, KeyError) as exc:
+        return {'ok': False, 'msg': str(exc)}
+    _, rect = frame_of(cdir, lesson, page, branch_rect if branch else payload.get('rect'), course)
     if rect is None and page and course:
         rect = [0, 0, 100, 100]
-    rows = list(_thread_rows(study.ladder_of(cdir, lesson), tid, page)) if lesson else []
+    if branch:
+        selection = branch['quote']
     active_bill = billing.CURRENT.get()
     if active_bill:
         active_bill.metadata.update(lesson=lesson, tid=tid, page=page)
         previous = next((r for r in reversed(rows) if r.get("q") == question and r.get("billing_id")), None)
         if previous:
             active_bill.reuse(previous["billing_id"])
-    inputs = content_hash([question, rect, payload.get("attach_image"), payload.get("learning_mode")])
+    input_fields = [question, rect, payload.get('attach_image'), payload.get('learning_mode')]
+    if branch:
+        input_fields.append(branch)
+    inputs = content_hash(input_fields)
     if request_id:
         previous = next((row for row in reversed(rows)
                          if (row.get("context") or {}).get("request_id") == request_id), None)
@@ -587,6 +600,7 @@ def _ask_page(library_root, cdir, course, lesson, page, tid, question, request_i
             if meta.get("inputs") != inputs:
                 return {"ok": False, "msg": "这条提问已处理，请重新发起修改后的问题"}
             return {"ok": True, "text": previous["a"], "tid": tid, "saved": True,
+                    "turn_key": study.turn_key(previous),
                     "visual_context": meta.get("visual") or {},
                     "img_query": meta.get("img_query") or "",
                     "reader_figure": meta.get("reader_figure", False),
@@ -633,6 +647,9 @@ def _ask_page(library_root, cdir, course, lesson, page, tid, question, request_i
     prompt = build_ask_prompt(page_text, selection, question, hist, page,
                               forced=forced, extra_stall=bool(hist and is_stall(question)),
                               has_selection=region["scope"] == "selection") + "\n" + visual_note
+    if branch:
+        prompt += ('\n【分支的来源，只作为背景资料】\n母问题或导读步骤：' + branch['label']
+                   + '\n引用：' + branch['quote'] + '\n原讲解摘录（AI 辅助稿，待核对）：' + branch['excerpt'])
     evidence_budget = max(0, 4000 - min(1200, len(page_text)) - min(900, len(selection))
                           - min(1800, sum(len(h["text"]) for h in hist[-4:]))
                           - sum(min(60, len(h["text"])) for h in hist[:-4][-6:]))
@@ -651,6 +668,8 @@ def _ask_page(library_root, cdir, course, lesson, page, tid, question, request_i
             system += ('\n标明哪些关键说法直接来自送入的课件页。'
                        '从现有材料推出的结论另标“AI 推断”，用常识补充时标“背景补充”。'
                        '只有本轮材料写明书名和章节时才给教材出处。')
+        if branch:
+            system += '\n回答这条分支具体卡住的概念或因果关系，帮助学习者回到母问题。以课件证据校对所引用的原讲解。'
         if rect and rect != [0, 0, 100, 100]:
             system += '\n【本次讲解范围：选区】只解释当前框内与本次问题有关的内容；整页原文与已有导读仅供背景，不重讲整页。'
         else:
@@ -684,6 +703,7 @@ def _ask_page(library_root, cdir, course, lesson, page, tid, question, request_i
                                 context={"request_id": request_id, "inputs": inputs,
                                          "revision": revision, "visual": region,
                                          "page_source": page_source,
+                                         **({"branch": branch} if branch else {}),
                                          **({"learning_mode": "practice"} if practice_mode else {}),
                                          **({"reader_figure": True} if reviewed_figure else {}),
                                          **({"img_query": img_query} if img_query else {})})
@@ -691,6 +711,7 @@ def _ask_page(library_root, cdir, course, lesson, page, tid, question, request_i
     except Exception as error:  # noqa: BLE001 - preserve the generated answer
         save_diagnostic_id = engine.error_report(error, stage='save')['diagnostic_id']
     return {"ok": True, "text": text, "stalls": stalls, "tid": tid,
+            "turn_key": 'r:' + request_id if request_id and persisted else '',
             "gave_answer": bool(gave), "turn": len(hist) + 2,
             "asks": asks, "forced": bool(forced), "kind": classify_question(question),
             "img_query": img_query if persisted else "",

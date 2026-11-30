@@ -344,6 +344,83 @@ class PageGuideTests(unittest.TestCase):
             self.assertTrue(result.result(5)['saved'])
         chat.assert_called_once()
 
+    def test_branches_keep_only_their_anchor_and_own_history(self):
+        self.add_second_page()
+        request = dict(self.ctx, attach_image=False, rect=[10, 20, 30, 40])
+        main = dict(request, tid='main-mark', request_id='reader-main-001', question='母问题')
+        with patch('engine.available', return_value=(True, '')), patch('engine.chat',
+                return_value=('外部信号先与受体结合，然后活化胞内分子。', {})) as chat:
+            parent = V.ask_once(self.lib, main)
+            V.ask_once(self.lib, dict(main, request_id='reader-main-002', question='主线后续独立问题'))
+            anchor = dict(kind='answer', parent_tid=main['tid'], turn_key=parent['turn_key'], quote='与受体结合')
+            branch = dict(request, tid='branch:p1:fixture-01', branch=anchor,
+                          request_id='reader-branch-001', question='为什么能结合？', rect=[0, 0, 100, 100])
+            self.assertFalse(V.ask_once(self.lib, dict(branch, page=2))['ok'])
+            self.assertFalse(V.ask_once(self.lib, dict(branch, branch=dict(anchor, quote='虚构原文')))['ok'])
+            first = V.ask_once(self.lib, branch)
+            self.assertTrue(first['saved'])
+            self.assertEqual(first['visual_context']['scope'], 'selection')
+            self.assertIn('与受体结合', chat.call_args.args[1])
+            self.assertIn('母问题', chat.call_args.args[1])
+            self.assertNotIn('主线后续独立问题', chat.call_args.args[1])
+            ledger = Path(V.study.study_ledger_path(str(self.root)))
+            before = ledger.read_bytes()
+            self.assertTrue(V.ask_once(self.lib, branch)['replayed'])
+            self.assertEqual(before, ledger.read_bytes())
+            nested_anchor = dict(kind='answer', parent_tid=branch['tid'], turn_key=first['turn_key'], quote='活化胞内分子')
+            nested = dict(branch, tid='branch:p1:fixture-02', branch=nested_anchor,
+                          request_id='reader-nested-001', question='活化指的是什么？')
+            self.assertTrue(V.ask_once(self.lib, nested)['ok'])
+            V.ask_once(self.lib, dict(branch, request_id='reader-branch-002', question='顺着分支继续问'))
+            self.assertIn('为什么能结合', chat.call_args.args[1])
+            self.assertNotIn('活化指的是什么', chat.call_args.args[1])
+            self.assertNotIn('主线后续独立问题', chat.call_args.args[1])
+        threads = {row['tid']: row for row in V.study.threads_of(str(self.root), request['lesson'], page=1)}
+        self.assertEqual(threads[branch['tid']]['branch']['turn_key'], parent['turn_key'])
+        self.assertEqual(threads[nested['tid']]['branch']['parent_tid'], branch['tid'])
+        self.assertEqual(threads[branch['tid']]['rect'], [10, 20, 30, 40])
+
+    def test_guide_steps_and_repeatable_recall_feedback(self):
+        guide = self.generate()['guide']
+        self.assertEqual(guide['steps'][0]['text'], '先找外部信号')
+        self.assertNotIn('check_reference', guide)
+        request = dict(self.ctx, revision=guide['revision'], answer='我只说到了外部信号')
+        feedback = {'right': '找到了信号', 'repair': '', 'missing': '说明箭头指向哪儿'}
+        failed = G.recall(self.lib, request, chat=lambda *a, **k: ('bad JSON', {}))
+        self.assertEqual(failed['answer']['first'], request['answer'])
+        self.assertTrue(failed['feedback_msg'])
+        with patch('engine.chat', return_value=(json.dumps(feedback), {})) as chat:
+            found = G.recall(self.lib, request)
+            self.assertEqual(found['feedback'], feedback)
+            self.assertIn('我只说到了外部信号', chat.call_args.args[1])
+            before = Path(G.path(self.root)).read_bytes()
+            self.assertEqual(G.recall(self.lib, request)['feedback'], feedback)
+            self.assertEqual(before, Path(G.path(self.root)).read_bytes())
+        self.assertEqual(G.read(self.lib, self.ctx)['feedback'], feedback)
+        chat.assert_called_once()
+
+    def test_guide_branch_uses_current_step_location_and_text(self):
+        steps = [{'title': '顺着箭头', 'text': '先找信号到达的位置', 'box': [20, 30, 40, 10]},
+                 {'title': '图外说明', 'text': '说明下游变化', 'box': [99, 0, 5, 5]}]
+        guide = G.generate(self.lib, dict(self.ctx, channel='codex'), chat=lambda *a, **k:
+                           (json.dumps(dict(GUIDE, visual_steps=steps)), {}))['guide']
+        self.assertEqual(guide['steps'][0], steps[0])
+        self.assertIsNone(guide['steps'][1]['box'])
+        branch = dict(kind='guide', step=0, revision=guide['revision'], quote='信号到达的位置',
+                      label='FORGED LABEL')
+        req = dict(self.ctx, question='到达哪里？', tid='branch:p1:guide-step',
+                   request_id='guide-step-01', branch=branch, attach_image=False)
+        with patch('engine.available', return_value=(True, '')), patch('engine.chat',
+                return_value=('从原图对照箭头的指向。', {})) as chat:
+            self.assertFalse(V.ask_once(self.lib, dict(req, branch=dict(branch, revision='older')))['ok'])
+            self.assertTrue(V.ask_once(self.lib, req)['saved'])
+            self.assertIn('先找信号到达的位置', chat.call_args.args[1])
+            self.assertNotIn('FORGED LABEL', chat.call_args.args[1])
+        chat.assert_called_once()
+        thread = V.study.threads_of(str(self.root), self.ctx['lesson'])[0]
+        self.assertEqual(thread['rect'], steps[0]['box'])
+        self.assertEqual(thread['branch']['label'], '顺着箭头')
+
     def test_auto_images_are_sent_for_first_question_and_visual_followup(self):
         req = dict(self.ctx, tid='page:p1', attach_image='auto')
         with patch('engine.available', return_value=(True, '')), patch('engine.chat',

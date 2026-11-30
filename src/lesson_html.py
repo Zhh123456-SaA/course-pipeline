@@ -737,7 +737,16 @@ _NET_JS = """
     row.appendChild(link);
     turn.appendChild(row);
   }
-  window.__appendAnswerSource = appendAnswerSource;
+  function renderReaderAnswer(turn, text, source, origin){
+    var copy = document.createElement('div');
+    copy.className = 'answer-copy'; copy.textContent = text;
+    turn.replaceChildren(copy);
+    appendAnswerSource(turn, source);
+    if (origin.turnKey && window.__readerAnswerBranch){
+      turn.dataset.turnKey = origin.turnKey;
+      window.__readerAnswerBranch(turn, copy, origin);
+    }
+  }
 
   // ---- 阶梯式追问（默认不直接给答案）-----------------------------------------
   // 抄 Flagrare/llm-tutor 的五级提示阶梯：先反问他该往哪想；连续卡壳 3 次、
@@ -806,11 +815,14 @@ _NET_JS = """
       request_id: ctx.requestId || "", attach_image: ctx.attachImage,
       tid: tid,                                   // ★ 子对话编号 —— 服务端按它记账
     };
+    if (ctx.branch) request.branch = ctx.branch;
     function finish(j){
       delete window.__pendingTids[pendingKey];
       wait.textContent = j && j.ok ? j.text : (j && j.handoff ? j.msg : ("（没能问到："
         + ((j && j.msg) || "未知错误") + "）"));
-      if (j && j.ok) appendAnswerSource(wait, j.page_source);
+      if (j && j.ok) renderReaderAnswer(wait, j.text, j.page_source, {
+        page:ctx.page, tid:tid, turnKey:j.turn_key, question:q, rect:ctx.rect
+      });
       if (window.__conversationResult) window.__conversationResult(tid, ctx.page, j, q, ctx.draftKey, ctx.requestId);
       // ★ ② 写回那个框：鼠标悬停在框上就能看到 AI 说了什么
       if (mk && j && j.ok){
@@ -1152,6 +1164,7 @@ _SURVEY_JS = """
   }
 
   function draftKey(tid, page){
+    if (tid.startsWith('branch:')) return 'thread:' + tid;
     var mark = marks()[activeMark];
     if (mark && mark.p === page) return "frame:" + page + ":" + mark.r.join("_");
     var rect = rectOfTid(tid);
@@ -1243,6 +1256,87 @@ _SURVEY_JS = """
     flow.appendChild(row.mine); flow.appendChild(row.wait);
   }
 
+  function threadOnPage(tid){
+    return (window.__threads || []).find(function(th){ return th.page === curPage && th.tid === tid; });
+  }
+
+  function branchDrafts(){ return (st.__reader || {}).branches || {}; }
+
+  function openBranchDraft(tid){
+    rememberDraft();
+    readerRestored = true; window.__pendingMark = null; activeMark = -1;
+    window.__curTid = tid; window.__resumeTid = ''; window.__curSid = '';
+    clearFlow(); showPending(tid); savePageScope(); restoreDraft(); updateCtx();
+  }
+
+  function startBranch(anchor, rect, label){
+    var tid = 'branch:p' + curPage + ':' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
+    var drafts = branchDrafts();
+    drafts[tid] = {tid:tid, page:curPage, rect:rect, branch:Object.assign({label:label}, anchor)};
+    rememberReader({branches:drafts});
+    openBranchDraft(tid);
+    document.getElementById('qbox').focus();
+  }
+
+  function showGuide(step){
+    selectPage();
+    var guide = document.getElementById('p-guide');
+    guide.open = true;
+    document.dispatchEvent(new CustomEvent('reader-guide-step', {detail:step || null}));
+    guide.scrollIntoView({block:'start', behavior:'instant'});
+    guide.querySelector('summary').focus({preventScroll:true});
+  }
+
+  function openTreeThread(tid){
+    if (tid === '@guide') showGuide();
+    else if (threadOnPage(tid)) resumeThread(tid, false, true);
+    else if (branchDrafts()[tid]) openBranchDraft(tid);
+    else selectPage();
+  }
+
+  function updateTree(){
+    var tid = window.__curTid || '';
+    var rows = (window.__threads || []).filter(function(th){ return th.page === curPage; });
+    Object.values(branchDrafts()).forEach(function(draft){
+      if (draft.page === curPage && !rows.some(function(th){ return th.tid === draft.tid; })) rows.push(draft);
+    });
+    if (!tid && marks()[activeMark]) tid = markTid(marks()[activeMark]);
+    ReaderTree.draw(rows, tid, curPage, true, openTreeThread);
+    var branch = (threadOnPage(tid) || branchDrafts()[tid] || {}).branch;
+    var origin = document.getElementById('branch-origin');
+    var guide = document.getElementById('p-guide');
+    guide.hidden = !!branch;
+    origin.hidden = !branch;
+    origin.replaceChildren();
+    if (!branch) return;
+    var button = document.createElement('button');
+    button.type = 'button';
+    var parent = threadOnPage(branch.parent_tid);
+    var hasTurn = parent && parent.turns.some(function(turn){ return turn.turn_key === branch.turn_key; });
+    button.textContent = branch.kind === 'guide' ? '返回导读步骤' : hasTurn ? '返回母问题' : '回到整页讲解';
+    button.addEventListener('click', function(){
+      if (branch.kind === 'guide') showGuide(branch);
+      else if (parent) resumeThread(parent.tid, false, true, branch.turn_key);
+      else selectPage();
+    });
+    var citation = document.createElement('p');
+    citation.textContent = (branch.quote ? '引用 · ' + branch.quote : '来自 · ' + branch.label)
+      + (branch.kind === 'answer' && !hasTurn ? '（原回答已移除）' : '');
+    origin.append(button, citation);
+  }
+
+  window.__readerAnswerBranch = function(answer, text, origin){
+    ReaderTree.branchButton(answer, text, '从这轮追问', function(quote){
+      if (origin.page !== curPage) return;
+      startBranch({kind:'answer', parent_tid:origin.tid, turn_key:origin.turnKey, quote:quote}, origin.rect, origin.question);
+    });
+  };
+  document.addEventListener('reader-guide-branch', function(event){
+    var step = event.detail;
+    if (step.page !== curPage) return;
+    startBranch({kind:'guide', revision:step.revision, step:step.index, quote:step.quote}, step.box, step.title);
+  });
+
   function enterPageScope(){
     var saved = ((st.__reader || {}).pageScopes || {})[curPage] || {};
     activeMark = saved.mark ? marks().findIndex(function(mark){
@@ -1294,7 +1388,7 @@ _SURVEY_JS = """
   function threadOfMark(mark){
     if (!mark || !mark.r || mark.r.length < 4) return null;
     var samePage = (window.__threads || []).filter(function(th){
-      return Number(th.page) === Number(mark.p);
+      return !th.branch && Number(th.page) === Number(mark.p);
     });
     var exact = samePage.find(function(th){
       var rect = th.rect || rectOfTid(th.tid);
@@ -1362,6 +1456,10 @@ _SURVEY_JS = """
     if (flow && flow.dataset.tid && !pendingTurn(flow.dataset.tid)) return;
     var box = document.getElementById("qbox");
     var draft = box && box.value;
+    if (window.__curTid && window.__curTid.startsWith('branch:') && !threadOnPage(window.__curTid)){
+      if (branchDrafts()[window.__curTid]) { showPending(window.__curTid); return; }
+      window.__curTid = '';
+    }
     var mark = marks()[activeMark];
     var thread = mark ? threadOfMark(mark) : (window.__threads || []).find(function(th){
       return th.page === curPage && th.tid === window.__curTid;
@@ -1516,19 +1614,20 @@ _SURVEY_JS = """
   // 「接着问」：把这段老对话**摆回面板**，光标进输入框，接着往下说
   // 「回去接着聊」：跳回那一页 + 闪一下当时的框 + 把这段对话摆回面板 + 光标进输入框。
   // （以前是「回到这一页」和「接着问」两个按钮，用户指出功能重复 —— 合并。）
-  function resumeThread(tid, restoring, stayOnPage){
-    var th = null;
-    (window.__threads || []).forEach(function(x){ if (x.tid === tid) th = x; });
+  function resumeThread(tid, restoring, stayOnPage, targetTurn){
+    var th = threadOnPage(tid) || (window.__threads || []).find(function(row){ return row.tid === tid; });
     if (!th){ toast("没找到这段对话"); return; }
     window.__pendingMark = null;
     if (!restoring) readerRestored = true;
     if (!restoring) rememberDraft();
-    var keepMark = stayOnPage && marks()[activeMark] && marks()[activeMark].p === th.page;
+    var rect = th.rect || rectOfTid(tid);
     // ① 先回课件：跳到那一页，并闪一下当时框的那一块（坐标藏在对话编号里）
-    if (!keepMark) activeMark = -1;
+    activeMark = !th.branch && rect ? marks().findIndex(function(mark){
+      return mark.p === th.page && mark.r.every(function(value, i){ return value === rect[i]; });
+    }) : -1;
     curPage = th.page || 1;
     publishPage();
-    if (!stayOnPage) focusRect(curPage, th.rect || rectOfTid(tid));
+    if (!stayOnPage) focusRect(curPage, rect);
     var flow = document.getElementById("ladderflow");
     if (flow){
       flow.innerHTML = "";
@@ -1543,8 +1642,10 @@ _SURVEY_JS = """
         flow.appendChild(q);
         if (x.a){
           var a = document.createElement("div");
-          a.className = "turn ai"; a.textContent = x.a;
-          if (window.__appendAnswerSource) window.__appendAnswerSource(a, x.page_source);
+          a.className = "turn ai";
+          renderReaderAnswer(a, x.a, x.page_source, {
+            page:th.page, tid:tid, turnKey:x.turn_key, question:x.q, rect:rect
+          });
           flow.appendChild(a);
         }
         var figures = x.images || [];
@@ -1569,8 +1670,12 @@ _SURVEY_JS = """
     clearReaderTarget();
     updateCtx(); restoreDraft();
     var qb = document.getElementById("qbox");
-    if (qb && !restoring){ qb.focus(); }
-    if (!restoring) toast("回到第 " + (th.page || "?") + " 页接着聊 —— 前面的来回 AI 还记得");
+    if (targetTurn && flow){
+      var answer = Array.from(flow.querySelectorAll('[data-turn-key]')).find(function(item){
+        return item.dataset.turnKey === targetTurn;
+      });
+      if (answer){ answer.tabIndex = -1; answer.focus({preventScroll:true}); answer.scrollIntoView({block:'start',behavior:'instant'}); }
+    } else if (qb && !restoring) qb.focus();
   }
 
   // ---- 拖框 ----
@@ -1838,6 +1943,11 @@ _SURVEY_JS = """
         if (!j || !j.ok || !Array.isArray(j.threads)) throw new Error("记录暂不可读取");
         window.__threads = legacyLink ? j.threads : j.threads.filter(function(th){ return th.page === page; });
         threadsPage = page;
+        var drafts = branchDrafts(), savedDraft = false;
+        window.__threads.forEach(function(th){
+          if (th.branch && drafts[th.tid]) { delete drafts[th.tid]; savedDraft = true; }
+        });
+        if (savedDraft) rememberReader({branches:drafts});
         fillMarkAnswers();
         var pending = window.__pendingMark;
         window.__pendingMark = null;
@@ -1846,6 +1956,7 @@ _SURVEY_JS = """
         }
         if (readerRestored) showPageHistory();
         else restoreReader();
+        updateTree();
         if (legacyLink && curPage !== page) loadLadder();
       })
       .catch(function(){
@@ -1862,11 +1973,11 @@ _SURVEY_JS = """
     if (!el) return;
     var m = marks()[activeMark];
     var page = curPage;
-    var th = (window.__threads || []).find(function(t){ return t.page === page && t.tid === window.__curTid; });
+    var th = threadOnPage(window.__curTid) || branchDrafts()[window.__curTid];
     var rect = m && m.p === page ? m.r : (th && th.rect) || rectOfTid(window.__curTid);
     var selected = rect && !(rect[0] === 0 && rect[1] === 0 && rect[2] === 100 && rect[3] === 100);
     el.className = "qctx on";
-    el.textContent = "正在问：第 " + page + " 页 · " + (selected ? "选区" : "整页");
+    el.textContent = "正在问：第 " + page + " 页 · " + (selected ? "选区" : "整页") + (th && th.branch ? " · 分支" : "");
     var guide = document.getElementById("p-guide");
     var scope = page + ":" + (selected ? rect.join("_") : "page");
     if (guide && document.body.dataset.questionScope !== scope) guide.open = false;
@@ -1877,6 +1988,7 @@ _SURVEY_JS = """
     if (send){ send.disabled = pending; send.textContent = pending ? "回答中…" : "发送"; }
     var status = document.getElementById("question-status");
     if (status) status.textContent = pending ? "正在回答第 " + page + " 页的问题…" : "";
+    updateTree();
   }
   window.__updateReaderContext = updateCtx;
 
@@ -1899,9 +2011,7 @@ _SURVEY_JS = """
     }
     var pg = curPage;
     var mark = marks()[activeMark], pm = mark && mark.p === pg ? mark : null;
-    var thread = pm ? threadOfMark(pm) : (window.__threads || []).find(function(t){
-      return t.page === pg && t.tid === window.__curTid;
-    });
+    var thread = pm ? threadOfMark(pm) : threadOnPage(window.__curTid) || branchDrafts()[window.__curTid];
     var tid = (thread && thread.tid) || (pm ? markTid(pm) : (window.__curTid || "page:p" + pg));
     if (pendingTurn(tid)){ toast("本处讲解正在回答，输入已保留"); return; }
     var rect = (pm && pm.r) || (thread && thread.rect) || rectOfTid(tid) || [0,0,100,100];
@@ -1916,7 +2026,7 @@ _SURVEY_JS = """
     ladderAsk({session:(document.body.dataset.lesson || "") + ":p" + pg,
                page:pg, rect:rect, tid:tid, learningMode:mode,
                pageText:(PAGES.find(function(p){ return p.n === pg; }) || {}).t || "",
-               attachImage:attach, draftKey:key, requestId:requestId},
+               attachImage:attach, draftKey:key, requestId:requestId, branch:thread && thread.branch},
               document.getElementById("p-ai"), q, pm);
     savePageScope();
   }
@@ -1950,6 +2060,9 @@ _SURVEY_JS = """
 
   function start(){
     buildAll(); render();
+    var tree = document.getElementById('reader-tree'), desktopTree = matchMedia('(min-width:1160px)');
+    tree.open = desktopTree.matches;
+    desktopTree.addEventListener('change', function(event){ tree.open = event.matches; });
     var page = explicitPage ? Number(explicitPage[1]) : Number(initialView.page || 1);
     if (page >= 1 && PAGES.some(function(p){ return p.n === page; })) jumpTo(page, true);
     else updateCtx();
@@ -1976,6 +2089,7 @@ def build_survey(course_label: str, chapter: dict, pages: list[dict],
     from urllib.parse import quote
     import page_guide_ui
     import reader_display
+    import reader_tree_ui
     plist = [{"n": p["no"], "src": p["src"], "t": (p.get("text") or "")[:1200],
               "w": p.get("width", 0), "h": p.get("height", 0)}
              for p in pages if p.get("src")]
@@ -1989,7 +2103,7 @@ def build_survey(course_label: str, chapter: dict, pages: list[dict],
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>过课件 · {esc(outline.get('title') or chapter.get('label') or course_label)}</title>
-<style>{_SURVEY_CSS}{page_guide_ui.CSS}{reader_display.CSS}{mathtext.CSS}</style>
+<style>{_SURVEY_CSS}{page_guide_ui.CSS}{reader_display.CSS}{reader_tree_ui.CSS}{mathtext.CSS}</style>
 </head>
 <body data-lesson="{esc(lesson_id)}" data-mode="survey" data-course="{esc(course_label)}">
 
@@ -2017,10 +2131,14 @@ def build_survey(course_label: str, chapter: dict, pages: list[dict],
   <div class="reader-heading"><strong>讲解</strong><button id="reader-width" aria-pressed="false">展开讲解</button></div>
   <div class="panel on" id="p-ai">
     <div class="scope-bar"><div id="qctx" class="qctx" role="status" aria-live="polite"></div><button id="q-page">问当前整页</button></div>
-    <div id="explain-scroll">
-      {page_guide_ui.PANEL}
-      <div id="ladderflow">
-        <div class="turn ctx">提问当前页，或拖框询问具体内容。</div>
+    <div id="study-workspace">
+      {reader_tree_ui.PANEL}
+      <div id="explain-scroll">
+        {page_guide_ui.PANEL}
+        <div id="branch-origin" hidden></div>
+        <div id="ladderflow">
+          <div class="turn ctx">提问当前页，或拖框询问具体内容。</div>
+        </div>
       </div>
     </div>
     <div class="composer">
@@ -2044,6 +2162,7 @@ def build_survey(course_label: str, chapter: dict, pages: list[dict],
 <script>window.__PAGES__ = {_json.dumps(plist, ensure_ascii=False).replace('<', chr(92) + 'u003c')};
 window.__COURSE__ = {_json.dumps(course_label, ensure_ascii=False).replace('<', chr(92) + 'u003c')};</script>
 <script>{_NET_JS}</script>
+<script>{reader_tree_ui.JS}</script>
 <script>{_SURVEY_JS}</script>
 <script>{page_guide_ui.JS}</script>
 <script>{reader_display.JS}</script>

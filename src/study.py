@@ -31,7 +31,7 @@ import json
 import os
 import re
 
-from ledger import atomic_write_json, load_json
+from ledger import atomic_write_json, content_hash, load_json
 
 
 def study_ledger_path(library_root: str) -> str:
@@ -517,6 +517,13 @@ def stem_of(lesson: str) -> str:
     return parts[1] if len(parts) >= 2 else ""
 
 
+def turn_key(row: dict) -> str:
+    request_id = (row.get('context') or {}).get('request_id')
+    if isinstance(request_id, str) and request_id:
+        return 'r:' + request_id
+    return 'h:' + content_hash([row.get(k) for k in ('p', 'tid', 'at', 'q', 'a', 'sel')])
+
+
 def threads_of(root: str, lesson: str = "", *, page: int | None = None) -> list[dict]:
     """把追问来回**按子对话拼回去**，最新的排最前。
 
@@ -554,6 +561,7 @@ def threads_of(root: str, lesson: str = "", *, page: int | None = None) -> list[
                   "backfill": bool(x.get("backfill")),
                   "gave_answer": bool(x.get("gave_answer"))} for x in g]
         for index, (turn, row) in enumerate(zip(turns, g)):
+            turn['turn_key'] = turn_key(row)
             if row.get('billing_id'):turn['billing_id']=row['billing_id']
             context = row.get('context') or {}
             page_source = context.get('page_source')
@@ -570,6 +578,7 @@ def threads_of(root: str, lesson: str = "", *, page: int | None = None) -> list[
                                    ((pic.get("question") == turn["q"] and
                                      (not pic.get("answer_key") or pic["answer_key"] == answer_key))
                                     or (not pic.get("question") and index == 0)))]
+        branch = (first.get('context') or {}).get('branch')
         out.append({
             "tid": key[1], "lesson": first.get("lesson") or "",
             "page": key[2],
@@ -579,7 +588,7 @@ def threads_of(root: str, lesson: str = "", *, page: int | None = None) -> list[
             "at_end": g[-1].get("at") or "",
             "gave_answer": any(t["gave_answer"] for t in turns),
             "backfilled": any(t["backfill"] for t in turns),
-            "turns": turns})
+            "turns": turns, **({'branch': branch} if branch else {})})
     out.sort(key=lambda t: (t["at_end"], t["at"]))
     out.reverse()
     return out
