@@ -446,6 +446,14 @@ def from_source(root: str, lesson: str, qid: str) -> dict:
     `<知识点 id>#<第几题>`（见 `lesson_html._kc_section`）。取不到就返回空 ——
     留空会在检查里被标成「题干待补」，比编一句假的强。
     """
+    if lesson.endswith(":aidd:pack"):
+        import coursepack
+        from pathlib import Path
+        title, uid = lesson.split(":")[:2]
+        pack = coursepack.load(str(Path(root).parent), title)
+        pool = (pack["diagnostic"]["items"] if uid == "diagnostic" else
+                coursepack.questions(coursepack.unit_of(pack, uid)))
+        return next(({"stem": q["stem"], "page": 0} for q in pool if q["id"] == qid), {})
     kcid, _sep, idx = (qid or "").rpartition("#")
     if not kcid:
         return {}

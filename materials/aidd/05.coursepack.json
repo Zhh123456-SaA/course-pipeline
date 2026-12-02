@@ -1,0 +1,1480 @@
+{
+  "assessment": {
+    "pass_threshold": 0.6,
+    "policy": "建议参考线为 60%，所有单元均可学习。简答题依要点评阅；学习清单以能独立完成作品为准。"
+  },
+  "course": {
+    "audience": "有有机化学基础、生物基础薄弱，希望参与小分子药物发现课题的本科生。",
+    "coverage": "先手算一个模型，理解划分与评价，再用八条实测节选和全量 Delaney CSV 完成两次练习。本机附有全量 CSV，异地使用时可从课程资料出处下载。",
+    "decisions": [
+      {
+        "choice": "3 个可分别完成的单元",
+        "field": "units",
+        "why": "比较一个均值与一个一元模型，使划分和评价对结论的影响可以亲手检查。"
+      },
+      {
+        "choice": "入组基础",
+        "field": "scope",
+        "why": "每单元配一次可在电脑或纸上独立完成的练习，留下一份可复核的成果。"
+      }
+    ],
+    "description": "用水溶解度练习完整的预测任务。你将亲手比较一个只猜均值的基准和一个会利用分子结构特征的模型。 结课成果为一页 Delaney 预测报告，注明任务、标签、划分、基准、测试误差与一个误差大的分子。",
+    "estimated_minutes": 125,
+    "language": "zh-CN",
+    "learning_architecture": {
+      "primary": "Backward Design",
+      "source_ids": [
+        "Design"
+      ],
+      "supporting": [
+        "Bloom"
+      ],
+      "why": "交一页 Delaney 预测报告，注明任务、标签、划分、基准、测试误差与一个误差大的分子。 先规定这个成果，再用示意、算例和三档练习逐步准备。"
+    },
+    "level": "intermediate",
+    "prerequisites": [
+      "先完成 04，能用 Python 读取表格、认出实测值，并计算均值。"
+    ],
+    "subject": "AIDD 小分子药物发现",
+    "title": "AIDD 05 训练和检验分子预测模型"
+  },
+  "created_at": "2026-11-16T00:00:00+08:00",
+  "diagnostic": {
+    "items": [
+      {
+        "answer": [
+          "C"
+        ],
+        "bloom": "understand",
+        "difficulty": "basic",
+        "explanation": "目标是有单位约定的连续数值。",
+        "id": "D1",
+        "options": [
+          {
+            "key": "A",
+            "text": "二元分类"
+          },
+          {
+            "key": "B",
+            "text": "排序后完全没有标签"
+          },
+          {
+            "key": "C",
+            "text": "回归"
+          }
+        ],
+        "source_ids": [
+          "Reg",
+          "ESol",
+          "RD",
+          "Bench",
+          "ESLoad",
+          "ESData"
+        ],
+        "stem": "预测连续的 logS，属于哪类任务？",
+        "type": "single_choice"
+      },
+      {
+        "answer": [
+          "-3",
+          "−3"
+        ],
+        "bloom": "remember",
+        "difficulty": "basic",
+        "explanation": "训练均值为 −3。",
+        "id": "D2",
+        "source_ids": [
+          "Reg",
+          "ESol",
+          "RD",
+          "Bench",
+          "ESLoad",
+          "ESData"
+        ],
+        "stem": "用训练标签 −2、−4 的均值作常数预测，预测值是多少？",
+        "type": "fill_blank"
+      },
+      {
+        "answer": [
+          "B"
+        ],
+        "bloom": "apply",
+        "difficulty": "apply",
+        "explanation": "拟合阶段从训练数据学习规律。",
+        "id": "D3",
+        "options": [
+          {
+            "key": "A",
+            "text": "最终测试集"
+          },
+          {
+            "key": "B",
+            "text": "训练集"
+          },
+          {
+            "key": "C",
+            "text": "论文插图"
+          }
+        ],
+        "source_ids": [
+          "Reg",
+          "ESol",
+          "RD",
+          "Bench",
+          "ESLoad",
+          "ESData"
+        ],
+        "stem": "拟合模型参数应该使用哪组？",
+        "type": "single_choice"
+      },
+      {
+        "answer": [
+          "C"
+        ],
+        "bloom": "remember",
+        "difficulty": "basic",
+        "explanation": "本任务拟合的是实测溶解度。",
+        "id": "D4",
+        "options": [
+          {
+            "key": "A",
+            "text": "ESOL predicted log solubility"
+          },
+          {
+            "key": "B",
+            "text": "Compound ID"
+          },
+          {
+            "key": "C",
+            "text": "measured log solubility"
+          }
+        ],
+        "source_ids": [
+          "Reg",
+          "ESol",
+          "RD",
+          "Bench",
+          "ESLoad",
+          "ESData"
+        ],
+        "stem": "换数据表时哪列能当本课目标？",
+        "type": "single_choice"
+      },
+      {
+        "answer": [],
+        "bloom": "evaluate",
+        "difficulty": "challenge",
+        "explanation": "总平均误差不能定位模型失败在哪类分子。",
+        "id": "D5",
+        "reference_answer": "可从原始记录、结构范围和条件核查模型遗漏的信息。",
+        "rubric": [
+          "至少一个具体核查对象",
+          "说明能检验的假设"
+        ],
+        "source_ids": [
+          "Reg",
+          "ESol",
+          "RD",
+          "Bench",
+          "ESLoad",
+          "ESData"
+        ],
+        "stem": "研究者为什么关心那些预测误差很大的分子？",
+        "type": "short_answer"
+      }
+    ]
+  },
+  "format": "coursepack",
+  "generator": {
+    "model": "GPT-6（本次所选主模型；未提供更细的型号标识）",
+    "prompt_version": "coursepack-v1",
+    "search_used": true,
+    "tool": "Codex"
+  },
+  "path": {
+    "conflicts": [],
+    "edges": [
+      {
+        "from": "U1",
+        "reason": "先获得可计算的模型与误差，再讨论怎样分样本。",
+        "source_ids": [
+          "Reg",
+          "Bench"
+        ],
+        "to": "U2"
+      },
+      {
+        "from": "U2",
+        "reason": "先固定划分和指标，再比较真实数据上的模型。",
+        "source_ids": [
+          "Bench",
+          "ESol"
+        ],
+        "to": "U3"
+      }
+    ],
+    "sequence": [
+      "U1",
+      "U2",
+      "U3"
+    ]
+  },
+  "sources": [
+    {
+      "accessed_at": "2026-11-16",
+      "id": "Reg",
+      "language": "en",
+      "publisher": "OpenStax",
+      "title": "Introductory Statistics 2e §12.3 · The Regression Equation",
+      "type": "textbook",
+      "url": "https://openstax.org/books/introductory-statistics-2e/pages/12-3-the-regression-equation",
+      "used_for": [
+        "斜率、截距和残差"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "ESol",
+      "language": "en",
+      "publisher": "J. Chem. Inf. Comput. Sci. / PubMed",
+      "title": "Delaney, ESOL · Estimating Aqueous Solubility Directly from Molecular Structure",
+      "type": "reference",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/15154768/",
+      "used_for": [
+        "用分子描述符预测溶解度的原始研究"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "RD",
+      "language": "en",
+      "publisher": "RDKit 项目",
+      "title": "Getting Started with the RDKit in Python",
+      "type": "official_docs",
+      "url": "https://www.rdkit.org/docs/GettingStartedInPython.html",
+      "used_for": [
+        "SMILES 解析、描述符和指纹"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "Leak",
+      "language": "en",
+      "publisher": "scikit-learn 项目",
+      "title": "scikit-learn · Common pitfalls and recommended practices",
+      "type": "official_docs",
+      "url": "https://scikit-learn.org/stable/common_pitfalls.html",
+      "used_for": [
+        "拟合预处理、训练与测试隔离"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "Metric",
+      "language": "en",
+      "publisher": "scikit-learn 项目",
+      "title": "scikit-learn · Metrics and scoring",
+      "type": "official_docs",
+      "url": "https://scikit-learn.org/stable/modules/model_evaluation.html",
+      "used_for": [
+        "绝对误差、分类指标的分母"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "ISL",
+      "language": "en",
+      "publisher": "James、Witten、Hastie、Tibshirani 等",
+      "title": "An Introduction to Statistical Learning",
+      "type": "textbook",
+      "url": "https://www.statlearning.com/",
+      "used_for": [
+        "简单基准、回归与模型评价"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "Bench",
+      "language": "en",
+      "publisher": "论文作者 / arXiv",
+      "title": "Wu 等 · MoleculeNet: A Benchmark for Molecular Machine Learning",
+      "type": "reference",
+      "url": "https://arxiv.org/abs/1703.00564",
+      "used_for": [
+        "数据划分、任务与参考模型"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "ESLoad",
+      "language": "en",
+      "publisher": "DeepChem 项目",
+      "title": "DeepChem · delaney_datasets.py",
+      "type": "github",
+      "url": "https://github.com/deepchem/deepchem/blob/master/deepchem/molnet/load_function/delaney_datasets.py",
+      "used_for": [
+        "标签与骨架划分；仓库代码 MIT"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "Teach",
+      "language": "en",
+      "publisher": "Volkamer Lab",
+      "title": "TeachOpenCADD · Talktorials（按专题查找）",
+      "type": "oer",
+      "url": "https://projects.volkamerlab.org/teachopencadd/all_talktorials.html",
+      "used_for": [
+        "分子编码、相似性、筛选、结构获得与对接"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "DataCN",
+      "language": "zh",
+      "publisher": "中国科学院大学",
+      "title": "科学数据管理与利用课程大纲",
+      "type": "university_syllabus",
+      "url": "https://jwba.ucas.ac.cn/sc/course/courseplan/314057",
+      "used_for": [
+        "数据获取、质量控制、描述和保存"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "Stokes",
+      "language": "en",
+      "publisher": "Cell / MIT CSAIL",
+      "title": "Stokes 等 · A Deep Learning Approach to Antibiotic Discovery（图 2、5，作者原文）",
+      "type": "reference",
+      "url": "https://people.csail.mit.edu/tommi/papers/Stokes_etal_Cell2020.pdf",
+      "used_for": [
+        "实测命中数、候选选择和不同证据层次"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "ESData",
+      "language": "en",
+      "publisher": "DeepChem 项目",
+      "title": "DeepChem · datasets/delaney-processed.csv",
+      "type": "github",
+      "url": "https://github.com/deepchem/deepchem/blob/master/datasets/delaney-processed.csv",
+      "used_for": [
+        "公开数据表、实测列与参考模型列。数据来源为 Delaney，仓库代码许可证与数据权利分开"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "ESRaw",
+      "language": "en",
+      "publisher": "DeepChem 项目",
+      "title": "DeepChem · 直接查看或下载 Delaney 原始 CSV",
+      "type": "official_docs",
+      "url": "https://raw.githubusercontent.com/deepchem/deepchem/master/datasets/delaney-processed.csv",
+      "used_for": [
+        "原始 CSV 表头与实测值；用于自行保存完整数据"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "Design",
+      "language": "en",
+      "publisher": "Carnegie Mellon University Eberly Center",
+      "title": "Learning Objectives · Aligning objectives, assessments and instruction",
+      "type": "official_docs",
+      "url": "https://www.cmu.edu/teaching/designteach/design/learningobjectives.html",
+      "used_for": [
+        "先规定交付物，再设计练习和评估"
+      ]
+    }
+  ],
+  "units": [
+    {
+      "blocks": [
+        {
+          "markdown": "如果模型只是永远猜训练集平均值，真实效果怎样？先回答它，再判断复杂方法多学到了什么。",
+          "type": "prose"
+        },
+        {
+          "markdown": "**定义一行训练样本**",
+          "source_ids": [
+            "ESol",
+            "RD"
+          ],
+          "type": "prose"
+        },
+        {
+          "alt": "定义一行训练样本。分子结构 → 描述符 X → 实测标签 y",
+          "caption": "图 1　定义一行训练样本。箭头表示本节所述过程的顺序。",
+          "source_ids": [
+            "ESol",
+            "RD"
+          ],
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 600 92\" width=\"600\" height=\"92\" role=\"img\" aria-label=\"定义一行训练样本。分子结构 → 描述符 X → 实测标签 y\"><title>定义一行训练样本</title><g font-family=\"'Microsoft YaHei', 'PingFang SC', sans-serif\"><rect x=\"10\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"93\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">分子结构</text><path d=\"M181 46h28m-9 -7 9 7-9 7\" fill=\"none\" stroke=\"#006B64\" stroke-width=\"3\"/><rect x=\"215\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#DDE9EF\"/><text x=\"298\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">描述符 X</text><path d=\"M386 46h28m-9 -7 9 7-9 7\" fill=\"none\" stroke=\"#006B64\" stroke-width=\"3\"/><rect x=\"420\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"503\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">实测标签 y</text></g></svg>",
+          "title": "定义一行训练样本",
+          "type": "svg"
+        },
+        {
+          "markdown": "以溶解度预测为例，X 可以包含分子量、环数或极性面积。y 是特定来源的实测 logS。性质数值和是否命中是不同任务。\n\n所谓训练，就是从已有 X 和 y 中选择参数，使预测和标签的差异较小。特征应当在给新分子预测时也能得到。",
+          "source_ids": [
+            "ESol",
+            "RD"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**例子**　若要预测尚未做过溶解度实验的分子，用它的实测溶解度作为输入会提前把答案告诉模型。",
+          "source_ids": [
+            "ESol",
+            "RD"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**让一个直线模型学习变化方向**",
+          "source_ids": [
+            "Reg",
+            "ISL"
+          ],
+          "type": "prose"
+        },
+        {
+          "alt": "让一个直线模型学习变化方向。训练点 → 拟合斜率和截距 → 新 x 的预测",
+          "caption": "图 2　让一个直线模型学习变化方向。箭头表示本节所述过程的顺序。",
+          "source_ids": [
+            "Reg",
+            "ISL"
+          ],
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 600 92\" width=\"600\" height=\"92\" role=\"img\" aria-label=\"让一个直线模型学习变化方向。训练点 → 拟合斜率和截距 → 新 x 的预测\"><title>让一个直线模型学习变化方向</title><g font-family=\"'Microsoft YaHei', 'PingFang SC', sans-serif\"><rect x=\"10\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"93\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">训练点</text><path d=\"M181 46h28m-9 -7 9 7-9 7\" fill=\"none\" stroke=\"#006B64\" stroke-width=\"3\"/><rect x=\"215\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#DDE9EF\"/><text x=\"298\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">拟合斜率和截距</text><path d=\"M386 46h28m-9 -7 9 7-9 7\" fill=\"none\" stroke=\"#006B64\" stroke-width=\"3\"/><rect x=\"420\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"503\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">新 x 的预测</text></g></svg>",
+          "title": "让一个直线模型学习变化方向",
+          "type": "svg"
+        },
+        {
+          "markdown": "一维线性回归写成 ŷ＝a＋bx。截距是 x＝0 时的模型值，斜率是 x 增加 1 时预测变化多少。\n\n代码从训练点计算斜率和截距。斜率描述在所取数据上的关联；真实分子中还可能有多个理化因素。",
+          "source_ids": [
+            "Reg",
+            "ISL"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**例子**　为便于手算，教学数组为 (1,−1)、(2,−2)、(3,−3)。直线斜率 −1、截距 0，对 x＝4 预测 −4。",
+          "source_ids": [
+            "Reg",
+            "ISL"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**比较相同留出分子上的误差**",
+          "source_ids": [
+            "Metric",
+            "Leak"
+          ],
+          "type": "prose"
+        },
+        {
+          "alt": "比较相同留出分子上的误差。均值基准 / 线性模型 / 同一测试点",
+          "caption": "图 3　比较相同留出分子上的误差。各栏并列，用来比较不同含义。",
+          "source_ids": [
+            "Metric",
+            "Leak"
+          ],
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 600 101\" width=\"600\" height=\"101\" role=\"img\" aria-label=\"比较相同留出分子上的误差。均值基准 / 线性模型 / 同一测试点\"><title>比较相同留出分子上的误差</title><g font-family=\"'Microsoft YaHei', 'PingFang SC', sans-serif\"><rect x=\"11\" y=\"20\" width=\"185.33333333333334\" height=\"61\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"103.66666666666667\" y=\"59\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">均值基准</text><rect x=\"204.33333333333334\" y=\"20\" width=\"185.33333333333334\" height=\"61\" rx=\"10\" fill=\"#E2EBF1\"/><text x=\"297\" y=\"59\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">线性模型</text><rect x=\"397.6666666666667\" y=\"20\" width=\"185.33333333333334\" height=\"61\" rx=\"10\" fill=\"#F6EAD9\"/><text x=\"490.33333333333337\" y=\"59\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">同一测试点</text></g></svg>",
+          "title": "比较相同留出分子上的误差",
+          "type": "svg"
+        },
+        {
+          "markdown": "训练均值给所有新分子相同答案。平均绝对误差 MAE 是预测与实测之差取绝对值后求平均，越低表示此项误差越小。\n\n同一划分、同一目标、同一指标才能公平比较。小样本里的漂亮结果只说明计算过程或这个样本上的表现。",
+          "source_ids": [
+            "Metric",
+            "Leak"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**例子**　教学点 x＝4 的实测为 −4。训练均值 −2 的绝对误差为 2，直线预测 −4 的绝对误差为 0。",
+          "source_ids": [
+            "Metric",
+            "Leak"
+          ],
+          "type": "prose"
+        },
+        {
+          "collapsed": true,
+          "markdown": "已有线性代数基础可把 m 个分子排成 m 行、p 项描述符排成 p 列，得到 m×p 的矩阵 X。向量 β 有 p 个权重，Xβ＋截距产生每个分子一个预测。课内“线性代数”的 Ax=b 可用于回顾行列维度。",
+          "type": "prose"
+        },
+        {
+          "markdown": "**先自己判断**　如果拟合直线后再计算训练误差，能回答对新分子的表现吗？",
+          "tone": "tip",
+          "type": "callout"
+        },
+        {
+          "collapsed": true,
+          "markdown": "模型已经见过这些标签。需要在预先留出的数据上比较同一组预测误差。",
+          "source_ids": [
+            "Reg",
+            "ESol",
+            "RD",
+            "Leak",
+            "Metric",
+            "ISL"
+          ],
+          "type": "prose"
+        },
+        {
+          "check_ids": [
+            "U1-Q3",
+            "U1-Q5"
+          ],
+          "environment": "python",
+          "expected": "一份两行的基准比较表，注明这是教学数组。",
+          "steps": [
+            "先手算训练均值和直线对 x＝4 的预测。",
+            "运行代码，核对两个绝对误差。",
+            "只把测试实测改为 −3，再比较两者；解释为什么这次结果改变。"
+          ],
+          "title": "用三个点训练两个预测器",
+          "type": "lab"
+        },
+        {
+          "code": "from statistics import mean\n\nx, y = [1, 2, 3], [-1, -2, -3]\nxm, ym = mean(x), mean(y)\nslope = sum((a-xm)*(b-ym) for a,b in zip(x,y)) / sum((a-xm)**2 for a in x)\nintercept = ym - slope*xm\nnew_x, measured = 4, -4\nfor name, prediction in [(\"mean\", ym), (\"line\", intercept+slope*new_x)]:\n    print(name, f\"{prediction:.1f}\", f\"{abs(prediction-measured):.1f}\")",
+          "debug_task": "若把测试实测值也放进训练均值，比较将混入哪些信息？",
+          "expected_output": "mean -2.0 2.0\nline -4.0 0.0",
+          "explain": "前两行定义教学样本，随后只用这三个样本计算斜率与基准；最后才查看留出点的实测值。",
+          "language": "python",
+          "source_ids": [
+            "Reg",
+            "ESol",
+            "RD",
+            "Leak",
+            "Metric",
+            "ISL"
+          ],
+          "type": "code"
+        }
+      ],
+      "bloom": [
+        "understand",
+        "apply",
+        "evaluate"
+      ],
+      "estimated_minutes": 35,
+      "id": "U1",
+      "objectives": [
+        "写出特征 X 与实测标签 y",
+        "拟合一个线性预测与训练均值基准",
+        "用测试集上的绝对误差比较两者"
+      ],
+      "practice": {
+        "apply": [
+          {
+            "answer": [
+              "1",
+              "1.0"
+            ],
+            "bloom": "apply",
+            "difficulty": "apply",
+            "explanation": "绝对值去掉方向。",
+            "id": "U1-Q3",
+            "source_ids": [
+              "Reg",
+              "ESol",
+              "RD",
+              "Leak",
+              "Metric",
+              "ISL"
+            ],
+            "stem": "预测 −4、实测 −3，绝对误差是多少？",
+            "type": "fill_blank"
+          },
+          {
+            "answer": [
+              "C"
+            ],
+            "bloom": "apply",
+            "difficulty": "apply",
+            "explanation": "应只用训练集估计均值。",
+            "id": "U1-Q4",
+            "options": [
+              {
+                "key": "A",
+                "text": "训练更独立"
+              },
+              {
+                "key": "B",
+                "text": "标签全被删除"
+              },
+              {
+                "key": "C",
+                "text": "基准使用了测试信息"
+              }
+            ],
+            "source_ids": [
+              "Reg",
+              "ESol",
+              "RD",
+              "Leak",
+              "Metric",
+              "ISL"
+            ],
+            "stem": "把测试标签计入训练均值会导致什么？",
+            "type": "single_choice"
+          }
+        ],
+        "basic": [
+          {
+            "answer": [
+              "C"
+            ],
+            "bloom": "understand",
+            "difficulty": "basic",
+            "explanation": "目标、输入和可用信息需要在任务开始时说明。",
+            "id": "U1-Q1",
+            "options": [
+              {
+                "key": "A",
+                "text": "编号与文件名长度的关系"
+              },
+              {
+                "key": "B",
+                "text": "训练日期与图颜色的关系"
+              },
+              {
+                "key": "C",
+                "text": "特征与实测标签之间的关系"
+              }
+            ],
+            "source_ids": [
+              "Reg",
+              "ESol",
+              "RD",
+              "Leak",
+              "Metric",
+              "ISL"
+            ],
+            "stem": "训练时要拟合哪种关系？",
+            "type": "single_choice"
+          },
+          {
+            "answer": [
+              "-1",
+              "−1"
+            ],
+            "bloom": "remember",
+            "difficulty": "basic",
+            "explanation": "x 每增加 1，y 下降 1。",
+            "id": "U1-Q2",
+            "source_ids": [
+              "Reg",
+              "ESol",
+              "RD",
+              "Leak",
+              "Metric",
+              "ISL"
+            ],
+            "stem": "教学例的线性斜率是多少？",
+            "type": "fill_blank"
+          }
+        ],
+        "challenge": [
+          {
+            "answer": [],
+            "bloom": "evaluate",
+            "difficulty": "challenge",
+            "explanation": "仍可分析误差来源及样本不确定性。",
+            "id": "U1-Q5",
+            "reference_answer": "呈现两者在相同划分的误差，并说明这次比较未观察到复杂模型的收益。",
+            "rubric": [
+              "相同条件比较",
+              "限定结论到该测试"
+            ],
+            "source_ids": [
+              "Reg",
+              "ESol",
+              "RD",
+              "Leak",
+              "Metric",
+              "ISL"
+            ],
+            "stem": "若均值模型和复杂模型误差一样，你会怎样报告？",
+            "type": "short_answer"
+          },
+          {
+            "answer": [],
+            "bloom": "analyze",
+            "difficulty": "challenge",
+            "explanation": "泛化能力要按预期应用场景检验。",
+            "id": "U1-Q6",
+            "reference_answer": "另留骨架不同或独立来源的数据，事先确定模型与指标，报告该类分子的误差。",
+            "rubric": [
+              "指定独立样本",
+              "预先固定评价"
+            ],
+            "source_ids": [
+              "Reg",
+              "ESol",
+              "RD",
+              "Leak",
+              "Metric",
+              "ISL"
+            ],
+            "stem": "你的模型能否用于完全不同类别的分子？怎样检查？",
+            "type": "short_answer"
+          }
+        ]
+      },
+      "prerequisites": [],
+      "source_ids": [
+        "Reg",
+        "ESol",
+        "RD",
+        "Leak",
+        "Metric",
+        "ISL"
+      ],
+      "source_refs": [],
+      "title": "描述符、训练均值与线性回归"
+    },
+    {
+      "blocks": [
+        {
+          "markdown": "相似分子散在训练集与测试集，成绩很好。你要帮课题组判断下月要试的新骨架是否也会表现相近。",
+          "type": "prose"
+        },
+        {
+          "markdown": "**三组数据分别回答三个问题**",
+          "source_ids": [
+            "Leak"
+          ],
+          "type": "prose"
+        },
+        {
+          "alt": "三组数据分别回答三个问题。训练拟合 → 验证选择 → 测试一次",
+          "caption": "图 1　三组数据分别回答三个问题。箭头表示本节所述过程的顺序。",
+          "source_ids": [
+            "Leak"
+          ],
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 600 92\" width=\"600\" height=\"92\" role=\"img\" aria-label=\"三组数据分别回答三个问题。训练拟合 → 验证选择 → 测试一次\"><title>三组数据分别回答三个问题</title><g font-family=\"'Microsoft YaHei', 'PingFang SC', sans-serif\"><rect x=\"10\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"93\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">训练拟合</text><path d=\"M181 46h28m-9 -7 9 7-9 7\" fill=\"none\" stroke=\"#006B64\" stroke-width=\"3\"/><rect x=\"215\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#DDE9EF\"/><text x=\"298\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">验证选择</text><path d=\"M386 46h28m-9 -7 9 7-9 7\" fill=\"none\" stroke=\"#006B64\" stroke-width=\"3\"/><rect x=\"420\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"503\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">测试一次</text></g></svg>",
+          "title": "三组数据分别回答三个问题",
+          "type": "svg"
+        },
+        {
+          "markdown": "训练集用来拟合参数。验证集在几个候选方法中做选择。最终测试集用于评价已经确定的流程，预处理参数也由训练数据估计。\n\n如果查看最终成绩再反复修改模型，测试集也参与了设计。此时可记录探索过程，另找新的独立检验。",
+          "source_ids": [
+            "Leak"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**例子**　可以在验证集比较简单回归和训练均值。选定后再查看测试集 MAE，两种方法的选择规则预先写下来。",
+          "source_ids": [
+            "Leak"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**相同结构和相近骨架是两层问题**",
+          "source_ids": [
+            "Bench",
+            "ESLoad"
+          ],
+          "type": "prose"
+        },
+        {
+          "alt": "A1 与 A2 是不同分子但同属骨架 A。按骨架分组时，整个 A 组进入同一部分。",
+          "caption": "图 2　相同结构和相近骨架是两层问题。A1 与 A2 是不同分子但同属骨架 A。按骨架分组时，整个 A 组进入同一部分。",
+          "source_ids": [
+            "Bench",
+            "ESLoad"
+          ],
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 600 154\" width=\"600\" height=\"154\" role=\"img\" aria-label=\"A1 与 A2 是不同分子但同属骨架 A。按骨架分组时，整个 A 组进入同一部分。\"><title>相同结构和相近骨架是两层问题</title><g font-family=\"'Microsoft YaHei', 'PingFang SC', sans-serif\"><text x=\"106\" y=\"35\" font-size=\"18\" fill=\"#153344\" text-anchor=\"middle\">分组单位</text><text x=\"310\" y=\"35\" font-size=\"19\" fill=\"#153344\" text-anchor=\"middle\">训练集</text><text x=\"489\" y=\"35\" font-size=\"19\" fill=\"#153344\" text-anchor=\"middle\">测试集</text><rect x=\"35\" y=\"49\" width=\"530\" height=\"40\" rx=\"10\" fill=\"#E4F2ED\"/><rect x=\"35\" y=\"100\" width=\"530\" height=\"40\" rx=\"10\" fill=\"#F6EAD9\"/><text x=\"110\" y=\"76\" font-size=\"17\" fill=\"#153344\" text-anchor=\"middle\">按分子</text><text x=\"310\" y=\"76\" font-size=\"19\" fill=\"#153344\" text-anchor=\"middle\">A1，B1</text><text x=\"485\" y=\"76\" font-size=\"19\" fill=\"#153344\" text-anchor=\"middle\">A2，B2</text><text x=\"111\" y=\"127\" font-size=\"17\" fill=\"#153344\" text-anchor=\"middle\">按骨架</text><text x=\"310\" y=\"127\" font-size=\"18\" fill=\"#153344\" text-anchor=\"middle\">A1，A2</text><text x=\"485\" y=\"127\" font-size=\"18\" fill=\"#153344\" text-anchor=\"middle\">B1，B2</text></g></svg>",
+          "title": "相同结构和相近骨架是两层问题",
+          "type": "svg"
+        },
+        {
+          "markdown": "两个完全相同的记录进不同集合会重复计分。即使没有完全重复，具有共同骨架的类似物仍可能跨集。\n\n骨架划分尽量把共享定义骨架的分子分到一起，更贴近探索新骨架的问题。骨架定义和无环分子处理都会影响结果。",
+          "source_ids": [
+            "Bench",
+            "ESLoad"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**例子**　教学记录 A1、A2 属于骨架 A，B1、B2 属于 B。训练看 A1、测试看 A2，能考察同系列变化，未考察未知骨架 A。",
+          "source_ids": [
+            "Bench",
+            "ESLoad"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**指标的分母由问题决定**",
+          "source_ids": [
+            "Metric",
+            "Stokes"
+          ],
+          "type": "prose"
+        },
+        {
+          "alt": "指标的分母由问题决定。回归 MAE / 筛出名单中的命中 / 所有活性中的找回",
+          "caption": "图 3　指标的分母由问题决定。各栏并列，用来比较不同含义。",
+          "source_ids": [
+            "Metric",
+            "Stokes"
+          ],
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 600 101\" width=\"600\" height=\"101\" role=\"img\" aria-label=\"指标的分母由问题决定。回归 MAE / 筛出名单中的命中 / 所有活性中的找回\"><title>指标的分母由问题决定</title><g font-family=\"'Microsoft YaHei', 'PingFang SC', sans-serif\"><rect x=\"11\" y=\"20\" width=\"185.33333333333334\" height=\"61\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"103.66666666666667\" y=\"59\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">回归 MAE</text><rect x=\"204.33333333333334\" y=\"20\" width=\"185.33333333333334\" height=\"61\" rx=\"10\" fill=\"#E2EBF1\"/><text x=\"297\" y=\"59\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">筛出名单中的命中</text><rect x=\"397.6666666666667\" y=\"20\" width=\"185.33333333333334\" height=\"61\" rx=\"10\" fill=\"#F6EAD9\"/><text x=\"490.33333333333337\" y=\"59\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">所有活性中的找回</text></g></svg>",
+          "title": "指标的分母由问题决定",
+          "type": "svg"
+        },
+        {
+          "markdown": "回归度量数值偏差。二分类中，精确率是预测阳性中实际阳性的比例，召回率是所有真实阳性中被找出的比例。\n\n只测排名两端，不能直接得到全库召回率。记录实际测了谁，以及未测分子的标签是否未知。",
+          "source_ids": [
+            "Metric",
+            "Stokes"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**例子**　假设一份名单 10 个测出 4 个命中，则该批命中率为 4/10。只有知道总活性数，才能计算找回了多少。",
+          "source_ids": [
+            "Metric",
+            "Stokes"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**先自己判断**　按 SMILES 精确字符串分组后，就验证了新骨架吗？",
+          "tone": "tip",
+          "type": "callout"
+        },
+        {
+          "collapsed": true,
+          "markdown": "还可能有同骨架的近邻甚至同结构不同写法。说清划分键，并按真正关心的场景补做比较。",
+          "source_ids": [
+            "Bench",
+            "ESLoad",
+            "Leak",
+            "Metric",
+            "Teach",
+            "DataCN",
+            "Stokes"
+          ],
+          "type": "prose"
+        },
+        {
+          "check_ids": [
+            "U2-Q3",
+            "U2-Q5"
+          ],
+          "environment": "python",
+          "expected": "两种划分的重叠清单和各自能回答的问题。",
+          "steps": [
+            "运行短实验并先预测两行会出现哪些骨架。",
+            "把 group_test 改成包含 A2，读出交集。",
+            "分别给“同系列补全”和“找新骨架”写一个合适的验证方案。"
+          ],
+          "title": "检查两种划分的交集",
+          "type": "lab"
+        },
+        {
+          "code": "family = {\"A1\":\"A\", \"A2\":\"A\", \"B1\":\"B\", \"B2\":\"B\", \"C1\":\"C\", \"C2\":\"C\"}\ndef overlap(train, test):\n    return sorted({family[i] for i in train} & {family[i] for i in test})\n\nprint(\"row\", overlap([\"A1\",\"B1\"], [\"A2\",\"B2\"]))\ngroup_train = [\"A1\",\"A2\",\"B1\",\"B2\"]\ngroup_test = [\"C1\",\"C2\"]\nprint(\"group\", overlap(group_train, group_test))",
+          "debug_task": "若只检查化合物 ID 的交集，A1 与 A2 分在两侧时会漏掉哪个问题？",
+          "expected_output": "row ['A', 'B']\ngroup []",
+          "explain": "骨架字母是人为设定的教学标签。真实结构要先选择并记录骨架算法。",
+          "language": "python",
+          "source_ids": [
+            "Bench",
+            "ESLoad",
+            "Leak",
+            "Metric",
+            "Teach",
+            "DataCN",
+            "Stokes"
+          ],
+          "type": "code"
+        }
+      ],
+      "bloom": [
+        "understand",
+        "apply",
+        "evaluate"
+      ],
+      "estimated_minutes": 35,
+      "id": "U2",
+      "objectives": [
+        "分清训练、调参与最终测试的角色",
+        "用组别检查结构相似导致的泄漏风险",
+        "区分 MAE、命中率、精确率与召回率"
+      ],
+      "practice": {
+        "apply": [
+          {
+            "answer": [
+              "C"
+            ],
+            "bloom": "apply",
+            "difficulty": "apply",
+            "explanation": "分子身份和系列关系是不同层级。",
+            "id": "U2-Q3",
+            "options": [
+              {
+                "key": "A",
+                "text": "完全一样的 ID"
+              },
+              {
+                "key": "B",
+                "text": "测试集记录条数"
+              },
+              {
+                "key": "C",
+                "text": "同骨架不同 ID 的近邻"
+              }
+            ],
+            "source_ids": [
+              "Bench",
+              "ESLoad",
+              "Leak",
+              "Metric",
+              "Teach",
+              "DataCN",
+              "Stokes"
+            ],
+            "stem": "只看 ID 交集会漏掉什么？",
+            "type": "single_choice"
+          },
+          {
+            "answer": [
+              "25%",
+              "25％",
+              "0.25",
+              "25"
+            ],
+            "bloom": "apply",
+            "difficulty": "apply",
+            "explanation": "分母为实际测试名单的 20 个分子。",
+            "id": "U2-Q4",
+            "source_ids": [
+              "Bench",
+              "ESLoad",
+              "Leak",
+              "Metric",
+              "Teach",
+              "DataCN",
+              "Stokes"
+            ],
+            "stem": "教学名单测 20 个命中 5 个，实测名单命中率是多少？",
+            "type": "fill_blank"
+          }
+        ],
+        "basic": [
+          {
+            "answer": [
+              "A"
+            ],
+            "bloom": "remember",
+            "difficulty": "basic",
+            "explanation": "测试应留给选择完成后的评价。",
+            "id": "U2-Q1",
+            "options": [
+              {
+                "key": "A",
+                "text": "验证集"
+              },
+              {
+                "key": "B",
+                "text": "最终测试集"
+              },
+              {
+                "key": "C",
+                "text": "未来未知分子"
+              }
+            ],
+            "source_ids": [
+              "Bench",
+              "ESLoad",
+              "Leak",
+              "Metric",
+              "Teach",
+              "DataCN",
+              "Stokes"
+            ],
+            "stem": "哪个集合用来在两种候选方法之间选择？",
+            "type": "single_choice"
+          },
+          {
+            "answer": [
+              "MAE"
+            ],
+            "bloom": "understand",
+            "difficulty": "basic",
+            "explanation": "MAE 衡量平均偏差的大小。",
+            "id": "U2-Q2",
+            "source_ids": [
+              "Bench",
+              "ESLoad",
+              "Leak",
+              "Metric",
+              "Teach",
+              "DataCN",
+              "Stokes"
+            ],
+            "stem": "取绝对值再求均值的误差指标缩写是什么？",
+            "type": "fill_blank"
+          }
+        ],
+        "challenge": [
+          {
+            "answer": [],
+            "bloom": "analyze",
+            "difficulty": "challenge",
+            "explanation": "可以报告已测名单的命中结果。",
+            "id": "U2-Q5",
+            "reference_answer": "未测分子里还可能有活性，召回率分母中的真实阳性总数未知。",
+            "rubric": [
+              "指出缺失分母",
+              "限定已测样本"
+            ],
+            "source_ids": [
+              "Bench",
+              "ESLoad",
+              "Leak",
+              "Metric",
+              "Teach",
+              "DataCN",
+              "Stokes"
+            ],
+            "stem": "未测整个分子库时，为什么不能声称知道全库召回率？",
+            "type": "short_answer"
+          },
+          {
+            "answer": [],
+            "bloom": "evaluate",
+            "difficulty": "challenge",
+            "explanation": "划分需要与用途相匹配。",
+            "id": "U2-Q6",
+            "reference_answer": "预先按骨架分组划分，核查训练–测试重叠，同时记录无环处理、样本规模和误差。",
+            "rubric": [
+              "按骨架设组",
+              "检查重叠或说明适用范围"
+            ],
+            "source_ids": [
+              "Bench",
+              "ESLoad",
+              "Leak",
+              "Metric",
+              "Teach",
+              "DataCN",
+              "Stokes"
+            ],
+            "stem": "组里想优先筛新系列，如何更换验证设计？",
+            "type": "short_answer"
+          }
+        ]
+      },
+      "prerequisites": [
+        "U1"
+      ],
+      "source_ids": [
+        "Bench",
+        "ESLoad",
+        "Leak",
+        "Metric",
+        "Teach",
+        "DataCN",
+        "Stokes"
+      ],
+      "source_refs": [],
+      "title": "训练、验证、测试与骨架划分"
+    },
+    {
+      "blocks": [
+        {
+          "markdown": "现在用公开实测数据交一份小报告。先跑八条节选理解流程，再用同一程序处理完整 CSV。",
+          "type": "prose"
+        },
+        {
+          "markdown": "**建立可复查的数据字典**",
+          "source_ids": [
+            "ESol",
+            "ESData"
+          ],
+          "type": "prose"
+        },
+        {
+          "alt": "建立可复查的数据字典。ID 与 SMILES / 分子量 X / 实测 logS 标签",
+          "caption": "图 1　建立可复查的数据字典。各栏并列，用来比较不同含义。",
+          "source_ids": [
+            "ESol",
+            "ESData"
+          ],
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 600 101\" width=\"600\" height=\"101\" role=\"img\" aria-label=\"建立可复查的数据字典。ID 与 SMILES / 分子量 X / 实测 logS 标签\"><title>建立可复查的数据字典</title><g font-family=\"'Microsoft YaHei', 'PingFang SC', sans-serif\"><rect x=\"11\" y=\"20\" width=\"185.33333333333334\" height=\"61\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"103.66666666666667\" y=\"59\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">ID 与 SMILES</text><rect x=\"204.33333333333334\" y=\"20\" width=\"185.33333333333334\" height=\"61\" rx=\"10\" fill=\"#E2EBF1\"/><text x=\"297\" y=\"59\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">分子量 X</text><rect x=\"397.6666666666667\" y=\"20\" width=\"185.33333333333334\" height=\"61\" rx=\"10\" fill=\"#F6EAD9\"/><text x=\"490.33333333333337\" y=\"59\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">实测 logS 标签</text></g></svg>",
+          "title": "建立可复查的数据字典",
+          "type": "svg"
+        },
+        {
+          "markdown": "Delaney 研究讨论由分子性质估计水溶解度。DeepChem 整理表含实测值以及已有 ESOL 模型的预测值，表头相似。\n\n本例只取分子量训练一元模型。保存数据版本、所选特征与标签列；文献的完整 ESOL 模型包含更多变量。",
+          "source_ids": [
+            "ESol",
+            "ESData"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**例子**　以 citral 为例，表中实测 logS 为 −2.06，原模型预测约 −2.579。我们用前者评价自己的模型。",
+          "source_ids": [
+            "ESol",
+            "ESData"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**在看测试值前固定划分与选择规则**",
+          "source_ids": [
+            "Bench",
+            "ESLoad"
+          ],
+          "type": "prose"
+        },
+        {
+          "alt": "在看测试值前固定划分与选择规则。训练组拟合 → 验证组比较 → 测试组报告",
+          "caption": "图 2　在看测试值前固定划分与选择规则。箭头表示本节所述过程的顺序。",
+          "source_ids": [
+            "Bench",
+            "ESLoad"
+          ],
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 600 92\" width=\"600\" height=\"92\" role=\"img\" aria-label=\"在看测试值前固定划分与选择规则。训练组拟合 → 验证组比较 → 测试组报告\"><title>在看测试值前固定划分与选择规则</title><g font-family=\"'Microsoft YaHei', 'PingFang SC', sans-serif\"><rect x=\"10\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"93\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">训练组拟合</text><path d=\"M181 46h28m-9 -7 9 7-9 7\" fill=\"none\" stroke=\"#006B64\" stroke-width=\"3\"/><rect x=\"215\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#DDE9EF\"/><text x=\"298\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">验证组比较</text><path d=\"M386 46h28m-9 -7 9 7-9 7\" fill=\"none\" stroke=\"#006B64\" stroke-width=\"3\"/><rect x=\"420\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"503\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">测试组报告</text></g></svg>",
+          "title": "在看测试值前固定划分与选择规则",
+          "type": "svg"
+        },
+        {
+          "markdown": "默认把完全相同的 SMILES 字符串放在一起，按稳定散列排组，约 70%/15%/15%。这种划分是结构字符串层面的留出。\n\n用验证 MAE 在训练均值与一元直线间选择。没有结构标准化时，不同 SMILES 仍可能表示同一化合物，相似骨架也可能跨组。",
+          "source_ids": [
+            "Bench",
+            "ESLoad"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**例子**　八条教学节选产生 5/1/2 条训练、验证和测试记录。验证只有一条，结果敏感，请在报告里注明样本量。",
+          "source_ids": [
+            "Bench",
+            "ESLoad"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**将最大的误差带回化学问题**",
+          "source_ids": [
+            "ESol",
+            "Metric"
+          ],
+          "type": "prose"
+        },
+        {
+          "alt": "将最大的误差带回化学问题。定位原始行 → 核查结构条件 → 提出新测试",
+          "caption": "图 3　将最大的误差带回化学问题。箭头表示本节所述过程的顺序。",
+          "source_ids": [
+            "ESol",
+            "Metric"
+          ],
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 600 92\" width=\"600\" height=\"92\" role=\"img\" aria-label=\"将最大的误差带回化学问题。定位原始行 → 核查结构条件 → 提出新测试\"><title>将最大的误差带回化学问题</title><g font-family=\"'Microsoft YaHei', 'PingFang SC', sans-serif\"><rect x=\"10\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"93\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">定位原始行</text><path d=\"M181 46h28m-9 -7 9 7-9 7\" fill=\"none\" stroke=\"#006B64\" stroke-width=\"3\"/><rect x=\"215\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#DDE9EF\"/><text x=\"298\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">核查结构条件</text><path d=\"M386 46h28m-9 -7 9 7-9 7\" fill=\"none\" stroke=\"#006B64\" stroke-width=\"3\"/><rect x=\"420\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"503\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">提出新测试</text></g></svg>",
+          "title": "将最大的误差带回化学问题",
+          "type": "svg"
+        },
+        {
+          "markdown": "在同一尺度上比较两个模型的 MAE，再检查残差方向。预测 logS 比实测高表示模型高估水溶性。\n\n单用分子量无法充分描述晶格、极性、电离和结构形状。遇到误差，先核对源表，再提可检验的原因。",
+          "source_ids": [
+            "ESol",
+            "Metric"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**例子**　若两个分子同质量且官能团差别很大，一元模型只能给出相近预测。可比较引入极性描述符后验证集误差有无改善。",
+          "source_ids": [
+            "ESol",
+            "Metric"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**先自己判断**　为什么示例明确排除了原表 ESOL predicted 这一列？",
+          "tone": "tip",
+          "type": "callout"
+        },
+        {
+          "collapsed": true,
+          "markdown": "要评价只用分子量的透明基准。现成模型的输出可另设对照，混入新特征会改变任务的解释。",
+          "source_ids": [
+            "ESol",
+            "ESData",
+            "ESRaw",
+            "ESLoad",
+            "Bench",
+            "Reg",
+            "Metric"
+          ],
+          "type": "prose"
+        },
+        {
+          "check_ids": [
+            "U3-Q3",
+            "U3-Q5"
+          ],
+          "environment": "python",
+          "expected": "一页包含实测列、基准、独立测试误差和错误案例的报告，注明数据版本与划分局限。",
+          "steps": [
+            "运行默认的八条真实节选，逐项核对训练、验证、测试数量和测试误差。",
+            "点“保存到本机实验目录”，用学习库的 JupyterLab 打开 U3.ipynb。公开原表已放在同一课程实验目录，把 use_full_data 改为 True，从头运行。在别的电脑可从“资料出处”下载 delaney-processed.csv 放在笔记本旁。",
+            "记录数据规模、划分键、两种方法的 MAE，查看至多三个最大误差分子。给一个分子写出可回查的误差解释与下一项测试。",
+            "在 Excel 用测试分子的实测值作横轴、预测值作纵轴，画散点与 y＝x 参考线。线上方表示高估溶解度，图中注明留出方式。"
+          ],
+          "title": "提交你的首份水溶解度报告",
+          "type": "lab"
+        },
+        {
+          "code": "import csv\nimport hashlib\nfrom pathlib import Path\nfrom statistics import mean\n\nuse_full_data = False  # 首次运行保持 False，复做完整公开数据时改为 True。\npath = Path(\"delaney-processed.csv\")\n# 公开数据节选，列为名称、SMILES、分子量和实测 logS。\nrows = [\n    (\"Fenfuram\",\"Cc1occc1C(=O)Nc2ccccc2\",201.225,-3.3),\n    (\"citral\",\"CC(C)=CCCC(C)=CC(=O)\",152.237,-2.06),\n    (\"Picene\",\"c1ccc2c(c1)ccc3c2ccc4c5ccccc5ccc43\",278.354,-7.87),\n    (\"Thiophene\",\"c1ccsc1\",84.143,-1.33),\n    (\"benzothiazole\",\"c2ccc1scnc1c2\",135.191,-1.5),\n    (\"2,2,4,6,6'-PCB\",\"Clc1cc(Cl)c(c(Cl)c1)c2c(Cl)cccc2Cl\",326.437,-7.32),\n    (\"Estradiol\",\"CC12CCC3C(CCc4cc(O)ccc34)C2CCC1O\",272.388,-5.03),\n    (\"Dieldrin\",\"ClC4=C(Cl)C5(Cl)C3C1CC(C2OC12)C3C4(Cl)Cl\",380.913,-6.29),\n]\nif use_full_data:\n    if not path.is_file():\n        raise FileNotFoundError(\"请把来源里的 delaney-processed.csv 放在本笔记本的工作目录。\")\n    with path.open(encoding=\"utf-8-sig\", newline=\"\") as f:\n        rows = [(r[\"Compound ID\"], r[\"smiles\"].strip(), float(r[\"Molecular Weight\"]),\n                 float(r[\"measured log solubility in mols per litre\"])) for r in csv.DictReader(f)]\nkeys = sorted({r[1] for r in rows}, key=lambda s: hashlib.sha256(s.encode()).hexdigest())\nfirst, second = int(.70*len(keys)), int(.85*len(keys))\nparts = [set(keys[:first]), set(keys[first:second]), set(keys[second:])]\ntrain, valid, test = [[r for r in rows if r[1] in group] for group in parts]\nxm, ym = mean(r[2] for r in train), mean(r[3] for r in train)\nslope = sum((r[2]-xm)*(r[3]-ym) for r in train) / sum((r[2]-xm)**2 for r in train)\nmodels = {\"mean\": lambda x: ym, \"line\": lambda x: ym + slope*(x-xm)}\ndef mae(model, subset):\n    return mean(abs(model(r[2])-r[3]) for r in subset)\n\nchosen = min(models, key=lambda name: mae(models[name], valid))\nprint(\"train/valid/test\", len(train), len(valid), len(test))\nprint(\"selected on validation:\", chosen)\nfor name, model in models.items():\n    print(\"test MAE\", name, round(mae(model, test), 3))\npredict = models[chosen]\nfor name, smiles, weight, measured in sorted(test, key=lambda r: -abs(predict(r[2])-r[3]))[:3]:\n    print(name, \"measured\", measured, \"predicted\", round(predict(weight), 2))",
+          "debug_task": "把目标列误改成 ESOL predicted 后，测试衡量的对象会改变。先解释会变成什么任务，再恢复实测列。",
+          "expected_output": "八条离线节选会显示 train/valid/test 5 1 2，按验证集选 mean，两种方法在测试集上的 MAE 分别为 1.485（均值）和 0.936（直线）。完整配套 CSV 会显示 790 / 168 / 170，按验证集选 line，测试 MAE 分别为 1.592 和 1.096，均为 logS 单位。",
+          "explain": "只用 Python 标准库。首次用 False 跑八条公开节选，再把 use_full_data 改为 True。完整 CSV 随本机学习库课程放在第 05 门实验目录；在其他电脑可以从本单元资料出处取得。",
+          "language": "python",
+          "source_ids": [
+            "ESol",
+            "ESData",
+            "ESRaw",
+            "ESLoad",
+            "Bench",
+            "Reg",
+            "Metric"
+          ],
+          "type": "code"
+        },
+        {
+          "collapsed": true,
+          "markdown": "本机随课原始 CSV 的 SHA-256 为 8c06a76f0c6487d29ab0f903e6a7a7139f189ab3c1178f159c8be8964602f189。若以后重新取得的表发生变动，请把数据版本和新的实验结果一并记录。",
+          "source_ids": [
+            "ESData"
+          ],
+          "type": "prose"
+        },
+        {
+          "collapsed": true,
+          "markdown": "为什么节选上验证胜者与测试胜者不同？验证组只有 1 条，测试组只有 2 条，评估随样本变化大。保持先前的选择，分别报告验证与测试的结果。完整表中的 170 个测试分子也来自同一数据集与特定划分，还需检查新骨架及独立数据来源。",
+          "source_ids": [
+            "ESRaw",
+            "Leak",
+            "Metric"
+          ],
+          "type": "prose"
+        }
+      ],
+      "bloom": [
+        "understand",
+        "apply",
+        "evaluate"
+      ],
+      "estimated_minutes": 55,
+      "id": "U3",
+      "objectives": [
+        "从实测 logS 列构建真实回归任务",
+        "在相同留出结构上比较基准和预测模型",
+        "定位误差最大的分子并提出一个可查的解释"
+      ],
+      "practice": {
+        "apply": [
+          {
+            "answer": [
+              "2",
+              "两"
+            ],
+            "bloom": "apply",
+            "difficulty": "apply",
+            "explanation": "按预设分组切分得到 5、1、2 条。",
+            "id": "U3-Q3",
+            "source_ids": [
+              "ESol",
+              "ESData",
+              "ESRaw",
+              "ESLoad",
+              "Bench",
+              "Reg",
+              "Metric"
+            ],
+            "stem": "八条节选中，最终测试有几条？",
+            "type": "fill_blank"
+          },
+          {
+            "answer": [
+              "B"
+            ],
+            "bloom": "apply",
+            "difficulty": "apply",
+            "explanation": "更换标签即更换研究问题。",
+            "id": "U3-Q4",
+            "options": [
+              {
+                "key": "A",
+                "text": "对实测溶解度的直接预测"
+              },
+              {
+                "key": "B",
+                "text": "对参考模型输出的拟合"
+              },
+              {
+                "key": "C",
+                "text": "化合物的抗菌活性"
+              }
+            ],
+            "source_ids": [
+              "ESol",
+              "ESData",
+              "ESRaw",
+              "ESLoad",
+              "Bench",
+              "Reg",
+              "Metric"
+            ],
+            "stem": "若用参考模型预测值当作标签，实际评价什么？",
+            "type": "single_choice"
+          }
+        ],
+        "basic": [
+          {
+            "answer": [
+              "B"
+            ],
+            "bloom": "understand",
+            "difficulty": "basic",
+            "explanation": "应使用原始实验测得的量。",
+            "id": "U3-Q1",
+            "options": [
+              {
+                "key": "A",
+                "text": "ESOL predicted log solubility in mols per litre"
+              },
+              {
+                "key": "B",
+                "text": "measured log solubility in mols per litre"
+              },
+              {
+                "key": "C",
+                "text": "Compound ID"
+              }
+            ],
+            "source_ids": [
+              "ESol",
+              "ESData",
+              "ESRaw",
+              "ESLoad",
+              "Bench",
+              "Reg",
+              "Metric"
+            ],
+            "stem": "本课独立测试时的正确标签列是哪一个？",
+            "type": "single_choice"
+          },
+          {
+            "answer": [
+              "C"
+            ],
+            "bloom": "remember",
+            "difficulty": "basic",
+            "explanation": "它是便于解释和复现的一元性质基准。",
+            "id": "U3-Q2",
+            "options": [
+              {
+                "key": "A",
+                "text": "已测的测试标签"
+              },
+              {
+                "key": "B",
+                "text": "化合物编号长度"
+              },
+              {
+                "key": "C",
+                "text": "分子量"
+              }
+            ],
+            "source_ids": [
+              "ESol",
+              "ESData",
+              "ESRaw",
+              "ESLoad",
+              "Bench",
+              "Reg",
+              "Metric"
+            ],
+            "stem": "本课直线模型实际使用的特征是什么？",
+            "type": "single_choice"
+          }
+        ],
+        "challenge": [
+          {
+            "answer": [],
+            "bloom": "evaluate",
+            "difficulty": "challenge",
+            "explanation": "一个异常点适合生成假设，解释还要验证。",
+            "id": "U3-Q5",
+            "reference_answer": "先引用该行实测与预测，再提出分子量未表示的结构或条件因素，并说明如何核查。",
+            "rubric": [
+              "具体误差与方向",
+              "可核查解释"
+            ],
+            "source_ids": [
+              "ESol",
+              "ESData",
+              "ESRaw",
+              "ESLoad",
+              "Bench",
+              "Reg",
+              "Metric"
+            ],
+            "stem": "为误差最大的分子写一条可检验的推断。",
+            "type": "short_answer"
+          },
+          {
+            "answer": [],
+            "bloom": "analyze",
+            "difficulty": "challenge",
+            "explanation": "跨骨架泛化不能由字符串分组独自证明。",
+            "id": "U3-Q6",
+            "reference_answer": "说明按精确 SMILES 分组的局限，并计划采用骨架留出或独立时间批次复测。",
+            "rubric": [
+              "说明划分键",
+              "提出符合目标的验证"
+            ],
+            "source_ids": [
+              "ESol",
+              "ESData",
+              "ESRaw",
+              "ESLoad",
+              "Bench",
+              "Reg",
+              "Metric"
+            ],
+            "stem": "拿这份结果向新骨架课题组汇报，必须补充什么？",
+            "type": "short_answer"
+          }
+        ]
+      },
+      "prerequisites": [
+        "U2"
+      ],
+      "source_ids": [
+        "ESol",
+        "ESData",
+        "ESRaw",
+        "ESLoad",
+        "Bench",
+        "Reg",
+        "Metric"
+      ],
+      "source_refs": [],
+      "title": "Delaney 水溶解度预测实战"
+    }
+  ],
+  "version": 1
+}

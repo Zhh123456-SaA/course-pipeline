@@ -1,0 +1,1337 @@
+{
+  "assessment": {
+    "pass_threshold": 0.6,
+    "policy": "建议参考线为 60%，所有单元均可学习。简答题依要点评阅；学习清单以能独立完成作品为准。"
+  },
+  "course": {
+    "audience": "有有机化学基础、生物基础薄弱，希望参与小分子药物发现课题的本科生。",
+    "coverage": "先认识溶液中的分子，再比较一对类似物，最后把体外活性放进吸收、分布、代谢、排泄和安全性的背景中。",
+    "decisions": [
+      {
+        "choice": "3 个可分别完成的单元",
+        "field": "units",
+        "why": "从溶液中的分子逐步走向类似物和体内暴露，三次作业共用同一张化学比较表。"
+      },
+      {
+        "choice": "入组基础",
+        "field": "scope",
+        "why": "每单元配一次可在电脑或纸上独立完成的练习，留下一份可复核的成果。"
+      }
+    ],
+    "description": "面对两张相似的结构式，判断该比较哪些性质、哪些测量还缺。 结课成果为一页类似物比较表，写出结构变化、同条件活性、暴露或安全性证据及下一项测量。",
+    "estimated_minutes": 90,
+    "language": "zh-CN",
+    "learning_architecture": {
+      "primary": "Backward Design",
+      "source_ids": [
+        "Design"
+      ],
+      "supporting": [
+        "Bloom"
+      ],
+      "why": "交一页类似物比较表，写出结构变化、同条件活性、暴露或安全性证据及下一项测量。 先规定这个成果，再用示意、算例和三档练习逐步准备。"
+    },
+    "level": "intro",
+    "prerequisites": [
+      "认识官能团和立体键；建议先学 01 的蛋白质口袋。"
+    ],
+    "subject": "AIDD 小分子药物发现",
+    "title": "AIDD 02 小分子结构与成药性质"
+  },
+  "created_at": "2026-11-16T00:00:00+08:00",
+  "diagnostic": {
+    "items": [
+      {
+        "answer": [
+          "C"
+        ],
+        "bloom": "remember",
+        "difficulty": "basic",
+        "explanation": "去质子化使电荷向负方向变化。",
+        "id": "D1",
+        "options": [
+          {
+            "key": "A",
+            "text": "增加一个正电荷单位"
+          },
+          {
+            "key": "B",
+            "text": "始终不变"
+          },
+          {
+            "key": "C",
+            "text": "减少一个正电荷单位"
+          }
+        ],
+        "source_ids": [
+          "Acid",
+          "Sol",
+          "MedCN",
+          "Chiral",
+          "PK"
+        ],
+        "stem": "羧酸失去一个质子会带什么净电荷变化？",
+        "type": "single_choice"
+      },
+      {
+        "answer": [
+          "pH"
+        ],
+        "bloom": "understand",
+        "difficulty": "basic",
+        "explanation": "pH 描述酸碱环境。",
+        "id": "D2",
+        "source_ids": [
+          "Acid",
+          "Sol",
+          "MedCN",
+          "Chiral",
+          "PK"
+        ],
+        "stem": "溶液中氢离子活度通常用哪个量的负对数表示？",
+        "type": "fill_blank"
+      },
+      {
+        "answer": [
+          "B"
+        ],
+        "bloom": "apply",
+        "difficulty": "apply",
+        "explanation": "单变量差异更易形成可检验解释。",
+        "id": "D3",
+        "options": [
+          {
+            "key": "A",
+            "text": "按分子名称长度排序"
+          },
+          {
+            "key": "B",
+            "text": "标出唯一改变的位置"
+          },
+          {
+            "key": "C",
+            "text": "删去取代基信息"
+          }
+        ],
+        "source_ids": [
+          "Acid",
+          "Sol",
+          "MedCN",
+          "Chiral",
+          "PK"
+        ],
+        "stem": "比较两个类似物时，什么最方便追踪结构变化？",
+        "type": "single_choice"
+      },
+      {
+        "answer": [
+          "C"
+        ],
+        "bloom": "understand",
+        "difficulty": "basic",
+        "explanation": "暴露受多个药代过程影响。",
+        "id": "D4",
+        "options": [
+          {
+            "key": "A",
+            "text": "必然相等"
+          },
+          {
+            "key": "B",
+            "text": "只取决于颜色"
+          },
+          {
+            "key": "C",
+            "text": "因吸收与清除不同而不同"
+          }
+        ],
+        "source_ids": [
+          "Acid",
+          "Sol",
+          "MedCN",
+          "Chiral",
+          "PK"
+        ],
+        "stem": "体外活性相同，体内达到的浓度可能如何？",
+        "type": "single_choice"
+      },
+      {
+        "answer": [],
+        "bloom": "analyze",
+        "difficulty": "challenge",
+        "explanation": "缺少条件会使比较失去明确含义。",
+        "id": "D5",
+        "reference_answer": "摩尔浓度与质量浓度含义不同，酸碱度、温度等条件可改变测量结果。",
+        "rubric": [
+          "单位",
+          "至少一个条件"
+        ],
+        "source_ids": [
+          "Acid",
+          "Sol",
+          "MedCN",
+          "Chiral",
+          "PK"
+        ],
+        "stem": "为什么一项溶解度数值旁边要写单位和条件？",
+        "type": "short_answer"
+      }
+    ]
+  },
+  "format": "coursepack",
+  "generator": {
+    "model": "GPT-6（本次所选主模型；未提供更细的型号标识）",
+    "prompt_version": "coursepack-v1",
+    "search_used": true,
+    "tool": "Codex"
+  },
+  "path": {
+    "conflicts": [],
+    "edges": [
+      {
+        "from": "U1",
+        "reason": "先掌握电离与性质，再用其解释配对类似物。",
+        "source_ids": [
+          "Acid",
+          "MedCN"
+        ],
+        "to": "U2"
+      },
+      {
+        "from": "U2",
+        "reason": "可比的结构–活性关系是多性质权衡的输入。",
+        "source_ids": [
+          "MedCN",
+          "PK"
+        ],
+        "to": "U3"
+      }
+    ],
+    "sequence": [
+      "U1",
+      "U2",
+      "U3"
+    ]
+  },
+  "sources": [
+    {
+      "accessed_at": "2026-11-16",
+      "id": "Acid",
+      "language": "en",
+      "publisher": "OpenStax",
+      "title": "Organic Chemistry §2.8 · Acid and Base Strength",
+      "type": "textbook",
+      "url": "https://openstax.org/books/organic-chemistry/pages/2-8-acid-and-base-strength",
+      "used_for": [
+        "酸碱平衡与 pKa"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "Sol",
+      "language": "en",
+      "publisher": "OpenStax",
+      "title": "Chemistry 2e §11.3 · Solubility",
+      "type": "oer",
+      "url": "https://openstax.org/books/chemistry-2e/pages/11-3-solubility",
+      "used_for": [
+        "溶解度的定义及测量条件"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "MedCN",
+      "language": "zh",
+      "publisher": "西安交通大学医学部",
+      "title": "PHMA400842 药物化学",
+      "type": "university_syllabus",
+      "url": "https://yxbpyc.xjtu.edu.cn/info/1086/1755.htm",
+      "used_for": [
+        "理化性质、立体化学、构效关系"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "ESol",
+      "language": "en",
+      "publisher": "J. Chem. Inf. Comput. Sci. / PubMed",
+      "title": "Delaney, ESOL · Estimating Aqueous Solubility Directly from Molecular Structure",
+      "type": "reference",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/15154768/",
+      "used_for": [
+        "用分子描述符预测溶解度的原始研究"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "PK",
+      "language": "en",
+      "publisher": "OpenStax",
+      "title": "Pharmacology for Nurses §2.2 · Pharmacokinetics and Pharmacodynamics",
+      "type": "textbook",
+      "url": "https://openstax.org/books/pharmacology/pages/2-2-pharmacokinetics-and-pharmacodynamics",
+      "used_for": [
+        "吸收、分布、代谢、排泄和作用"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "Chiral",
+      "language": "en",
+      "publisher": "OpenStax",
+      "title": "Organic Chemistry §5.1 · Enantiomers and the Tetrahedral Carbon",
+      "type": "textbook",
+      "url": "https://openstax.org/books/organic-chemistry/pages/5-1-enantiomers-and-the-tetrahedral-carbon",
+      "used_for": [
+        "镜像关系与立体构型"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "RD",
+      "language": "en",
+      "publisher": "RDKit 项目",
+      "title": "Getting Started with the RDKit in Python",
+      "type": "official_docs",
+      "url": "https://www.rdkit.org/docs/GettingStartedInPython.html",
+      "used_for": [
+        "SMILES 解析、描述符和指纹"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "ChEMBL",
+      "language": "en",
+      "publisher": "EMBL-EBI Training",
+      "title": "ChEMBL · Quick tour",
+      "type": "mooc",
+      "url": "https://www.ebi.ac.uk/training/online/courses/chembl-quick-tour/",
+      "used_for": [
+        "从化合物、靶点、assay 回到活性记录"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "AGM",
+      "language": "en",
+      "publisher": "NCATS / NCBI Bookshelf",
+      "title": "Assay Guidance Manual · Basics of Enzymatic Assays for HTS（含图 7）",
+      "type": "official_docs",
+      "url": "https://www.ncbi.nlm.nih.gov/sites/books/NBK92007/",
+      "used_for": [
+        "初速、对照、浓度–效应与 IC50"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "PharmCN",
+      "language": "zh",
+      "publisher": "苏州大学药学院",
+      "title": "药理学教学大纲",
+      "type": "university_syllabus",
+      "url": "https://pharm.suda.edu.cn/pharm_bkjx/ylx/list.htm",
+      "used_for": [
+        "受体、量效关系与药物体内过程"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "Cell",
+      "language": "en",
+      "publisher": "NCATS / NCBI Bookshelf",
+      "title": "Assay Guidance Manual · Cell Viability Assays",
+      "type": "official_docs",
+      "url": "https://www.ncbi.nlm.nih.gov/sites/books/NBK144065/",
+      "used_for": [
+        "细胞读数、干扰与正交验证"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "Design",
+      "language": "en",
+      "publisher": "Carnegie Mellon University Eberly Center",
+      "title": "Learning Objectives · Aligning objectives, assessments and instruction",
+      "type": "official_docs",
+      "url": "https://www.cmu.edu/teaching/designteach/design/learningobjectives.html",
+      "used_for": [
+        "先规定交付物，再设计练习和评估"
+      ]
+    }
+  ],
+  "units": [
+    {
+      "blocks": [
+        {
+          "markdown": "两张表分别报告一个弱酸的溶解度。先核对介质和单位，再看两个数字差了多少。",
+          "type": "prose"
+        },
+        {
+          "markdown": "**溶液里的电荷随 pH 改变**",
+          "source_ids": [
+            "Acid"
+          ],
+          "type": "prose"
+        },
+        {
+          "alt": "教学弱酸。pH 比 pKa 低 1 时约九成 HA，相等时各半，高 1 时约九成 A⁻。",
+          "caption": "图 1　溶液里的电荷随 pH 改变。色带表示弱酸在三个 pH 下的近似物种比例。",
+          "source_ids": [
+            "Acid"
+          ],
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 600 176\" width=\"600\" height=\"176\" role=\"img\" aria-label=\"教学弱酸。pH 比 pKa 低 1 时约九成 HA，相等时各半，高 1 时约九成 A⁻。\"><title>溶液里的电荷随 pH 改变</title><g font-family=\"'Microsoft YaHei', 'PingFang SC', sans-serif\"><text x=\"140\" y=\"35\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">pKa − 1</text><rect x=\"78\" y=\"54\" width=\"124\" height=\"26\" rx=\"0\" fill=\"#EDD9BF\"/><rect x=\"78\" y=\"54\" width=\"112.84\" height=\"26\" rx=\"0\" fill=\"#006B64\"/><text x=\"140\" y=\"113\" font-size=\"19\" fill=\"#153344\" text-anchor=\"middle\">91% HA</text><text x=\"307\" y=\"35\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">pKa</text><rect x=\"245\" y=\"54\" width=\"124\" height=\"26\" rx=\"0\" fill=\"#EDD9BF\"/><rect x=\"245\" y=\"54\" width=\"62\" height=\"26\" rx=\"0\" fill=\"#006B64\"/><text x=\"307\" y=\"113\" font-size=\"19\" fill=\"#153344\" text-anchor=\"middle\">50% HA</text><text x=\"473\" y=\"35\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">pKa ＋ 1</text><rect x=\"411\" y=\"54\" width=\"124\" height=\"26\" rx=\"0\" fill=\"#EDD9BF\"/><rect x=\"411\" y=\"54\" width=\"11.16\" height=\"26\" rx=\"0\" fill=\"#006B64\"/><text x=\"473\" y=\"113\" font-size=\"19\" fill=\"#153344\" text-anchor=\"middle\">9% HA</text><text x=\"301\" y=\"151\" font-size=\"17\" fill=\"#415868\" text-anchor=\"middle\">青色为 HA，浅黄色为 A⁻</text></g></svg>",
+          "title": "溶液里的电荷随 pH 改变",
+          "type": "svg"
+        },
+        {
+          "markdown": "对理想稀溶液里的单质子弱酸，pH − pKa 等于 log₁₀([A⁻]/[HA])。弱碱要看其共轭酸 BH⁺ 的 pKa。\n\npH 升高时弱酸更易带负电，弱碱的共轭酸更易失去正电。先写出两种形式，可避免把两类分子记反。",
+          "source_ids": [
+            "Acid"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**例子**　设弱酸 pKa＝4，pH＝5，则 A⁻ 与 HA 约为 10∶1。两者之和才是此时的总量。",
+          "source_ids": [
+            "Acid"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**分配系数与溶解度问的是不同问题**",
+          "source_ids": [
+            "Sol",
+            "MedCN"
+          ],
+          "type": "prose"
+        },
+        {
+          "alt": "分配系数与溶解度问的是不同问题。中性种 logP / 指定 pH 的 logD / 水中 logS",
+          "caption": "图 2　分配系数与溶解度问的是不同问题。各栏并列，用来比较不同含义。",
+          "source_ids": [
+            "Sol",
+            "MedCN"
+          ],
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 600 101\" width=\"600\" height=\"101\" role=\"img\" aria-label=\"分配系数与溶解度问的是不同问题。中性种 logP / 指定 pH 的 logD / 水中 logS\"><title>分配系数与溶解度问的是不同问题</title><g font-family=\"'Microsoft YaHei', 'PingFang SC', sans-serif\"><rect x=\"11\" y=\"20\" width=\"185.33333333333334\" height=\"61\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"103.66666666666667\" y=\"59\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">中性种 logP</text><rect x=\"204.33333333333334\" y=\"20\" width=\"185.33333333333334\" height=\"61\" rx=\"10\" fill=\"#E2EBF1\"/><text x=\"297\" y=\"59\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">指定 pH 的 logD</text><rect x=\"397.6666666666667\" y=\"20\" width=\"185.33333333333334\" height=\"61\" rx=\"10\" fill=\"#F6EAD9\"/><text x=\"490.33333333333337\" y=\"59\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">水中 logS</text></g></svg>",
+          "title": "分配系数与溶解度问的是不同问题",
+          "type": "svg"
+        },
+        {
+          "markdown": "常用 logP 描述中性形式在辛醇与水间的分配。logD 在给定 pH 下把各电离形式合计，必须注明 pH。\n\n水溶解度描述在一定条件下水中可溶解的量。分子既要离开固体，又要被水容纳，晶格与溶剂作用都会影响数值。",
+          "source_ids": [
+            "Sol",
+            "MedCN"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**例子**　当两种化合物 logP 接近时，若晶体堆积或离子化情况不同，实测水溶解度仍可能相差很大。",
+          "source_ids": [
+            "Sol",
+            "MedCN"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**把 logS 换回能理解的量**",
+          "source_ids": [
+            "ESol",
+            "Sol"
+          ],
+          "type": "prose"
+        },
+        {
+          "alt": "把 logS 换回能理解的量。logS＝−2 / S＝0.01 mol/L / S＝10 mmol/L",
+          "caption": "图 3　把 logS 换回能理解的量。各栏并列，用来比较不同含义。",
+          "source_ids": [
+            "ESol",
+            "Sol"
+          ],
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 600 101\" width=\"600\" height=\"101\" role=\"img\" aria-label=\"把 logS 换回能理解的量。logS＝−2 / S＝0.01 mol/L / S＝10 mmol/L\"><title>把 logS 换回能理解的量</title><g font-family=\"'Microsoft YaHei', 'PingFang SC', sans-serif\"><rect x=\"11\" y=\"20\" width=\"185.33333333333334\" height=\"61\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"103.66666666666667\" y=\"59\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">logS＝−2</text><rect x=\"204.33333333333334\" y=\"20\" width=\"185.33333333333334\" height=\"61\" rx=\"10\" fill=\"#E2EBF1\"/><text x=\"297\" y=\"59\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">S＝0.01 mol/L</text><rect x=\"397.6666666666667\" y=\"20\" width=\"185.33333333333334\" height=\"61\" rx=\"10\" fill=\"#F6EAD9\"/><text x=\"490.33333333333337\" y=\"59\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">S＝10 mmol/L</text></g></svg>",
+          "title": "把 logS 换回能理解的量",
+          "type": "svg"
+        },
+        {
+          "markdown": "本课约定 logS 是以 mol/L 为单位的溶解度数值取常用对数。logS 相差 1，对应摩尔溶解度相差 10 倍。\n\n先看是本征还是特定 pH 下总溶解度，再记录温度、介质和实验方法。来源未提供的信息标为未知。",
+          "source_ids": [
+            "ESol",
+            "Sol"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**例子**　教学例中两值为 −3 和 −5，前者摩尔溶解度高 100 倍。条件未知时，这个差异的成因仍待核实。",
+          "source_ids": [
+            "ESol",
+            "Sol"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**先自己判断**　一个分子 logP 更大，能把它写成水溶解度的测量结果吗？",
+          "tone": "tip",
+          "type": "callout"
+        },
+        {
+          "collapsed": true,
+          "markdown": "logP 的分母是水相、分子是有机相中的平衡浓度。溶解度还有固相与溶液的平衡，需要另测。",
+          "source_ids": [
+            "Acid",
+            "Sol",
+            "MedCN",
+            "ESol",
+            "PK"
+          ],
+          "type": "prose"
+        },
+        {
+          "check_ids": [
+            "U1-Q3",
+            "U1-Q5"
+          ],
+          "expected": "一张包含物种比例、单位和条件的小表。",
+          "steps": [
+            "列出 pH＝4 和 5 时、pKa＝4 的弱酸两种形式的比例。",
+            "把 logS＝−3 换算成 mol/L、mmol/L；再写出 logP 与 logD 的列名。",
+            "记录还需要向实验者索取的两个条件。"
+          ],
+          "title": "给一条性质记录补单位",
+          "type": "lab"
+        }
+      ],
+      "bloom": [
+        "understand",
+        "apply",
+        "evaluate"
+      ],
+      "estimated_minutes": 30,
+      "id": "U1",
+      "objectives": [
+        "根据 pH 与 pKa 判断单质子酸碱的主要形式",
+        "区分 logP、指定 pH 下的 logD 与 logS",
+        "核对溶解度的单位和测定条件"
+      ],
+      "practice": {
+        "apply": [
+          {
+            "answer": [
+              "1",
+              "1.0"
+            ],
+            "bloom": "apply",
+            "difficulty": "apply",
+            "explanation": "0.001 mol/L 等于 1 mmol/L。",
+            "id": "U1-Q3",
+            "source_ids": [
+              "Acid",
+              "Sol",
+              "MedCN",
+              "ESol",
+              "PK"
+            ],
+            "stem": "以 mol/L 计，logS＝−3 相当于多少 mmol/L？",
+            "type": "fill_blank"
+          },
+          {
+            "answer": [
+              "C"
+            ],
+            "bloom": "apply",
+            "difficulty": "apply",
+            "explanation": "两个十进对数单位对应 10²。",
+            "id": "U1-Q4",
+            "options": [
+              {
+                "key": "A",
+                "text": "提高 2 倍"
+              },
+              {
+                "key": "B",
+                "text": "降低 100 倍"
+              },
+              {
+                "key": "C",
+                "text": "溶解度提高 100 倍"
+              }
+            ],
+            "source_ids": [
+              "Acid",
+              "Sol",
+              "MedCN",
+              "ESol",
+              "PK"
+            ],
+            "stem": "logS 从 −5 变到 −3，对应什么变化？",
+            "type": "single_choice"
+          }
+        ],
+        "basic": [
+          {
+            "answer": [
+              "1",
+              "1.0",
+              "1:1",
+              "1∶1"
+            ],
+            "bloom": "remember",
+            "difficulty": "basic",
+            "explanation": "取对数为零，对应比值为 1。",
+            "id": "U1-Q1",
+            "source_ids": [
+              "Acid",
+              "Sol",
+              "MedCN",
+              "ESol",
+              "PK"
+            ],
+            "stem": "看图，单质子弱酸在 pH＝pKa 时，[A⁻]/[HA] 为多少？",
+            "type": "fill_blank"
+          },
+          {
+            "answer": [
+              "A"
+            ],
+            "bloom": "understand",
+            "difficulty": "basic",
+            "explanation": "logD 汇总了受 pH 影响的不同物种。",
+            "id": "U1-Q2",
+            "options": [
+              {
+                "key": "A",
+                "text": "logD"
+              },
+              {
+                "key": "B",
+                "text": "分子式"
+              },
+              {
+                "key": "C",
+                "text": "精确质量"
+              }
+            ],
+            "source_ids": [
+              "Acid",
+              "Sol",
+              "MedCN",
+              "ESol",
+              "PK"
+            ],
+            "stem": "报告哪个量时通常必须一并给出 pH？",
+            "type": "single_choice"
+          }
+        ],
+        "challenge": [
+          {
+            "answer": [],
+            "bloom": "analyze",
+            "difficulty": "challenge",
+            "explanation": "条件变化本身可带来浓度差异。",
+            "id": "U1-Q5",
+            "reference_answer": "核对单位、pH、温度、盐型或固体形态以及测定方法。",
+            "rubric": [
+              "统一单位",
+              "核对测定条件"
+            ],
+            "source_ids": [
+              "Acid",
+              "Sol",
+              "MedCN",
+              "ESol",
+              "PK"
+            ],
+            "stem": "两篇论文的水溶解度差 50 倍，比较前先索取什么？",
+            "type": "short_answer"
+          },
+          {
+            "answer": [],
+            "bloom": "evaluate",
+            "difficulty": "challenge",
+            "explanation": "这一解释需用独立证据检验。",
+            "id": "U1-Q6",
+            "reference_answer": "两化合物固体晶格稳定性可能不同，离开晶格的代价会改变溶解平衡。",
+            "rubric": [
+              "分配与溶解的对象",
+              "一个可查因素"
+            ],
+            "source_ids": [
+              "Acid",
+              "Sol",
+              "MedCN",
+              "ESol",
+              "PK"
+            ],
+            "stem": "给出一个“logP 相同而溶解度不同”的合理解释。",
+            "type": "short_answer"
+          }
+        ]
+      },
+      "prerequisites": [],
+      "source_ids": [
+        "Acid",
+        "Sol",
+        "MedCN",
+        "ESol",
+        "PK"
+      ],
+      "source_refs": [],
+      "title": "电离、脂溶性与水溶解度"
+    },
+    {
+      "blocks": [
+        {
+          "markdown": "药化组发来一排类似物。先挑出最容易比较的一对，再判断是否值得做下一个分子。",
+          "type": "prose"
+        },
+        {
+          "markdown": "**先确认比较的是哪两个实物**",
+          "source_ids": [
+            "Chiral",
+            "MedCN"
+          ],
+          "type": "prose"
+        },
+        {
+          "alt": "先确认比较的是哪两个实物。连接关系 / 空间构型 / 盐型与批次",
+          "caption": "图 1　先确认比较的是哪两个实物。各栏并列，用来比较不同含义。",
+          "source_ids": [
+            "Chiral",
+            "MedCN"
+          ],
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 600 101\" width=\"600\" height=\"101\" role=\"img\" aria-label=\"先确认比较的是哪两个实物。连接关系 / 空间构型 / 盐型与批次\"><title>先确认比较的是哪两个实物</title><g font-family=\"'Microsoft YaHei', 'PingFang SC', sans-serif\"><rect x=\"11\" y=\"20\" width=\"185.33333333333334\" height=\"61\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"103.66666666666667\" y=\"59\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">连接关系</text><rect x=\"204.33333333333334\" y=\"20\" width=\"185.33333333333334\" height=\"61\" rx=\"10\" fill=\"#E2EBF1\"/><text x=\"297\" y=\"59\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">空间构型</text><rect x=\"397.6666666666667\" y=\"20\" width=\"185.33333333333334\" height=\"61\" rx=\"10\" fill=\"#F6EAD9\"/><text x=\"490.33333333333337\" y=\"59\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">盐型与批次</text></g></svg>",
+          "title": "先确认比较的是哪两个实物",
+          "type": "svg"
+        },
+        {
+          "markdown": "两个结构可能有相同分子式却有不同连接方式。对映异构体的连接相同，在手性蛋白环境里相互作用仍可能不同。\n\n把样品编号和结构记录在同一行。化学名不够精确时，补上立体标记、盐型及批次，保留原始表示。",
+          "source_ids": [
+            "Chiral",
+            "MedCN"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**例子**　同一个项目编号下若有未注明构型的旧批次，先向合成人员核对身份，再把活性并入构效表。",
+          "source_ids": [
+            "Chiral",
+            "MedCN"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**只改一个部位，更容易解释比较**",
+          "source_ids": [
+            "MedCN",
+            "AGM"
+          ],
+          "type": "prose"
+        },
+        {
+          "alt": "只改一个部位，更容易解释比较。共同骨架 → 标出差异 → 同测定比值",
+          "caption": "图 2　只改一个部位，更容易解释比较。箭头表示本节所述过程的顺序。",
+          "source_ids": [
+            "MedCN",
+            "AGM"
+          ],
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 600 92\" width=\"600\" height=\"92\" role=\"img\" aria-label=\"只改一个部位，更容易解释比较。共同骨架 → 标出差异 → 同测定比值\"><title>只改一个部位，更容易解释比较</title><g font-family=\"'Microsoft YaHei', 'PingFang SC', sans-serif\"><rect x=\"10\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"93\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">共同骨架</text><path d=\"M181 46h28m-9 -7 9 7-9 7\" fill=\"none\" stroke=\"#006B64\" stroke-width=\"3\"/><rect x=\"215\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#DDE9EF\"/><text x=\"298\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">标出差异</text><path d=\"M386 46h28m-9 -7 9 7-9 7\" fill=\"none\" stroke=\"#006B64\" stroke-width=\"3\"/><rect x=\"420\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"503\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">同测定比值</text></g></svg>",
+          "title": "只改一个部位，更容易解释比较",
+          "type": "svg"
+        },
+        {
+          "markdown": "构效关系（SAR）描述结构改动与活性之间的关系。并列多处改动时，单一观察很难归因给某个取代基。\n\n测定对象、终点、单位和实验条件应可比。比较两个 IC50 时，在同一条件下较低的数值通常对应较强的抑制效力。",
+          "source_ids": [
+            "MedCN",
+            "AGM"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**例子**　教学例中 A 为 2 μM、B 为 0.5 μM，同测定下 B 约强 4 倍。另一个细胞系的数值应另列。",
+          "source_ids": [
+            "MedCN",
+            "AGM"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**一个差异可以有多个化学解释**",
+          "source_ids": [
+            "ESol",
+            "MedCN"
+          ],
+          "type": "prose"
+        },
+        {
+          "alt": "一个差异可以有多个化学解释。局部接触 / 构象改变 / 实际溶解量",
+          "caption": "图 3　一个差异可以有多个化学解释。各栏并列，用来比较不同含义。",
+          "source_ids": [
+            "ESol",
+            "MedCN"
+          ],
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 600 101\" width=\"600\" height=\"101\" role=\"img\" aria-label=\"一个差异可以有多个化学解释。局部接触 / 构象改变 / 实际溶解量\"><title>一个差异可以有多个化学解释</title><g font-family=\"'Microsoft YaHei', 'PingFang SC', sans-serif\"><rect x=\"11\" y=\"20\" width=\"185.33333333333334\" height=\"61\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"103.66666666666667\" y=\"59\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">局部接触</text><rect x=\"204.33333333333334\" y=\"20\" width=\"185.33333333333334\" height=\"61\" rx=\"10\" fill=\"#E2EBF1\"/><text x=\"297\" y=\"59\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">构象改变</text><rect x=\"397.6666666666667\" y=\"20\" width=\"185.33333333333334\" height=\"61\" rx=\"10\" fill=\"#F6EAD9\"/><text x=\"490.33333333333337\" y=\"59\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">实际溶解量</text></g></svg>",
+          "title": "一个差异可以有多个化学解释",
+          "type": "svg"
+        },
+        {
+          "markdown": "加入羟基可能增加氢键机会，也可能改变溶解度以及进入口袋时的去溶剂化代价。一个结果通常不足以区分原因。\n\n在表中单列观察、解释、下一项测量。选能区分两个解释的实验，避免把解释抄成事实。",
+          "source_ids": [
+            "ESol",
+            "MedCN"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**例子**　若 B 的表观活性提高，可同时测两者溶解度，或在条件一致的独立结合实验中比较亲和力。",
+          "source_ids": [
+            "ESol",
+            "MedCN"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**先自己判断**　两处取代同时改变，活性提高，能把贡献分给哪一处？",
+          "tone": "tip",
+          "type": "callout"
+        },
+        {
+          "collapsed": true,
+          "markdown": "现有比较只给出组合效果。分别保留单一改动的分子可以帮助拆解贡献。",
+          "source_ids": [
+            "MedCN",
+            "Chiral",
+            "RD",
+            "ChEMBL",
+            "AGM",
+            "ESol"
+          ],
+          "type": "prose"
+        },
+        {
+          "check_ids": [
+            "U2-Q3",
+            "U2-Q5"
+          ],
+          "expected": "表里有样品、结构差异、测定条件、效力倍数与待检验解释。",
+          "steps": [
+            "设 A 和 B 只在一个位置分别为 H 和 OH，同一测定 IC50 为 2 和 0.5 μM。",
+            "写出变化与倍数，另列两种化学解释。",
+            "设计一个最有信息量的后续比较，并标记哪些数字为教学设定。"
+          ],
+          "title": "填一份两行构效表",
+          "type": "lab"
+        }
+      ],
+      "bloom": [
+        "understand",
+        "apply",
+        "evaluate"
+      ],
+      "estimated_minutes": 30,
+      "id": "U2",
+      "objectives": [
+        "标出分子对的官能团或立体差异",
+        "在相同测定中计算活性倍数",
+        "把构效观察写成可反驳的解释"
+      ],
+      "practice": {
+        "apply": [
+          {
+            "answer": [
+              "C"
+            ],
+            "bloom": "apply",
+            "difficulty": "apply",
+            "explanation": "互为不可重叠镜像是对映体的定义。",
+            "id": "U2-Q3",
+            "options": [
+              {
+                "key": "A",
+                "text": "同一个构象"
+              },
+              {
+                "key": "B",
+                "text": "不同元素"
+              },
+              {
+                "key": "C",
+                "text": "对映异构体"
+              }
+            ],
+            "source_ids": [
+              "MedCN",
+              "Chiral",
+              "RD",
+              "ChEMBL",
+              "AGM",
+              "ESol"
+            ],
+            "stem": "两分子互为不可重叠的镜像，最贴切的名称是什么？",
+            "type": "single_choice"
+          },
+          {
+            "answer": [
+              "A"
+            ],
+            "bloom": "apply",
+            "difficulty": "apply",
+            "explanation": "不同细胞环境可改变读数。",
+            "id": "U2-Q4",
+            "options": [
+              {
+                "key": "A",
+                "text": "分别保留测定对象"
+              },
+              {
+                "key": "B",
+                "text": "先平均成唯一值"
+              },
+              {
+                "key": "C",
+                "text": "删去较大值"
+              }
+            ],
+            "source_ids": [
+              "MedCN",
+              "Chiral",
+              "RD",
+              "ChEMBL",
+              "AGM",
+              "ESol"
+            ],
+            "stem": "同一结构在两种细胞的 IC50 应如何归档？",
+            "type": "single_choice"
+          }
+        ],
+        "basic": [
+          {
+            "answer": [
+              "A"
+            ],
+            "bloom": "understand",
+            "difficulty": "basic",
+            "explanation": "控制其他变化便于解释。",
+            "id": "U2-Q1",
+            "options": [
+              {
+                "key": "A",
+                "text": "同骨架同条件只改该取代基"
+              },
+              {
+                "key": "B",
+                "text": "两种完全不同骨架和终点"
+              },
+              {
+                "key": "C",
+                "text": "一个有纯度记录一个无样品信息"
+              }
+            ],
+            "source_ids": [
+              "MedCN",
+              "Chiral",
+              "RD",
+              "ChEMBL",
+              "AGM",
+              "ESol"
+            ],
+            "stem": "哪一对最适合先比较一个取代基的作用？",
+            "type": "single_choice"
+          },
+          {
+            "answer": [
+              "3",
+              "3倍"
+            ],
+            "bloom": "remember",
+            "difficulty": "basic",
+            "explanation": "6 除以 2 等于 3。",
+            "id": "U2-Q2",
+            "source_ids": [
+              "MedCN",
+              "Chiral",
+              "RD",
+              "ChEMBL",
+              "AGM",
+              "ESol"
+            ],
+            "stem": "同测定中 IC50 为 6 和 2 μM，后者效力约高多少倍？",
+            "type": "fill_blank"
+          }
+        ],
+        "challenge": [
+          {
+            "answer": [],
+            "bloom": "evaluate",
+            "difficulty": "challenge",
+            "explanation": "一个配对结果允许多种机制。",
+            "id": "U2-Q5",
+            "reference_answer": "可能失去蛋白接触，也可能改变溶解度或构象。",
+            "rubric": [
+              "一个与靶点相关的解释",
+              "另一个性质或构象解释"
+            ],
+            "source_ids": [
+              "MedCN",
+              "Chiral",
+              "RD",
+              "ChEMBL",
+              "AGM",
+              "ESol"
+            ],
+            "stem": "替换羟基后效力下降，写两个相容解释。",
+            "type": "short_answer"
+          },
+          {
+            "answer": [],
+            "bloom": "analyze",
+            "difficulty": "challenge",
+            "explanation": "同名样品不一定代表相同实物。",
+            "id": "U2-Q6",
+            "reference_answer": "保留结构与立体标记，并连接到批号、纯度或身份确认记录。",
+            "rubric": [
+              "结构可区分",
+              "样品记录可追溯"
+            ],
+            "source_ids": [
+              "MedCN",
+              "Chiral",
+              "RD",
+              "ChEMBL",
+              "AGM",
+              "ESol"
+            ],
+            "stem": "给下一位研究者列出核查样品身份的两项信息。",
+            "type": "short_answer"
+          }
+        ]
+      },
+      "prerequisites": [
+        "U1"
+      ],
+      "source_ids": [
+        "MedCN",
+        "Chiral",
+        "RD",
+        "ChEMBL",
+        "AGM",
+        "ESol"
+      ],
+      "source_refs": [],
+      "title": "配对分子与构效关系"
+    },
+    {
+      "blocks": [
+        {
+          "markdown": "一个候选在酶实验中很强。现在要决定下一笔测量预算花在活性、暴露还是安全性。",
+          "type": "prose"
+        },
+        {
+          "markdown": "**给药以后，分子的量会随时间改变**",
+          "source_ids": [
+            "PK",
+            "PharmCN"
+          ],
+          "type": "prose"
+        },
+        {
+          "alt": "给药以后，分子的量会随时间改变。吸收与分布 / 代谢与排泄 / 浓度随时间",
+          "caption": "图 1　给药以后，分子的量会随时间改变。各栏并列，用来比较不同含义。",
+          "source_ids": [
+            "PK",
+            "PharmCN"
+          ],
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 600 101\" width=\"600\" height=\"101\" role=\"img\" aria-label=\"给药以后，分子的量会随时间改变。吸收与分布 / 代谢与排泄 / 浓度随时间\"><title>给药以后，分子的量会随时间改变</title><g font-family=\"'Microsoft YaHei', 'PingFang SC', sans-serif\"><rect x=\"11\" y=\"20\" width=\"185.33333333333334\" height=\"61\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"103.66666666666667\" y=\"59\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">吸收与分布</text><rect x=\"204.33333333333334\" y=\"20\" width=\"185.33333333333334\" height=\"61\" rx=\"10\" fill=\"#E2EBF1\"/><text x=\"297\" y=\"59\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">代谢与排泄</text><rect x=\"397.6666666666667\" y=\"20\" width=\"185.33333333333334\" height=\"61\" rx=\"10\" fill=\"#F6EAD9\"/><text x=\"490.33333333333337\" y=\"59\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">浓度随时间</text></g></svg>",
+          "title": "给药以后，分子的量会随时间改变",
+          "type": "svg"
+        },
+        {
+          "markdown": "吸收决定有多少进入系统循环，分布影响到达哪些组织，代谢和排泄可改变或清除药物。四者通常并行发生。\n\n血浆与靶组织、总浓度与游离浓度含义各异。要比较有效浓度，先确认两侧量的定义和单位。",
+          "source_ids": [
+            "PK",
+            "PharmCN"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**例子**　即使培养液中的抑制浓度很低，也需要测体内能否达到相应部位和时长的游离暴露。",
+          "source_ids": [
+            "PK",
+            "PharmCN"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**读一条浓度随时间的曲线**",
+          "source_ids": [
+            "PK"
+          ],
+          "type": "prose"
+        },
+        {
+          "alt": "浓度对时间示意。两条曲线同峰，一条在峰后快速下降，另一条缓慢下降。",
+          "caption": "图 2　读一条浓度随时间的曲线。教学示意。两条曲线峰值相同，下降较慢的曲线在同一时段下面积更大。",
+          "source_ids": [
+            "PK"
+          ],
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 600 228\" width=\"600\" height=\"228\" role=\"img\" aria-label=\"浓度对时间示意。两条曲线同峰，一条在峰后快速下降，另一条缓慢下降。\"><title>读一条浓度随时间的曲线</title><g font-family=\"'Microsoft YaHei', 'PingFang SC', sans-serif\"><line x1=\"80\" y1=\"171\" x2=\"548\" y2=\"171\" stroke=\"#415868\" stroke-width=\"2\"/><line x1=\"80\" y1=\"171\" x2=\"80\" y2=\"35\" stroke=\"#415868\" stroke-width=\"2\"/><text x=\"47\" y=\"37\" font-size=\"18\" fill=\"#153344\" text-anchor=\"middle\">浓度</text><text x=\"513\" y=\"208\" font-size=\"18\" fill=\"#153344\" text-anchor=\"middle\">时间</text><path d=\"M82 170 Q135 108 186 58 Q231 68 273 122 T510 168\" fill=\"none\" stroke=\"#92501F\" stroke-width=\"4\"/><path d=\"M82 170 Q135 108 186 58 Q284 64 360 94 T510 124\" fill=\"none\" stroke=\"#006B64\" stroke-width=\"4\" stroke-dasharray=\"8 4\"/><circle cx=\"186\" cy=\"58\" r=\"5\" fill=\"#006B64\"/><text x=\"250\" y=\"44\" font-size=\"16\" fill=\"#153344\" text-anchor=\"middle\">共同峰值</text><text x=\"420\" y=\"72\" font-size=\"16\" fill=\"#006B64\" text-anchor=\"middle\">下降较慢</text><text x=\"360\" y=\"158\" font-size=\"16\" fill=\"#92501F\" text-anchor=\"middle\">下降较快</text></g></svg>",
+          "title": "读一条浓度随时间的曲线",
+          "type": "svg"
+        },
+        {
+          "markdown": "横轴是时间，纵轴是明确标注的浓度。Cmax 是测得或估计的峰值，AUC 表示一段时间内的累积暴露。\n\n峰值是高度，AUC 同时受高度与持续时间影响。相同峰值的两条曲线可以有不同的面积。",
+          "source_ids": [
+            "PK"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**例子**　教学例中两条曲线同样升到 4 μM，一条很快下降，另一条维持较久。后者在同一区间中可有更大的 AUC。",
+          "source_ids": [
+            "PK"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**候选物的选择需要多个读数**",
+          "source_ids": [
+            "Cell",
+            "PK"
+          ],
+          "type": "prose"
+        },
+        {
+          "alt": "候选物的选择需要多个读数。目标活性 / 暴露证据 / 非目标毒性",
+          "caption": "图 3　候选物的选择需要多个读数。各栏并列，用来比较不同含义。",
+          "source_ids": [
+            "Cell",
+            "PK"
+          ],
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 600 101\" width=\"600\" height=\"101\" role=\"img\" aria-label=\"候选物的选择需要多个读数。目标活性 / 暴露证据 / 非目标毒性\"><title>候选物的选择需要多个读数</title><g font-family=\"'Microsoft YaHei', 'PingFang SC', sans-serif\"><rect x=\"11\" y=\"20\" width=\"185.33333333333334\" height=\"61\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"103.66666666666667\" y=\"59\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">目标活性</text><rect x=\"204.33333333333334\" y=\"20\" width=\"185.33333333333334\" height=\"61\" rx=\"10\" fill=\"#E2EBF1\"/><text x=\"297\" y=\"59\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">暴露证据</text><rect x=\"397.6666666666667\" y=\"20\" width=\"185.33333333333334\" height=\"61\" rx=\"10\" fill=\"#F6EAD9\"/><text x=\"490.33333333333337\" y=\"59\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">非目标毒性</text></g></svg>",
+          "title": "候选物的选择需要多个读数",
+          "type": "svg"
+        },
+        {
+          "markdown": "细胞活性、毒性和药代参数回答不同问题。可先用同条件毒性与目标效应浓度之比比较体外窗口。\n\n这个比值是特定体系的线索。人体安全范围还取决于剂量、暴露、组织以及更多安全性证据。",
+          "source_ids": [
+            "Cell",
+            "PK"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**例子**　教学例中目标效应浓度 2 μM、细胞毒性半数浓度 20 μM，比值为 10。向同伴说明它是体外浓度比。",
+          "source_ids": [
+            "Cell",
+            "PK"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**先自己判断**　两个候选物 Cmax 一样，AUC 就一样吗？",
+          "tone": "tip",
+          "type": "callout"
+        },
+        {
+          "collapsed": true,
+          "markdown": "还要看整段浓度曲线。峰值相同而下降更慢时，面积可以更大。",
+          "source_ids": [
+            "PK",
+            "MedCN",
+            "PharmCN",
+            "Cell",
+            "ESol"
+          ],
+          "type": "prose"
+        },
+        {
+          "check_ids": [
+            "U3-Q3",
+            "U3-Q5"
+          ],
+          "expected": "一幅浓度–时间图与一条有条件的候选选择意见。",
+          "steps": [
+            "画两条同峰值、不同持续时间的假想曲线并标轴。",
+            "另列目标效应 2 μM、毒性 20 μM，计算体外比值。",
+            "写明当前判断和接下来最想获得的组织或时间信息。"
+          ],
+          "title": "写一条候选选择意见",
+          "type": "lab"
+        }
+      ],
+      "bloom": [
+        "understand",
+        "apply",
+        "evaluate"
+      ],
+      "estimated_minutes": 30,
+      "id": "U3",
+      "objectives": [
+        "用吸收、分布、代谢、排泄解释暴露",
+        "区分 Cmax、AUC 与效应终点",
+        "比较候选物的活性、暴露与细胞毒性"
+      ],
+      "practice": {
+        "apply": [
+          {
+            "answer": [
+              "10",
+              "10倍"
+            ],
+            "bloom": "apply",
+            "difficulty": "apply",
+            "explanation": "按毒性浓度除以目标效应浓度计算。",
+            "id": "U3-Q3",
+            "source_ids": [
+              "PK",
+              "MedCN",
+              "PharmCN",
+              "Cell",
+              "ESol"
+            ],
+            "stem": "同单位下，毒性半数浓度 30、目标效应浓度 3，体外比值是多少？",
+            "type": "fill_blank"
+          },
+          {
+            "answer": [
+              "B"
+            ],
+            "bloom": "apply",
+            "difficulty": "apply",
+            "explanation": "不同区室和结合状态会影响可利用浓度。",
+            "id": "U3-Q4",
+            "options": [
+              {
+                "key": "A",
+                "text": "论文参考文献条数"
+              },
+              {
+                "key": "B",
+                "text": "组织与游离药物信息"
+              },
+              {
+                "key": "C",
+                "text": "换一个单位名称即可"
+              }
+            ],
+            "source_ids": [
+              "PK",
+              "MedCN",
+              "PharmCN",
+              "Cell",
+              "ESol"
+            ],
+            "stem": "血浆总浓度已知，了解胞内靶点暴露还需什么？",
+            "type": "single_choice"
+          }
+        ],
+        "basic": [
+          {
+            "answer": [
+              "AUC"
+            ],
+            "bloom": "remember",
+            "difficulty": "basic",
+            "explanation": "它综合浓度和时间。",
+            "id": "U3-Q1",
+            "source_ids": [
+              "PK",
+              "MedCN",
+              "PharmCN",
+              "Cell",
+              "ESol"
+            ],
+            "stem": "浓度–时间曲线下面积常用哪个缩写？",
+            "type": "fill_blank"
+          },
+          {
+            "answer": [
+              "C"
+            ],
+            "bloom": "understand",
+            "difficulty": "basic",
+            "explanation": "Tmax 是达到峰值的时间。",
+            "id": "U3-Q2",
+            "options": [
+              {
+                "key": "A",
+                "text": "AUC"
+              },
+              {
+                "key": "B",
+                "text": "Tmax"
+              },
+              {
+                "key": "C",
+                "text": "Cmax"
+              }
+            ],
+            "source_ids": [
+              "PK",
+              "MedCN",
+              "PharmCN",
+              "Cell",
+              "ESol"
+            ],
+            "stem": "看图，哪个读数代表最高浓度？",
+            "type": "single_choice"
+          }
+        ],
+        "challenge": [
+          {
+            "answer": [],
+            "bloom": "analyze",
+            "difficulty": "challenge",
+            "explanation": "多目标权衡要求分别记录指标。",
+            "id": "U3-Q5",
+            "reference_answer": "为每个候选记录同一体系的目标活性、指定部位或时段的暴露、独立毒性读数。",
+            "rubric": [
+              "活性与暴露",
+              "独立安全性读数"
+            ],
+            "source_ids": [
+              "PK",
+              "MedCN",
+              "PharmCN",
+              "Cell",
+              "ESol"
+            ],
+            "stem": "设计一张比较两个候选物的三列表。",
+            "type": "short_answer"
+          },
+          {
+            "answer": [],
+            "bloom": "evaluate",
+            "difficulty": "challenge",
+            "explanation": "从体外到体内的推断需要额外数据。",
+            "id": "U3-Q6",
+            "reference_answer": "记录体外活性优势，把可达暴露列为待测，并说明下一项测量的位置或时间。",
+            "rubric": [
+              "已知结果",
+              "具体缺口和测量"
+            ],
+            "source_ids": [
+              "PK",
+              "MedCN",
+              "PharmCN",
+              "Cell",
+              "ESol"
+            ],
+            "stem": "一个候选活性强但暴露未知，你会怎样报告？",
+            "type": "short_answer"
+          }
+        ]
+      },
+      "prerequisites": [
+        "U2"
+      ],
+      "source_ids": [
+        "PK",
+        "MedCN",
+        "PharmCN",
+        "Cell",
+        "ESol"
+      ],
+      "source_refs": [],
+      "title": "从体外活性到暴露与安全性"
+    }
+  ],
+  "version": 1
+}

@@ -1,0 +1,1257 @@
+{
+  "assessment": {
+    "pass_threshold": 0.6,
+    "policy": "建议参考线为 60%，所有单元均可学习。简答题依要点评阅；学习清单以能独立完成作品为准。"
+  },
+  "course": {
+    "audience": "有有机化学基础、生物基础薄弱，希望参与小分子药物发现课题的本科生。",
+    "coverage": "沿着测定是否可靠、如何量化效力、怎样验证机制三个问题阅读同一实验。",
+    "decisions": [
+      {
+        "choice": "3 个可分别完成的单元",
+        "field": "units",
+        "why": "用同一套对照和信号逐层比较，先解释终点和样本，再讨论机制证据。"
+      },
+      {
+        "choice": "入组基础",
+        "field": "scope",
+        "why": "每单元配一次可在电脑或纸上独立完成的练习，留下一份可复核的成果。"
+      }
+    ],
+    "description": "拿到一张药理图，从对照、独立重复和读数的物理意义判断它支持什么。 结课成果为一页审图记录，包含原始读数、对照、浓度–效应图和一项独立复核方案。",
+    "estimated_minutes": 95,
+    "language": "zh-CN",
+    "learning_architecture": {
+      "primary": "Backward Design",
+      "source_ids": [
+        "Design"
+      ],
+      "supporting": [
+        "Bloom"
+      ],
+      "why": "交一页审图记录，包含原始读数、对照、浓度–效应图和一项独立复核方案。 先规定这个成果，再用示意、算例和三档练习逐步准备。"
+    },
+    "level": "intro",
+    "prerequisites": [
+      "能区分酶、底物与细胞表型；能读浓度单位。"
+    ],
+    "subject": "AIDD 小分子药物发现",
+    "title": "AIDD 03 药理实验与数据判断"
+  },
+  "created_at": "2026-11-16T00:00:00+08:00",
+  "diagnostic": {
+    "items": [
+      {
+        "answer": [
+          "A"
+        ],
+        "bloom": "understand",
+        "difficulty": "basic",
+        "explanation": "浓度是量除以体积。",
+        "id": "D1",
+        "options": [
+          {
+            "key": "A",
+            "text": "μmol/L"
+          },
+          {
+            "key": "B",
+            "text": "小时"
+          },
+          {
+            "key": "C",
+            "text": "平方米"
+          }
+        ],
+        "source_ids": [
+          "AGM",
+          "Cell",
+          "Stats",
+          "MOA"
+        ],
+        "stem": "浓度为多少需要哪种单位？",
+        "type": "single_choice"
+      },
+      {
+        "answer": [
+          "B"
+        ],
+        "bloom": "remember",
+        "difficulty": "basic",
+        "explanation": "溶剂对照提供相同背景下的比较。",
+        "id": "D2",
+        "options": [
+          {
+            "key": "A",
+            "text": "分子绝对构型"
+          },
+          {
+            "key": "B",
+            "text": "溶剂背景"
+          },
+          {
+            "key": "C",
+            "text": "人体有效剂量"
+          }
+        ],
+        "source_ids": [
+          "AGM",
+          "Cell",
+          "Stats",
+          "MOA"
+        ],
+        "stem": "只含溶剂、其余条件相同的组帮助判断什么？",
+        "type": "single_choice"
+      },
+      {
+        "answer": [
+          "2",
+          "2.0"
+        ],
+        "bloom": "apply",
+        "difficulty": "apply",
+        "explanation": "相加后除以 3。",
+        "id": "D3",
+        "source_ids": [
+          "AGM",
+          "Cell",
+          "Stats",
+          "MOA"
+        ],
+        "stem": "三次独立实验所得 1、2、3 的均值是多少？",
+        "type": "fill_blank"
+      },
+      {
+        "answer": [
+          "A"
+        ],
+        "bloom": "remember",
+        "difficulty": "basic",
+        "explanation": "不同误差条表达的量不同。",
+        "id": "D4",
+        "options": [
+          {
+            "key": "A",
+            "text": "图注说明是 SD、SEM 或区间"
+          },
+          {
+            "key": "B",
+            "text": "曲线颜色鲜艳程度"
+          },
+          {
+            "key": "C",
+            "text": "图片文件大小"
+          }
+        ],
+        "source_ids": [
+          "AGM",
+          "Cell",
+          "Stats",
+          "MOA"
+        ],
+        "stem": "读图时，哪项提供误差条的含义？",
+        "type": "single_choice"
+      },
+      {
+        "answer": [],
+        "bloom": "evaluate",
+        "difficulty": "challenge",
+        "explanation": "先排查可追溯的信息，再提出机制解释。",
+        "id": "D5",
+        "reference_answer": "核对样品、单位、读数方向、实验条件及各自的对照。",
+        "rubric": [
+          "核查身份或单位",
+          "核查对照或测量条件"
+        ],
+        "source_ids": [
+          "AGM",
+          "Cell",
+          "Stats",
+          "MOA"
+        ],
+        "stem": "两个独立测定结果不一致，第一步核对什么？",
+        "type": "short_answer"
+      }
+    ]
+  },
+  "format": "coursepack",
+  "generator": {
+    "model": "GPT-6（本次所选主模型；未提供更细的型号标识）",
+    "prompt_version": "coursepack-v1",
+    "search_used": true,
+    "tool": "Codex"
+  },
+  "path": {
+    "conflicts": [],
+    "edges": [
+      {
+        "from": "U1",
+        "reason": "可靠的参照与重复给浓度–效应曲线提供归一化依据。",
+        "source_ids": [
+          "AGM"
+        ],
+        "to": "U2"
+      },
+      {
+        "from": "U2",
+        "reason": "读懂曲线终点后，再用独立测量检验解释。",
+        "source_ids": [
+          "AGM",
+          "Cell"
+        ],
+        "to": "U3"
+      }
+    ],
+    "sequence": [
+      "U1",
+      "U2",
+      "U3"
+    ]
+  },
+  "sources": [
+    {
+      "accessed_at": "2026-11-16",
+      "id": "AGM",
+      "language": "en",
+      "publisher": "NCATS / NCBI Bookshelf",
+      "title": "Assay Guidance Manual · Basics of Enzymatic Assays for HTS（含图 7）",
+      "type": "official_docs",
+      "url": "https://www.ncbi.nlm.nih.gov/sites/books/NBK92007/",
+      "used_for": [
+        "初速、对照、浓度–效应与 IC50"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "Cell",
+      "language": "en",
+      "publisher": "NCATS / NCBI Bookshelf",
+      "title": "Assay Guidance Manual · Cell Viability Assays",
+      "type": "official_docs",
+      "url": "https://www.ncbi.nlm.nih.gov/sites/books/NBK144065/",
+      "used_for": [
+        "细胞读数、干扰与正交验证"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "Stats",
+      "language": "en",
+      "publisher": "OpenStax",
+      "title": "Introductory Statistics 2e §2.7 · Measures of the Spread of the Data",
+      "type": "textbook",
+      "url": "https://openstax.org/books/introductory-statistics-2e/pages/2-7-measures-of-the-spread-of-the-data",
+      "used_for": [
+        "均值周围的离散程度和样本标准差"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "PharmCN",
+      "language": "zh",
+      "publisher": "苏州大学药学院",
+      "title": "药理学教学大纲",
+      "type": "university_syllabus",
+      "url": "https://pharm.suda.edu.cn/pharm_bkjx/ylx/list.htm",
+      "used_for": [
+        "受体、量效关系与药物体内过程"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "MOA",
+      "language": "en",
+      "publisher": "NCATS / NCBI Bookshelf",
+      "title": "Assay Guidance Manual · Mechanism of Action Assays for Enzymes",
+      "type": "official_docs",
+      "url": "https://www.ncbi.nlm.nih.gov/sites/books/NBK92001/",
+      "used_for": [
+        "机制证据、复测以及条件依赖"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "PK",
+      "language": "en",
+      "publisher": "OpenStax",
+      "title": "Pharmacology for Nurses §2.2 · Pharmacokinetics and Pharmacodynamics",
+      "type": "textbook",
+      "url": "https://openstax.org/books/pharmacology/pages/2-2-pharmacokinetics-and-pharmacodynamics",
+      "used_for": [
+        "吸收、分布、代谢、排泄和作用"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "Stokes",
+      "language": "en",
+      "publisher": "Cell / MIT CSAIL",
+      "title": "Stokes 等 · A Deep Learning Approach to Antibiotic Discovery（图 2、5，作者原文）",
+      "type": "reference",
+      "url": "https://people.csail.mit.edu/tommi/papers/Stokes_etal_Cell2020.pdf",
+      "used_for": [
+        "实测命中数、候选选择和不同证据层次"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "Design",
+      "language": "en",
+      "publisher": "Carnegie Mellon University Eberly Center",
+      "title": "Learning Objectives · Aligning objectives, assessments and instruction",
+      "type": "official_docs",
+      "url": "https://www.cmu.edu/teaching/designteach/design/learningobjectives.html",
+      "used_for": [
+        "先规定交付物，再设计练习和评估"
+      ]
+    }
+  ],
+  "units": [
+    {
+      "blocks": [
+        {
+          "markdown": "一组数据的误差条看起来很短。要知道可信到什么程度，先问这些点从哪里来。",
+          "type": "prose"
+        },
+        {
+          "markdown": "**可靠的测定需要参照**",
+          "source_ids": [
+            "AGM",
+            "Cell"
+          ],
+          "type": "prose"
+        },
+        {
+          "alt": "可靠的测定需要参照。空白背景 / 溶剂对照 / 已知阳性",
+          "caption": "图 1　可靠的测定需要参照。各栏并列，用来比较不同含义。",
+          "source_ids": [
+            "AGM",
+            "Cell"
+          ],
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 600 101\" width=\"600\" height=\"101\" role=\"img\" aria-label=\"可靠的测定需要参照。空白背景 / 溶剂对照 / 已知阳性\"><title>可靠的测定需要参照</title><g font-family=\"'Microsoft YaHei', 'PingFang SC', sans-serif\"><rect x=\"11\" y=\"20\" width=\"185.33333333333334\" height=\"61\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"103.66666666666667\" y=\"59\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">空白背景</text><rect x=\"204.33333333333334\" y=\"20\" width=\"185.33333333333334\" height=\"61\" rx=\"10\" fill=\"#E2EBF1\"/><text x=\"297\" y=\"59\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">溶剂对照</text><rect x=\"397.6666666666667\" y=\"20\" width=\"185.33333333333334\" height=\"61\" rx=\"10\" fill=\"#F6EAD9\"/><text x=\"490.33333333333337\" y=\"59\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">已知阳性</text></g></svg>",
+          "title": "可靠的测定需要参照",
+          "type": "svg"
+        },
+        {
+          "markdown": "空白帮助识别仪器或试剂背景。溶剂对照保留样品所用的溶剂，已知阳性检验体系能否检测预期变化。\n\n参照要匹配你的读数。抑制实验里阳性对照是已知抑制剂；记录其在这次测定中的实际表现。",
+          "source_ids": [
+            "AGM",
+            "Cell"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**例子**　教学例中，同一浓度溶剂也改变读数。只拿无溶剂组比较，会把部分溶剂影响归给候选分子。",
+          "source_ids": [
+            "AGM",
+            "Cell"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**独立性的判断取决于实验单位**",
+          "source_ids": [
+            "AGM",
+            "Stats"
+          ],
+          "type": "prose"
+        },
+        {
+          "alt": "独立性的判断取决于实验单位。一次制备 → 分成三孔 → 三次读数",
+          "caption": "图 2　独立性的判断取决于实验单位。箭头表示本节所述过程的顺序。",
+          "source_ids": [
+            "AGM",
+            "Stats"
+          ],
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 600 92\" width=\"600\" height=\"92\" role=\"img\" aria-label=\"独立性的判断取决于实验单位。一次制备 → 分成三孔 → 三次读数\"><title>独立性的判断取决于实验单位</title><g font-family=\"'Microsoft YaHei', 'PingFang SC', sans-serif\"><rect x=\"10\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"93\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">一次制备</text><path d=\"M181 46h28m-9 -7 9 7-9 7\" fill=\"none\" stroke=\"#006B64\" stroke-width=\"3\"/><rect x=\"215\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#DDE9EF\"/><text x=\"298\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">分成三孔</text><path d=\"M386 46h28m-9 -7 9 7-9 7\" fill=\"none\" stroke=\"#006B64\" stroke-width=\"3\"/><rect x=\"420\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"503\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">三次读数</text></g></svg>",
+          "title": "独立性的判断取决于实验单位",
+          "type": "svg"
+        },
+        {
+          "markdown": "同一份样品分到多孔，能估计部分操作或读数波动。不同日独立制备并完成的实验更能检验整套流程的再现性。\n\n汇总时保留孔属于哪一次实验。同一批三孔可先求批内均值，再比较各次独立实验，报告两个层级的数量。",
+          "source_ids": [
+            "AGM",
+            "Stats"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**例子**　三天各做一批，每批三孔。可以记为 3 次独立制备、每次 3 个技术重复，图上画 3 个批次均值。",
+          "source_ids": [
+            "AGM",
+            "Stats"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**把波动和图注一起交出去**",
+          "source_ids": [
+            "Stats"
+          ],
+          "type": "prose"
+        },
+        {
+          "alt": "把波动和图注一起交出去。原始点 → 汇总量 → 图注",
+          "caption": "图 3　把波动和图注一起交出去。箭头表示本节所述过程的顺序。",
+          "source_ids": [
+            "Stats"
+          ],
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 600 92\" width=\"600\" height=\"92\" role=\"img\" aria-label=\"把波动和图注一起交出去。原始点 → 汇总量 → 图注\"><title>把波动和图注一起交出去</title><g font-family=\"'Microsoft YaHei', 'PingFang SC', sans-serif\"><rect x=\"10\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"93\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">原始点</text><path d=\"M181 46h28m-9 -7 9 7-9 7\" fill=\"none\" stroke=\"#006B64\" stroke-width=\"3\"/><rect x=\"215\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#DDE9EF\"/><text x=\"298\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">汇总量</text><path d=\"M386 46h28m-9 -7 9 7-9 7\" fill=\"none\" stroke=\"#006B64\" stroke-width=\"3\"/><rect x=\"420\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"503\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">图注</text></g></svg>",
+          "title": "把波动和图注一起交出去",
+          "type": "svg"
+        },
+        {
+          "markdown": "均值描述中心，样本标准差 SD 描述观测的离散程度。均值标准误 SEM 描述均值估计的不确定性，依赖独立样本数。\n\n写清图中一点代表什么、n 的定义、误差条类型及单位。少量点时，直接画出各独立实验的值更透明。",
+          "source_ids": [
+            "Stats"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**例子**　三次独立值 4、5、6，均值为 5，样本 SD 为 1。若单位是 μM，二者都以 μM 表示。",
+          "source_ids": [
+            "Stats"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**先自己判断**　同一瓶样品测 12 次，能报告为 12 次独立制备吗？",
+          "tone": "tip",
+          "type": "callout"
+        },
+        {
+          "collapsed": true,
+          "markdown": "独立制备数为 1。12 次读数仍可描述仪器或技术波动，应该按实际层级报告。",
+          "source_ids": [
+            "AGM",
+            "Cell",
+            "Stats",
+            "PharmCN"
+          ],
+          "type": "prose"
+        },
+        {
+          "check_ids": [
+            "U1-Q3",
+            "U1-Q5"
+          ],
+          "expected": "有三个批次点的图和可让同伴读懂的图注。",
+          "steps": [
+            "把三天各自的三孔数据写为 3/4/5、4/5/6、5/6/7，均为教学数据。",
+            "逐天求均值，画三个点，标记总均值。",
+            "补图注，交代哪一层独立、误差条的定义，以及阳性对照用来检查什么。"
+          ],
+          "title": "给一幅点图写图注",
+          "type": "lab"
+        }
+      ],
+      "bloom": [
+        "understand",
+        "apply",
+        "evaluate"
+      ],
+      "estimated_minutes": 30,
+      "id": "U1",
+      "objectives": [
+        "给实验安排溶剂对照和已知阳性对照",
+        "区分独立重复与同一次实验的重复读数",
+        "为原始点与误差条写完整图注"
+      ],
+      "practice": {
+        "apply": [
+          {
+            "answer": [
+              "3",
+              "三"
+            ],
+            "bloom": "apply",
+            "difficulty": "apply",
+            "explanation": "孔是同次制备中的技术层级。",
+            "id": "U1-Q3",
+            "source_ids": [
+              "AGM",
+              "Cell",
+              "Stats",
+              "PharmCN"
+            ],
+            "stem": "看图，3 次独立制备，每次 3 孔，总独立制备数是多少？",
+            "type": "fill_blank"
+          },
+          {
+            "answer": [
+              "1",
+              "1.0"
+            ],
+            "bloom": "apply",
+            "difficulty": "apply",
+            "explanation": "离均差平方和为 2，除以 3−1 后开平方。",
+            "id": "U1-Q4",
+            "source_ids": [
+              "AGM",
+              "Cell",
+              "Stats",
+              "PharmCN"
+            ],
+            "stem": "4、5、6 的样本标准差是多少？",
+            "type": "fill_blank"
+          }
+        ],
+        "basic": [
+          {
+            "answer": [
+              "A"
+            ],
+            "bloom": "understand",
+            "difficulty": "basic",
+            "explanation": "失效的参照使结果难以解释。",
+            "id": "U1-Q1",
+            "options": [
+              {
+                "key": "A",
+                "text": "核查本次测定的有效性"
+              },
+              {
+                "key": "B",
+                "text": "宣布所有候选无效"
+              },
+              {
+                "key": "C",
+                "text": "只展示最好的一孔"
+              }
+            ],
+            "source_ids": [
+              "AGM",
+              "Cell",
+              "Stats",
+              "PharmCN"
+            ],
+            "stem": "阳性对照失效时，最先做什么？",
+            "type": "single_choice"
+          },
+          {
+            "answer": [
+              "B"
+            ],
+            "bloom": "remember",
+            "difficulty": "basic",
+            "explanation": "注明独立性、样本数及统计量。",
+            "id": "U1-Q2",
+            "options": [
+              {
+                "key": "A",
+                "text": "曲线有误差"
+              },
+              {
+                "key": "B",
+                "text": "3 次独立实验的均值 ± 样本 SD"
+              },
+              {
+                "key": "C",
+                "text": "n 很大"
+              }
+            ],
+            "source_ids": [
+              "AGM",
+              "Cell",
+              "Stats",
+              "PharmCN"
+            ],
+            "stem": "哪种图注明确了误差条含义？",
+            "type": "single_choice"
+          }
+        ],
+        "challenge": [
+          {
+            "answer": [],
+            "bloom": "evaluate",
+            "difficulty": "challenge",
+            "explanation": "n 的定义决定可作何种推断。",
+            "id": "U1-Q5",
+            "reference_answer": "追查每个点对应批次或孔，分别报告独立制备数和技术重复数，注明误差条。",
+            "rubric": [
+              "界定实验单位",
+              "说明误差条"
+            ],
+            "source_ids": [
+              "AGM",
+              "Cell",
+              "Stats",
+              "PharmCN"
+            ],
+            "stem": "怎样挽救一张只写“n＝9”的图注？",
+            "type": "short_answer"
+          },
+          {
+            "answer": [],
+            "bloom": "analyze",
+            "difficulty": "challenge",
+            "explanation": "参照选择改变对候选效应的归因。",
+            "id": "U1-Q6",
+            "reference_answer": "按匹配溶剂组比较候选，保留两个对照，检查溶剂条件是否合适。",
+            "rubric": [
+              "使用匹配参照",
+              "保留并解释异常"
+            ],
+            "source_ids": [
+              "AGM",
+              "Cell",
+              "Stats",
+              "PharmCN"
+            ],
+            "stem": "若阳性表现正常但溶剂组和未处理组差很多，怎么做？",
+            "type": "short_answer"
+          }
+        ]
+      },
+      "prerequisites": [],
+      "source_ids": [
+        "AGM",
+        "Cell",
+        "Stats",
+        "PharmCN"
+      ],
+      "source_refs": [],
+      "title": "对照、重复与一张可信的图"
+    },
+    {
+      "blocks": [
+        {
+          "markdown": "两张图上都写着 50%。先弄清楚它是哪个变化的一半。",
+          "type": "prose"
+        },
+        {
+          "markdown": "**先把仪器信号换成有定义的百分比**",
+          "source_ids": [
+            "AGM"
+          ],
+          "type": "prose"
+        },
+        {
+          "alt": "先把仪器信号换成有定义的百分比。原始信号 → 扣除背景 → 除以对照净信号",
+          "caption": "图 1　先把仪器信号换成有定义的百分比。箭头表示本节所述过程的顺序。",
+          "source_ids": [
+            "AGM"
+          ],
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 600 92\" width=\"600\" height=\"92\" role=\"img\" aria-label=\"先把仪器信号换成有定义的百分比。原始信号 → 扣除背景 → 除以对照净信号\"><title>先把仪器信号换成有定义的百分比</title><g font-family=\"'Microsoft YaHei', 'PingFang SC', sans-serif\"><rect x=\"10\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"93\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">原始信号</text><path d=\"M181 46h28m-9 -7 9 7-9 7\" fill=\"none\" stroke=\"#006B64\" stroke-width=\"3\"/><rect x=\"215\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#DDE9EF\"/><text x=\"298\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">扣除背景</text><path d=\"M386 46h28m-9 -7 9 7-9 7\" fill=\"none\" stroke=\"#006B64\" stroke-width=\"3\"/><rect x=\"420\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"503\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">除以对照净信号</text></g></svg>",
+          "title": "先把仪器信号换成有定义的百分比",
+          "type": "svg"
+        },
+        {
+          "markdown": "假定仪器信号与产物量成比例。剩余活性等于样品净信号除以溶剂对照净信号，抑制率为 1 减去剩余活性。\n\n该换算要求信号方向明确且工作在可用范围。荧光猝灭等干扰会破坏信号与产物之间的关系。",
+          "source_ids": [
+            "AGM"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**例子**　背景 10，对照 110，样品 35。净信号为 100 和 25，剩余活性 25%，抑制率 75%。",
+          "source_ids": [
+            "AGM"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**曲线的位置与高度描述不同性质**",
+          "source_ids": [
+            "AGM",
+            "PharmCN"
+          ],
+          "type": "prose"
+        },
+        {
+          "alt": "教学数据。横轴为对数浓度，纵轴为抑制率，虚线在 50% 处读到 1 μM。",
+          "caption": "图 2　曲线的位置与高度描述不同性质。教学数据。横轴为对数浓度，纵轴为抑制率，虚线在 50% 处读到 1 μM。",
+          "source_ids": [
+            "AGM",
+            "PharmCN"
+          ],
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 600 236\" width=\"600\" height=\"236\" role=\"img\" aria-label=\"教学数据。横轴为对数浓度，纵轴为抑制率，虚线在 50% 处读到 1 μM。\"><title>曲线的位置与高度描述不同性质</title><g font-family=\"'Microsoft YaHei', 'PingFang SC', sans-serif\"><line x1=\"79\" y1=\"174\" x2=\"535\" y2=\"174\" stroke=\"#415868\" stroke-width=\"2\"/><line x1=\"79\" y1=\"174\" x2=\"79\" y2=\"29\" stroke=\"#415868\" stroke-width=\"2\"/><text x=\"53\" y=\"30\" font-size=\"17\" fill=\"#153344\" text-anchor=\"middle\">抑制率</text><text x=\"100\" y=\"47\" font-size=\"16\" fill=\"#415868\" text-anchor=\"middle\">100%</text><text x=\"54\" y=\"175\" font-size=\"16\" fill=\"#415868\" text-anchor=\"middle\">0</text><line x1=\"80\" y1=\"105\" x2=\"305\" y2=\"105\" stroke=\"#758788\" stroke-width=\"2\" stroke-dasharray=\"6 4\"/><line x1=\"305\" y1=\"105\" x2=\"305\" y2=\"174\" stroke=\"#758788\" stroke-width=\"2\" stroke-dasharray=\"6 4\"/><path d=\"M126 156C232 146 246 128 305 105S416 64 485 54\" fill=\"none\" stroke=\"#006B64\" stroke-width=\"3\"/><circle cx=\"126\" cy=\"156\" r=\"6\" fill=\"#006B64\"/><text x=\"149\" y=\"146\" font-size=\"17\" fill=\"#006B64\" text-anchor=\"middle\">10%</text><text x=\"126\" y=\"199\" font-size=\"18\" fill=\"#153344\" text-anchor=\"middle\">0.1</text><circle cx=\"305\" cy=\"105\" r=\"6\" fill=\"#006B64\"/><text x=\"328\" y=\"95\" font-size=\"17\" fill=\"#006B64\" text-anchor=\"middle\">50%</text><text x=\"305\" y=\"199\" font-size=\"18\" fill=\"#153344\" text-anchor=\"middle\">1</text><circle cx=\"485\" cy=\"54\" r=\"6\" fill=\"#006B64\"/><text x=\"508\" y=\"44\" font-size=\"17\" fill=\"#006B64\" text-anchor=\"middle\">90%</text><text x=\"485\" y=\"199\" font-size=\"18\" fill=\"#153344\" text-anchor=\"middle\">10</text><text x=\"304\" y=\"223\" font-size=\"17\" fill=\"#153344\" text-anchor=\"middle\">浓度（μM，对数刻度）</text></g></svg>",
+          "title": "曲线的位置与高度描述不同性质",
+          "type": "svg"
+        },
+        {
+          "markdown": "将浓度放横轴、效应放纵轴。设抑制范围覆盖 0% 至 100%，达到 50% 抑制的浓度给出本例的 IC50。\n\n半最大效应浓度 EC50 与最大效应 Emax 要分别记录。相对半最大值和绝对 50% 是不同定义；读图先看归一化方式。",
+          "source_ids": [
+            "AGM",
+            "PharmCN"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**例子**　教学图在 1 μM 处对应 50% 抑制。若另一分子的最高抑制只有 30%，即使拟合出相对中点，也不能据此报告达到绝对 50%。",
+          "source_ids": [
+            "AGM",
+            "PharmCN"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**亲和力和效力来自不同实验**",
+          "source_ids": [
+            "MOA",
+            "PharmCN"
+          ],
+          "type": "prose"
+        },
+        {
+          "alt": "亲和力和效力来自不同实验。结合 Kd / 抑制 IC50 / 效应 EC50",
+          "caption": "图 3　亲和力和效力来自不同实验。各栏并列，用来比较不同含义。",
+          "source_ids": [
+            "MOA",
+            "PharmCN"
+          ],
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 600 101\" width=\"600\" height=\"101\" role=\"img\" aria-label=\"亲和力和效力来自不同实验。结合 Kd / 抑制 IC50 / 效应 EC50\"><title>亲和力和效力来自不同实验</title><g font-family=\"'Microsoft YaHei', 'PingFang SC', sans-serif\"><rect x=\"11\" y=\"20\" width=\"185.33333333333334\" height=\"61\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"103.66666666666667\" y=\"59\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">结合 Kd</text><rect x=\"204.33333333333334\" y=\"20\" width=\"185.33333333333334\" height=\"61\" rx=\"10\" fill=\"#E2EBF1\"/><text x=\"297\" y=\"59\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">抑制 IC50</text><rect x=\"397.6666666666667\" y=\"20\" width=\"185.33333333333334\" height=\"61\" rx=\"10\" fill=\"#F6EAD9\"/><text x=\"490.33333333333337\" y=\"59\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">效应 EC50</text></g></svg>",
+          "title": "亲和力和效力来自不同实验",
+          "type": "svg"
+        },
+        {
+          "markdown": "在简单 1∶1 平衡模型里，游离配体浓度等于 Kd 时约一半结合位点被占据。Kd 描述平衡结合。\n\nIC50 随底物浓度、反应条件和机制而变。EC50 还可受信号放大等因素影响。跨研究对比时先核对定义和条件。",
+          "source_ids": [
+            "MOA",
+            "PharmCN"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**例子**　同一抑制剂在两种底物浓度下得到两个 IC50，可分别报告。只有满足特定机制与动力学前提时才能推算结合或抑制常数。",
+          "source_ids": [
+            "MOA",
+            "PharmCN"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**先自己判断**　一条曲线只测到 20% 抑制，能从这段观察中直接读到绝对 IC50 吗？",
+          "tone": "tip",
+          "type": "callout"
+        },
+        {
+          "collapsed": true,
+          "markdown": "测量区间没有覆盖 50%。可记录已观察的效应与浓度范围；外推值受模型假设支配。",
+          "source_ids": [
+            "AGM",
+            "MOA",
+            "PharmCN",
+            "PK"
+          ],
+          "type": "prose"
+        },
+        {
+          "check_ids": [
+            "U2-Q3",
+            "U2-Q5"
+          ],
+          "expected": "两条带轴、单位和终点定义的曲线。",
+          "steps": [
+            "横轴取 0.1、1、10 μM 等距的对数刻度。",
+            "纵轴放 10%、50%、90% 抑制，标出 50% 与相应浓度。",
+            "在另一图画只达到 30% 的曲线，写出你能报告的量与条件。"
+          ],
+          "title": "手绘一条教学曲线",
+          "type": "lab"
+        }
+      ],
+      "bloom": [
+        "understand",
+        "apply",
+        "evaluate"
+      ],
+      "estimated_minutes": 35,
+      "id": "U2",
+      "objectives": [
+        "计算扣背景后的剩余活性与抑制率",
+        "从完整曲线读 IC50 和最大效应",
+        "区分 IC50、EC50 和 Kd 及其适用条件"
+      ],
+      "practice": {
+        "apply": [
+          {
+            "answer": [
+              "50%",
+              "50％",
+              "50"
+            ],
+            "bloom": "apply",
+            "difficulty": "apply",
+            "explanation": "剩余活性为 (60−10)/(110−10)＝0.5。",
+            "id": "U2-Q3",
+            "source_ids": [
+              "AGM",
+              "MOA",
+              "PharmCN",
+              "PK"
+            ],
+            "stem": "背景 10，对照 110，样品 60，按课内公式的抑制率是多少？写百分数。",
+            "type": "fill_blank"
+          },
+          {
+            "answer": [
+              "B"
+            ],
+            "bloom": "apply",
+            "difficulty": "apply",
+            "explanation": "相同半最大浓度并不约束曲线平台。",
+            "id": "U2-Q4",
+            "options": [
+              {
+                "key": "A",
+                "text": "EC50 的数值"
+              },
+              {
+                "key": "B",
+                "text": "最大效应"
+              },
+              {
+                "key": "C",
+                "text": "横轴单位的定义"
+              }
+            ],
+            "source_ids": [
+              "AGM",
+              "MOA",
+              "PharmCN",
+              "PK"
+            ],
+            "stem": "两药 EC50 相等，哪项仍可能不同？",
+            "type": "single_choice"
+          }
+        ],
+        "basic": [
+          {
+            "answer": [
+              "B"
+            ],
+            "bloom": "remember",
+            "difficulty": "basic",
+            "explanation": "Kd 用平衡结合数据定义。",
+            "id": "U2-Q1",
+            "options": [
+              {
+                "key": "A",
+                "text": "IC50"
+              },
+              {
+                "key": "B",
+                "text": "Kd"
+              },
+              {
+                "key": "C",
+                "text": "Emax"
+              }
+            ],
+            "source_ids": [
+              "AGM",
+              "MOA",
+              "PharmCN",
+              "PK"
+            ],
+            "stem": "哪个指标来自平衡结合？",
+            "type": "single_choice"
+          },
+          {
+            "answer": [
+              "1",
+              "1.0"
+            ],
+            "bloom": "understand",
+            "difficulty": "basic",
+            "explanation": "图中 1 μM 对应 50%。",
+            "id": "U2-Q2",
+            "source_ids": [
+              "AGM",
+              "MOA",
+              "PharmCN",
+              "PK"
+            ],
+            "stem": "看图，教学曲线在哪个浓度达到 50% 抑制？填写以 μM 计的数值。",
+            "type": "fill_blank"
+          }
+        ],
+        "challenge": [
+          {
+            "answer": [],
+            "bloom": "analyze",
+            "difficulty": "challenge",
+            "explanation": "只记录有实验支撑的量。",
+            "id": "U2-Q5",
+            "reference_answer": "写清已测浓度范围和最高观测抑制，注明观察范围尚未达到绝对 50%。",
+            "rubric": [
+              "报告实测范围",
+              "说明外推限制"
+            ],
+            "source_ids": [
+              "AGM",
+              "MOA",
+              "PharmCN",
+              "PK"
+            ],
+            "stem": "只观测到 20% 抑制，应怎样写结果？",
+            "type": "short_answer"
+          },
+          {
+            "answer": [],
+            "bloom": "evaluate",
+            "difficulty": "challenge",
+            "explanation": "表观抑制浓度依赖测定设计。",
+            "id": "U2-Q6",
+            "reference_answer": "先统一单位，再核对底物浓度、酶来源、反应时间或读数方法。",
+            "rubric": [
+              "单位",
+              "至少一个实验条件"
+            ],
+            "source_ids": [
+              "AGM",
+              "MOA",
+              "PharmCN",
+              "PK"
+            ],
+            "stem": "两项 IC50 相差十倍，列出两个优先核查因素。",
+            "type": "short_answer"
+          }
+        ]
+      },
+      "prerequisites": [
+        "U1"
+      ],
+      "source_ids": [
+        "AGM",
+        "MOA",
+        "PharmCN",
+        "PK"
+      ],
+      "source_refs": [],
+      "title": "读浓度–效应曲线与 IC50"
+    },
+    {
+      "blocks": [
+        {
+          "markdown": "候选分子让荧光读数降低了一半。样品记录上应该先写下哪一条观察？",
+          "type": "prose"
+        },
+        {
+          "markdown": "**写下仪器真正读到了什么**",
+          "source_ids": [
+            "Cell"
+          ],
+          "type": "prose"
+        },
+        {
+          "alt": "写下仪器真正读到了什么。仪器信号 → 测定所用指标 → 生物学解释",
+          "caption": "图 1　写下仪器真正读到了什么。箭头表示本节所述过程的顺序。",
+          "source_ids": [
+            "Cell"
+          ],
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 600 92\" width=\"600\" height=\"92\" role=\"img\" aria-label=\"写下仪器真正读到了什么。仪器信号 → 测定所用指标 → 生物学解释\"><title>写下仪器真正读到了什么</title><g font-family=\"'Microsoft YaHei', 'PingFang SC', sans-serif\"><rect x=\"10\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"93\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">仪器信号</text><path d=\"M181 46h28m-9 -7 9 7-9 7\" fill=\"none\" stroke=\"#006B64\" stroke-width=\"3\"/><rect x=\"215\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#DDE9EF\"/><text x=\"298\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">测定所用指标</text><path d=\"M386 46h28m-9 -7 9 7-9 7\" fill=\"none\" stroke=\"#006B64\" stroke-width=\"3\"/><rect x=\"420\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"503\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">生物学解释</text></g></svg>",
+          "title": "写下仪器真正读到了什么",
+          "type": "svg"
+        },
+        {
+          "markdown": "报告实验由探针、底物、仪器和样品共同产生信号。细胞代谢读数可能与活细胞数有关，还受每个细胞的代谢状态影响。\n\n把原始读数、校正指标和解释分开写，有助于确定后续复核瞄准哪一环。",
+          "source_ids": [
+            "Cell"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**例子**　教学例中 ATP 相关发光降低。可以先报告发光变化，再用独立计数检查活细胞数量是否同步减少。",
+          "source_ids": [
+            "Cell"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**样品也可能干扰检测**",
+          "source_ids": [
+            "Cell",
+            "MOA"
+          ],
+          "type": "prose"
+        },
+        {
+          "alt": "样品也可能干扰检测。自发荧光 / 猝灭与吸收 / 对报告体系的作用",
+          "caption": "图 2　样品也可能干扰检测。各栏并列，用来比较不同含义。",
+          "source_ids": [
+            "Cell",
+            "MOA"
+          ],
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 600 101\" width=\"600\" height=\"101\" role=\"img\" aria-label=\"样品也可能干扰检测。自发荧光 / 猝灭与吸收 / 对报告体系的作用\"><title>样品也可能干扰检测</title><g font-family=\"'Microsoft YaHei', 'PingFang SC', sans-serif\"><rect x=\"11\" y=\"20\" width=\"185.33333333333334\" height=\"61\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"103.66666666666667\" y=\"59\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">自发荧光</text><rect x=\"204.33333333333334\" y=\"20\" width=\"185.33333333333334\" height=\"61\" rx=\"10\" fill=\"#E2EBF1\"/><text x=\"297\" y=\"59\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">猝灭与吸收</text><rect x=\"397.6666666666667\" y=\"20\" width=\"185.33333333333334\" height=\"61\" rx=\"10\" fill=\"#F6EAD9\"/><text x=\"490.33333333333337\" y=\"59\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">对报告体系的作用</text></g></svg>",
+          "title": "样品也可能干扰检测",
+          "type": "svg"
+        },
+        {
+          "markdown": "在缺少目标反应的条件下也出现信号变化，提示化合物可能直接干扰测量。保持溶剂和其余背景可比。\n\n重复同一种检测能确认重复性。换用原理不同的检测，可检验两种测量是否受到同一类干扰。",
+          "source_ids": [
+            "Cell",
+            "MOA"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**例子**　若分子降低荧光而直接测产品量的结果稳定，优先检查光学或报告体系的干扰。",
+          "source_ids": [
+            "Cell",
+            "MOA"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**表型与机制之间需要额外的桥**",
+          "source_ids": [
+            "Stokes"
+          ],
+          "type": "prose"
+        },
+        {
+          "alt": "表型与机制之间需要额外的桥。直接观察 / 可替代解释 / 区分性证据",
+          "caption": "图 3　表型与机制之间需要额外的桥。各栏并列，用来比较不同含义。",
+          "source_ids": [
+            "Stokes"
+          ],
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 600 101\" width=\"600\" height=\"101\" role=\"img\" aria-label=\"表型与机制之间需要额外的桥。直接观察 / 可替代解释 / 区分性证据\"><title>表型与机制之间需要额外的桥</title><g font-family=\"'Microsoft YaHei', 'PingFang SC', sans-serif\"><rect x=\"11\" y=\"20\" width=\"185.33333333333334\" height=\"61\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"103.66666666666667\" y=\"59\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">直接观察</text><rect x=\"204.33333333333334\" y=\"20\" width=\"185.33333333333334\" height=\"61\" rx=\"10\" fill=\"#E2EBF1\"/><text x=\"297\" y=\"59\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">可替代解释</text><rect x=\"397.6666666666667\" y=\"20\" width=\"185.33333333333334\" height=\"61\" rx=\"10\" fill=\"#F6EAD9\"/><text x=\"490.33333333333337\" y=\"59\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">区分性证据</text></g></svg>",
+          "title": "表型与机制之间需要额外的桥",
+          "type": "svg"
+        },
+        {
+          "markdown": "生长、形态和细胞活力是可观察表型。多个不同过程都可能改变它们，表型筛选可以在具体蛋白尚未确定时进行。\n\n积累机制证据时，比较多种读数的一致性，并找能区分最主要替代解释的观测。",
+          "source_ids": [
+            "Stokes"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**例子**　Halicin 论文图 2 的任务是预测生长抑制。要判断由哪个分子靶点介导，还需要与靶点有关的独立证据。",
+          "source_ids": [
+            "Stokes"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**先自己判断**　同一荧光法重复三次都下降，可直接排除光学干扰吗？",
+          "tone": "tip",
+          "type": "callout"
+        },
+        {
+          "collapsed": true,
+          "markdown": "三次都可能受到同一因素干扰。可做无目标反应的匹配背景，或改用读出原理不同的复核。",
+          "source_ids": [
+            "Cell",
+            "MOA",
+            "AGM",
+            "Stokes"
+          ],
+          "type": "prose"
+        },
+        {
+          "check_ids": [
+            "U3-Q3",
+            "U3-Q5"
+          ],
+          "expected": "三栏复核单，含直接观察、替代解释、区分方式。",
+          "steps": [
+            "取假想观察“细胞代谢读数下降 50%”，列出两个可能原因。",
+            "为检测干扰和细胞数量变化各选一种检查。",
+            "写出什么观测结果会使你改变原解释。"
+          ],
+          "title": "写一份读数复核单",
+          "type": "lab"
+        }
+      ],
+      "bloom": [
+        "understand",
+        "apply",
+        "evaluate"
+      ],
+      "estimated_minutes": 30,
+      "id": "U3",
+      "objectives": [
+        "判断读数直接测量的对象",
+        "识别检测干扰和替代解释",
+        "设计使用不同原理的复核"
+      ],
+      "practice": {
+        "apply": [
+          {
+            "answer": [
+              "B"
+            ],
+            "bloom": "apply",
+            "difficulty": "apply",
+            "explanation": "目标反应之外仍存在信号来源。",
+            "id": "U3-Q3",
+            "options": [
+              {
+                "key": "A",
+                "text": "已确定唯一靶点"
+              },
+              {
+                "key": "B",
+                "text": "候选可能干扰测量体系"
+              },
+              {
+                "key": "C",
+                "text": "药物一定安全"
+              }
+            ],
+            "source_ids": [
+              "Cell",
+              "MOA",
+              "AGM",
+              "Stokes"
+            ],
+            "stem": "无目标蛋白时也发生信号下降，提示什么？",
+            "type": "single_choice"
+          },
+          {
+            "answer": [
+              "C"
+            ],
+            "bloom": "apply",
+            "difficulty": "apply",
+            "explanation": "筛选标签来自具体表型。",
+            "id": "U3-Q4",
+            "options": [
+              {
+                "key": "A",
+                "text": "已找出作用靶点"
+              },
+              {
+                "key": "B",
+                "text": "人体有效"
+              },
+              {
+                "key": "C",
+                "text": "符合该实验的生长抑制标准"
+              }
+            ],
+            "source_ids": [
+              "Cell",
+              "MOA",
+              "AGM",
+              "Stokes"
+            ],
+            "stem": "Halicin 图 2 中的阳性直接指什么？",
+            "type": "single_choice"
+          }
+        ],
+        "basic": [
+          {
+            "answer": [
+              "C"
+            ],
+            "bloom": "understand",
+            "difficulty": "basic",
+            "explanation": "机制与疗效比仪器观察多了推断环节。",
+            "id": "U3-Q1",
+            "options": [
+              {
+                "key": "A",
+                "text": "某蛋白一定被抑制"
+              },
+              {
+                "key": "B",
+                "text": "候选可治疗患者"
+              },
+              {
+                "key": "C",
+                "text": "样品组荧光强度下降"
+              }
+            ],
+            "source_ids": [
+              "Cell",
+              "MOA",
+              "AGM",
+              "Stokes"
+            ],
+            "stem": "哪项是最直接的仪器观察？",
+            "type": "single_choice"
+          },
+          {
+            "answer": [
+              "A"
+            ],
+            "bloom": "remember",
+            "difficulty": "basic",
+            "explanation": "不同测量机制可排查共用的检测误差。",
+            "id": "U3-Q2",
+            "options": [
+              {
+                "key": "A",
+                "text": "用不同原理直接定量产物"
+              },
+              {
+                "key": "B",
+                "text": "同法再测一次"
+              },
+              {
+                "key": "C",
+                "text": "换颜色画同一图"
+              }
+            ],
+            "source_ids": [
+              "Cell",
+              "MOA",
+              "AGM",
+              "Stokes"
+            ],
+            "stem": "看图，哪个实验对光学干扰更独立？",
+            "type": "single_choice"
+          }
+        ],
+        "challenge": [
+          {
+            "answer": [],
+            "bloom": "evaluate",
+            "difficulty": "challenge",
+            "explanation": "两者互补。",
+            "id": "U3-Q5",
+            "reference_answer": "前者估计同测定的稳定性，后者检查结论能否跨检测原理成立。",
+            "rubric": [
+              "重复性",
+              "独立测量原理"
+            ],
+            "source_ids": [
+              "Cell",
+              "MOA",
+              "AGM",
+              "Stokes"
+            ],
+            "stem": "说明“重复”与“换一种读数”各能解决什么。",
+            "type": "short_answer"
+          },
+          {
+            "answer": [],
+            "bloom": "analyze",
+            "difficulty": "challenge",
+            "explanation": "同向变化不足以建立单一因果机制。",
+            "id": "U3-Q6",
+            "reference_answer": "独立测目标产物并加同溶剂对照，或检测对无关体系与普通细胞的影响。",
+            "rubric": [
+              "说明替代解释",
+              "给出有区分度的读数"
+            ],
+            "source_ids": [
+              "Cell",
+              "MOA",
+              "AGM",
+              "Stokes"
+            ],
+            "stem": "若目标反应和细胞活力都下降，设计一个能区分解释的检查。",
+            "type": "short_answer"
+          }
+        ]
+      },
+      "prerequisites": [
+        "U2"
+      ],
+      "source_ids": [
+        "Cell",
+        "MOA",
+        "AGM",
+        "Stokes"
+      ],
+      "source_refs": [],
+      "title": "从实验信号到机制证据"
+    }
+  ],
+  "version": 1
+}

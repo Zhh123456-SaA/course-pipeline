@@ -1,0 +1,1409 @@
+{
+  "assessment": {
+    "pass_threshold": 0.6,
+    "policy": "建议参考线为 60%，所有单元均可学习。简答题依要点评阅；学习清单以能独立完成作品为准。"
+  },
+  "course": {
+    "audience": "有有机化学基础、生物基础薄弱，希望参与小分子药物发现课题的本科生。",
+    "coverage": "按“读原图和更正、追溯样品记录、提出下一轮决策”的顺序模拟一次从文献到组会的交接。",
+    "decisions": [
+      {
+        "choice": "3 个可分别完成的单元",
+        "field": "units",
+        "why": "从原文图和实验表出发，用研究中真实交接的工件练习表达和带教协作。"
+      },
+      {
+        "choice": "入组基础",
+        "field": "scope",
+        "why": "每单元配一次可在电脑或纸上独立完成的练习，留下一份可复核的成果。"
+      }
+    ],
+    "description": "以 Halicin 图 2 为起点，把一项论文结论核查成自己的图表，再练习按课题组分工记录样品、向带教汇报和提出下一轮问题。 结课成果为一页组会报告和一份可复核的记录，向带教提出一个可在一周内完成的小任务。",
+    "estimated_minutes": 100,
+    "language": "zh-CN",
+    "learning_architecture": {
+      "primary": "Backward Design",
+      "source_ids": [
+        "Design"
+      ],
+      "supporting": [
+        "Bloom"
+      ],
+      "why": "交一页组会报告和一份可复核的记录，向带教提出一个可在一周内完成的小任务。 先规定这个成果，再用示意、算例和三档练习逐步准备。"
+    },
+    "level": "intro",
+    "prerequisites": [
+      "可以先旁听本课。完整练习建议学过 03，会用 Excel 或 04 的 Python 方法整理表格。"
+    ],
+    "subject": "AIDD 小分子药物发现",
+    "title": "AIDD 06 从论文走进课题组"
+  },
+  "created_at": "2026-11-16T00:00:00+08:00",
+  "diagnostic": {
+    "items": [
+      {
+        "answer": [
+          "A"
+        ],
+        "bloom": "remember",
+        "difficulty": "basic",
+        "explanation": "样本纳入与实验定义常见于图注、方法和补充材料。",
+        "id": "D1",
+        "options": [
+          {
+            "key": "A",
+            "text": "原图、图注与相应补充表"
+          },
+          {
+            "key": "B",
+            "text": "新闻标题"
+          },
+          {
+            "key": "C",
+            "text": "摘要的最后一句"
+          }
+        ],
+        "source_ids": [
+          "Stokes",
+          "Err",
+          "Zot",
+          "Files",
+          "Git"
+        ],
+        "stem": "核实一篇论文中图的分母，先打开哪项？",
+        "type": "single_choice"
+      },
+      {
+        "answer": [
+          "B"
+        ],
+        "bloom": "understand",
+        "difficulty": "basic",
+        "explanation": "筛选产出要能同真实候选和可测问题对接。",
+        "id": "D2",
+        "options": [
+          {
+            "key": "A",
+            "text": "如何换发表头像"
+          },
+          {
+            "key": "B",
+            "text": "哪些可获得、用什么实测验证"
+          },
+          {
+            "key": "C",
+            "text": "如何直接填写临床剂量"
+          }
+        ],
+        "source_ids": [
+          "Stokes",
+          "Err",
+          "Zot",
+          "Files",
+          "Git"
+        ],
+        "stem": "一次筛出 10 个有希望的分子，下一步优先弄清什么？",
+        "type": "single_choice"
+      },
+      {
+        "answer": [
+          "40%",
+          "40％",
+          "0.4",
+          "40"
+        ],
+        "bloom": "apply",
+        "difficulty": "apply",
+        "explanation": "分母为实测的 5 个。",
+        "id": "D3",
+        "source_ids": [
+          "Stokes",
+          "Err",
+          "Zot",
+          "Files",
+          "Git"
+        ],
+        "stem": "5 个入选候选中实测命中 2 个，命中率为多少？",
+        "type": "fill_blank"
+      },
+      {
+        "answer": [
+          "A"
+        ],
+        "bloom": "understand",
+        "difficulty": "basic",
+        "explanation": "可追溯性依赖稳定标识与处理步骤。",
+        "id": "D4",
+        "options": [
+          {
+            "key": "A",
+            "text": "样品号、原文件位置和处理版本"
+          },
+          {
+            "key": "B",
+            "text": "图像背景色"
+          },
+          {
+            "key": "C",
+            "text": "最后修改者的昵称"
+          }
+        ],
+        "source_ids": [
+          "Stokes",
+          "Err",
+          "Zot",
+          "Files",
+          "Git"
+        ],
+        "stem": "同伴应能沿什么信息追到你的原始结果？",
+        "type": "single_choice"
+      },
+      {
+        "answer": [],
+        "bloom": "analyze",
+        "difficulty": "challenge",
+        "explanation": "预测与测量需要明确区分。",
+        "id": "D5",
+        "reference_answer": "模型在指定任务中将该分子排在前列，建议按预设读数实测。",
+        "rubric": [
+          "限定排序结果",
+          "给出实验问题"
+        ],
+        "source_ids": [
+          "Stokes",
+          "Err",
+          "Zot",
+          "Files",
+          "Git"
+        ],
+        "stem": "你只有模型分数时，怎样写一句组会结论？",
+        "type": "short_answer"
+      }
+    ]
+  },
+  "format": "coursepack",
+  "generator": {
+    "model": "GPT-6（本次所选主模型；未提供更细的型号标识）",
+    "prompt_version": "coursepack-v1",
+    "search_used": true,
+    "tool": "Codex"
+  },
+  "path": {
+    "conflicts": [],
+    "edges": [
+      {
+        "from": "U1",
+        "reason": "先把论文观察落实到原始行，才能学会为同伴保留类似证据。",
+        "source_ids": [
+          "Stokes",
+          "Files"
+        ],
+        "to": "U2"
+      },
+      {
+        "from": "U2",
+        "reason": "可追溯的样品或数据记录为组会图和下一步决策提供依据。",
+        "source_ids": [
+          "Files",
+          "Stokes"
+        ],
+        "to": "U3"
+      }
+    ],
+    "sequence": [
+      "U1",
+      "U2",
+      "U3"
+    ]
+  },
+  "sources": [
+    {
+      "accessed_at": "2026-11-16",
+      "id": "Stokes",
+      "language": "en",
+      "publisher": "Cell / MIT CSAIL",
+      "title": "Stokes 等 · A Deep Learning Approach to Antibiotic Discovery（图 2、5，作者原文）",
+      "type": "reference",
+      "url": "https://people.csail.mit.edu/tommi/papers/Stokes_etal_Cell2020.pdf",
+      "used_for": [
+        "实测命中数、候选选择和不同证据层次"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "Err",
+      "language": "en",
+      "publisher": "Cell / PubMed",
+      "title": "Stokes 等 · 同文正式更正（2020 年 4 月）",
+      "type": "reference",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/32302574/",
+      "used_for": [
+        "核对已有分子与既往筛选记录"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "Zot",
+      "language": "en",
+      "publisher": "Corporation for Digital Scholarship / Zotero",
+      "title": "Zotero · Quick Start Guide",
+      "type": "official_docs",
+      "url": "https://www.zotero.org/support/quick_start_guide",
+      "used_for": [
+        "文献身份、笔记、附件与可回查位置"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "DataCN",
+      "language": "zh",
+      "publisher": "中国科学院大学",
+      "title": "科学数据管理与利用课程大纲",
+      "type": "university_syllabus",
+      "url": "https://jwba.ucas.ac.cn/sc/course/courseplan/314057",
+      "used_for": [
+        "数据获取、质量控制、描述和保存"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "Files",
+      "language": "en",
+      "publisher": "Data Carpentry",
+      "title": "File Organization",
+      "type": "oer",
+      "url": "https://datacarpentry.github.io/rr-organization1/",
+      "used_for": [
+        "为协作者组织原始材料和分析结果"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "ErrText",
+      "language": "en",
+      "publisher": "Cell（教学站托管的期刊 PDF）",
+      "title": "Halicin 原论文及正式更正全文（含第 9 项，PDF 末尾）",
+      "type": "reference",
+      "url": "https://bioinformatica-iib.github.io/quimioinformatica/practicos/TP05/material/Stokes%282020%29.pdf",
+      "used_for": [
+        "定位已公开的既往筛选记录"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "Git",
+      "language": "en",
+      "publisher": "Software Carpentry",
+      "title": "Version Control with Git",
+      "type": "oer",
+      "url": "https://swcarpentry.github.io/git-novice/",
+      "used_for": [
+        "记录变化、版本与协作"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "ChEMBL",
+      "language": "en",
+      "publisher": "EMBL-EBI Training",
+      "title": "ChEMBL · Quick tour",
+      "type": "mooc",
+      "url": "https://www.ebi.ac.uk/training/online/courses/chembl-quick-tour/",
+      "used_for": [
+        "从化合物、靶点、assay 回到活性记录"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "AGM",
+      "language": "en",
+      "publisher": "NCATS / NCBI Bookshelf",
+      "title": "Assay Guidance Manual · Basics of Enzymatic Assays for HTS（含图 7）",
+      "type": "official_docs",
+      "url": "https://www.ncbi.nlm.nih.gov/sites/books/NBK92007/",
+      "used_for": [
+        "初速、对照、浓度–效应与 IC50"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "NMR",
+      "language": "en",
+      "publisher": "OpenStax",
+      "title": "Organic Chemistry §13.1 · Nuclear Magnetic Resonance Spectroscopy",
+      "type": "textbook",
+      "url": "https://openstax.org/books/organic-chemistry/pages/13-1-nuclear-magnetic-resonance-spectroscopy",
+      "used_for": [
+        "核磁信号与分子中核的环境"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "MS",
+      "language": "en",
+      "publisher": "OpenStax",
+      "title": "Organic Chemistry §12.1 · Mass Spectrometry of Small Molecules",
+      "type": "textbook",
+      "url": "https://openstax.org/books/organic-chemistry/pages/12-1-mass-spectrometry-of-small-molecules-magnetic-sector-instruments",
+      "used_for": [
+        "样品身份的证据类型"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "Design",
+      "language": "en",
+      "publisher": "Carnegie Mellon University Eberly Center",
+      "title": "Learning Objectives · Aligning objectives, assessments and instruction",
+      "type": "official_docs",
+      "url": "https://www.cmu.edu/teaching/designteach/design/learningobjectives.html",
+      "used_for": [
+        "先规定交付物，再设计练习和评估"
+      ]
+    }
+  ],
+  "units": [
+    {
+      "blocks": [
+        {
+          "markdown": "如果师兄问“这个模型到底帮忙做了什么决定”，你可以带着一个分母和一行原始记录回答。",
+          "type": "prose"
+        },
+        {
+          "markdown": "**先把结论写成可寻找的数据**",
+          "source_ids": [
+            "Stokes"
+          ],
+          "type": "prose"
+        },
+        {
+          "alt": "先把结论写成可寻找的数据。图 2C 排序 → 图 2D、F 实测 → S2B 原表",
+          "caption": "图 1　先把结论写成可寻找的数据。箭头表示本节所述过程的顺序。",
+          "source_ids": [
+            "Stokes"
+          ],
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 600 92\" width=\"600\" height=\"92\" role=\"img\" aria-label=\"先把结论写成可寻找的数据。图 2C 排序 → 图 2D、F 实测 → S2B 原表\"><title>先把结论写成可寻找的数据</title><g font-family=\"'Microsoft YaHei', 'PingFang SC', sans-serif\"><rect x=\"10\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"93\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">图 2C 排序</text><path d=\"M181 46h28m-9 -7 9 7-9 7\" fill=\"none\" stroke=\"#006B64\" stroke-width=\"3\"/><rect x=\"215\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#DDE9EF\"/><text x=\"298\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">图 2D、F 实测</text><path d=\"M386 46h28m-9 -7 9 7-9 7\" fill=\"none\" stroke=\"#006B64\" stroke-width=\"3\"/><rect x=\"420\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"503\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">S2B 原表</text></g></svg>",
+          "title": "先把结论写成可寻找的数据",
+          "type": "svg"
+        },
+        {
+          "markdown": "模型根据结构给分，作者再从另一分子库选出高、低分候选。每一步都有不同对象；记下哪些候选真的被测。\n\n图 2D/F 的纵轴为实际生长读数。结合图注，本次验证采用 OD₆₀₀ < 0.2 判命中，较低读数表示抑制达到该标准。",
+          "source_ids": [
+            "Stokes"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**例子**　本地补充表 S2B 的 D 列为 Pred_Score，E 列名为 Mean_Inhibition。E 列的方向要回到原图核对，不能从英文列名猜。",
+          "source_ids": [
+            "Stokes"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**分母决定你能说多远**",
+          "source_ids": [
+            "Stokes"
+          ],
+          "type": "prose"
+        },
+        {
+          "alt": "高分实测组 51/99，约 51.5%；低分实测组 2/63，约 3.2%。",
+          "caption": "图 2　分母决定你能说多远。条长为各自实测组的命中比例，两组按模型排名挑选。数据取自原文图 2D、F。",
+          "source_ids": [
+            "Stokes"
+          ],
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 600 183\" width=\"600\" height=\"183\" role=\"img\" aria-label=\"高分实测组 51/99，约 51.5%；低分实测组 2/63，约 3.2%。\"><title>分母决定你能说多远</title><g font-family=\"'Microsoft YaHei', 'PingFang SC', sans-serif\"><text x=\"115\" y=\"31\" font-size=\"18\" fill=\"#153344\" text-anchor=\"middle\">实测候选</text><text x=\"358\" y=\"31\" font-size=\"18\" fill=\"#153344\" text-anchor=\"middle\">各组命中比例</text><text x=\"109\" y=\"71\" font-size=\"19\" fill=\"#153344\" text-anchor=\"middle\">高分 51/99</text><rect x=\"215\" y=\"54\" width=\"320\" height=\"20\" rx=\"3\" fill=\"#DEE8E6\"/><rect x=\"215\" y=\"54\" width=\"164.8\" height=\"20\" rx=\"3\" fill=\"#006B64\"/><text x=\"553\" y=\"71\" font-size=\"16\" fill=\"#153344\" text-anchor=\"middle\">51.5%</text><text x=\"109\" y=\"123\" font-size=\"19\" fill=\"#153344\" text-anchor=\"middle\">低分 2/63</text><rect x=\"215\" y=\"106\" width=\"320\" height=\"20\" rx=\"3\" fill=\"#DEE8E6\"/><rect x=\"215\" y=\"106\" width=\"10.24\" height=\"20\" rx=\"3\" fill=\"#92501F\"/><text x=\"553\" y=\"123\" font-size=\"16\" fill=\"#153344\" text-anchor=\"middle\">3.2%</text><text x=\"307\" y=\"164\" font-size=\"16\" fill=\"#415868\" text-anchor=\"middle\">比例的分母分别为 99 和 63</text></g></svg>",
+          "title": "分母决定你能说多远",
+          "type": "svg"
+        },
+        {
+          "markdown": "高分实测批中 51/99 命中，低分实测批中 2/63 命中。这表示本次按排序挑出的两批命中比例不同。\n\n低分组并非从整库随机抽样。大部分中间名次缺少实测标签，不能据此推算全库准确率或召回率。",
+          "source_ids": [
+            "Stokes"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**例子**　S2B 第 3 行 cefmenoxime 的读数约 0.045，第 8 行 cefminox 约 0.730；两者模型分数都高于 0.9，仅前者过该实验阈值。",
+          "source_ids": [
+            "Stokes"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**核对分子的历史，再给出自己的判断**",
+          "source_ids": [
+            "Err",
+            "ErrText",
+            "Zot"
+          ],
+          "type": "prose"
+        },
+        {
+          "alt": "核对分子的历史，再给出自己的判断。已有 SU3327 → 计算优选 → 后续药学验证",
+          "caption": "图 3　核对分子的历史，再给出自己的判断。箭头表示本节所述过程的顺序。",
+          "source_ids": [
+            "Err",
+            "ErrText",
+            "Zot"
+          ],
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 600 92\" width=\"600\" height=\"92\" role=\"img\" aria-label=\"核对分子的历史，再给出自己的判断。已有 SU3327 → 计算优选 → 后续药学验证\"><title>核对分子的历史，再给出自己的判断</title><g font-family=\"'Microsoft YaHei', 'PingFang SC', sans-serif\"><rect x=\"10\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"93\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">已有 SU3327</text><path d=\"M181 46h28m-9 -7 9 7-9 7\" fill=\"none\" stroke=\"#006B64\" stroke-width=\"3\"/><rect x=\"215\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#DDE9EF\"/><text x=\"298\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">计算优选</text><path d=\"M386 46h28m-9 -7 9 7-9 7\" fill=\"none\" stroke=\"#006B64\" stroke-width=\"3\"/><rect x=\"420\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"503\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">后续药学验证</text></g></svg>",
+          "title": "核对分子的历史，再给出自己的判断",
+          "type": "svg"
+        },
+        {
+          "markdown": "作者将已有分子 SU3327 称为 Halicin。正式更正提到先前公共筛选中已有其抑制结核分枝杆菌生长的记录。\n\n组会可分别写“作者测到什么”“我认为这支持什么”“还缺什么证据”。同一数据不会自动回答机理或人体疗效。",
+          "source_ids": [
+            "Err",
+            "ErrText",
+            "Zot"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**例子**　可用自己的话说，排序帮助优先挑选值得验证的分子。新分子创造、首次抗菌线索和临床效果都需要各自的证据。",
+          "source_ids": [
+            "Err",
+            "ErrText",
+            "Zot"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**先自己判断**　51/99 能读成模型对全库的准确率吗？",
+          "tone": "tip",
+          "type": "callout"
+        },
+        {
+          "collapsed": true,
+          "markdown": "分母只含经挑选并实测的 99 个高分候选。其余分子的真实标签并不完整。",
+          "source_ids": [
+            "Stokes",
+            "Err",
+            "Zot",
+            "DataCN",
+            "Files",
+            "ErrText"
+          ],
+          "type": "prose"
+        },
+        {
+          "headers": [
+            "S2B 行号",
+            "化合物",
+            "D 列模型分数",
+            "E 列实验读数"
+          ],
+          "rows": [
+            [
+              "3",
+              "cefmenoxime",
+              "0.96720",
+              "0.04505"
+            ],
+            [
+              "8",
+              "cefminox",
+              "0.93101",
+              "0.73040"
+            ]
+          ],
+          "source_ids": [
+            "Stokes"
+          ],
+          "type": "table"
+        },
+        {
+          "check_ids": [
+            "U1-Q3",
+            "U1-Q5"
+          ],
+          "expected": "两条原始记录、两个比例和一个有边界的结论。",
+          "steps": [
+            "本机用 Excel 打开 论文配套的 Table S2 工作簿，选 S2B。先根据原文图 2D 写下命中标准，再读 D、E 列。",
+            "把第 3、8 行的化合物名、分数、实测读数抄成两行，独立判断是否达到图注阈值。",
+            "计算 51/99 和 2/63，写一句有分母的结论，另写一个未回答的问题。"
+          ],
+          "title": "独立复查 S2B 的两行",
+          "type": "lab"
+        }
+      ],
+      "bloom": [
+        "understand",
+        "apply",
+        "evaluate"
+      ],
+      "estimated_minutes": 35,
+      "id": "U1",
+      "objectives": [
+        "从图注找到真实分子、分母和终点",
+        "在 S2B 中比较预测分数与实验读数",
+        "核对更正并限定论文结论"
+      ],
+      "practice": {
+        "apply": [
+          {
+            "answer": [
+              "C"
+            ],
+            "bloom": "apply",
+            "difficulty": "apply",
+            "explanation": "0.045 小于 0.2，0.730 大于 0.2。",
+            "id": "U1-Q3",
+            "options": [
+              {
+                "key": "A",
+                "text": "第 8 行"
+              },
+              {
+                "key": "B",
+                "text": "两行都达到"
+              },
+              {
+                "key": "C",
+                "text": "第 3 行"
+              }
+            ],
+            "source_ids": [
+              "Stokes",
+              "Err",
+              "Zot",
+              "DataCN",
+              "Files",
+              "ErrText"
+            ],
+            "stem": "S2B 中第 3、8 行，哪行达到这一实验的阈值？",
+            "type": "single_choice"
+          },
+          {
+            "answer": [
+              "3.2%",
+              "3.2％",
+              "3.2"
+            ],
+            "bloom": "apply",
+            "difficulty": "apply",
+            "explanation": "2÷63 约等于 0.03175。",
+            "id": "U1-Q4",
+            "source_ids": [
+              "Stokes",
+              "Err",
+              "Zot",
+              "DataCN",
+              "Files",
+              "ErrText"
+            ],
+            "stem": "低分实测组 2/63 的命中率约是多少？写保留一位小数的百分数。",
+            "type": "fill_blank"
+          }
+        ],
+        "basic": [
+          {
+            "answer": [
+              "A"
+            ],
+            "bloom": "remember",
+            "difficulty": "basic",
+            "explanation": "生长读数出自实验。",
+            "id": "U1-Q1",
+            "options": [
+              {
+                "key": "A",
+                "text": "图 2D/F 与对应实测列"
+              },
+              {
+                "key": "B",
+                "text": "模型排序分数"
+              },
+              {
+                "key": "C",
+                "text": "SMILES 长度"
+              }
+            ],
+            "source_ids": [
+              "Stokes",
+              "Err",
+              "Zot",
+              "DataCN",
+              "Files",
+              "ErrText"
+            ],
+            "stem": "看图，哪个环节给出实际生长读数？",
+            "type": "single_choice"
+          },
+          {
+            "answer": [
+              "99"
+            ],
+            "bloom": "understand",
+            "difficulty": "basic",
+            "explanation": "图 2D 中有 99 个实测高分候选。",
+            "id": "U1-Q2",
+            "source_ids": [
+              "Stokes",
+              "Err",
+              "Zot",
+              "DataCN",
+              "Files",
+              "ErrText"
+            ],
+            "stem": "高分实测组的分母是多少？",
+            "type": "fill_blank"
+          }
+        ],
+        "challenge": [
+          {
+            "answer": [],
+            "bloom": "analyze",
+            "difficulty": "challenge",
+            "explanation": "分子历史有助于准确界定研究创新点。",
+            "id": "U1-Q5",
+            "reference_answer": "研究利用排序优选已有分子并进一步实验验证；此前已有公开活动筛选记录。",
+            "rubric": [
+              "说明是已有分子",
+              "写出优选与验证"
+            ],
+            "source_ids": [
+              "Stokes",
+              "Err",
+              "Zot",
+              "DataCN",
+              "Files",
+              "ErrText"
+            ],
+            "stem": "读完更正，如何向同伴介绍这项贡献？",
+            "type": "short_answer"
+          },
+          {
+            "answer": [],
+            "bloom": "evaluate",
+            "difficulty": "challenge",
+            "explanation": "样本分母和证据层级分别限制结论。",
+            "id": "U1-Q6",
+            "reference_answer": "前者缺少全库实测标签，后者缺少人体研究；说明所选表述对应的缺口即可。",
+            "rubric": [
+              "指出被扩大到的总体或层级",
+              "说明缺失证据"
+            ],
+            "source_ids": [
+              "Stokes",
+              "Err",
+              "Zot",
+              "DataCN",
+              "Files",
+              "ErrText"
+            ],
+            "stem": "挑一个表述并说明为什么数据撑不住：“整体准确率 51.5%”或“已有人体疗效”。",
+            "type": "short_answer"
+          }
+        ]
+      },
+      "prerequisites": [],
+      "source_ids": [
+        "Stokes",
+        "Err",
+        "Zot",
+        "DataCN",
+        "Files",
+        "ErrText"
+      ],
+      "source_refs": [],
+      "title": "用 Halicin 原图核查一个结论"
+    },
+    {
+      "blocks": [
+        {
+          "markdown": "有两支小瓶标签都写着 A。假如活性结果回来了，你的伙伴怎样知道测的是哪一支？",
+          "type": "prose"
+        },
+        {
+          "markdown": "**每个人交接的是可追踪的对象**",
+          "source_ids": [
+            "ChEMBL",
+            "NMR",
+            "MS"
+          ],
+          "type": "prose"
+        },
+        {
+          "alt": "每个人交接的是可追踪的对象。计算候选 → 药化样品 → 药理读数",
+          "caption": "图 1　每个人交接的是可追踪的对象。箭头表示本节所述过程的顺序。",
+          "source_ids": [
+            "ChEMBL",
+            "NMR",
+            "MS"
+          ],
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 600 92\" width=\"600\" height=\"92\" role=\"img\" aria-label=\"每个人交接的是可追踪的对象。计算候选 → 药化样品 → 药理读数\"><title>每个人交接的是可追踪的对象</title><g font-family=\"'Microsoft YaHei', 'PingFang SC', sans-serif\"><rect x=\"10\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"93\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">计算候选</text><path d=\"M181 46h28m-9 -7 9 7-9 7\" fill=\"none\" stroke=\"#006B64\" stroke-width=\"3\"/><rect x=\"215\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#DDE9EF\"/><text x=\"298\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">药化样品</text><path d=\"M386 46h28m-9 -7 9 7-9 7\" fill=\"none\" stroke=\"#006B64\" stroke-width=\"3\"/><rect x=\"420\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"503\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">药理读数</text></g></svg>",
+          "title": "每个人交接的是可追踪的对象",
+          "type": "svg"
+        },
+        {
+          "markdown": "计算组给出结构、排序及选择理由。药化组购买或合成，记录结构、批次、身份与纯度证据。药理组用样品 ID 关联测定、条件和结果。\n\n入组时跟带教核对培训、样品标签和记录位置。上手前确认单位、设备和本组操作规范，先完成分工内的小任务。",
+          "source_ids": [
+            "ChEMBL",
+            "NMR",
+            "MS"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**例子**　两批同一结构可分别记为 A-01 与 A-02。核磁或质谱支持身份判断，色谱可提供纯度线索；记录原报告路径和方法。",
+          "source_ids": [
+            "ChEMBL",
+            "NMR",
+            "MS"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**单位换算也要有审计线索**",
+          "source_ids": [
+            "AGM"
+          ],
+          "type": "prose"
+        },
+        {
+          "alt": "单位换算也要有审计线索。原液浓度 × 所取体积 → 溶质的量 → 最终浓度",
+          "caption": "图 2　单位换算也要有审计线索。箭头表示本节所述过程的顺序。",
+          "source_ids": [
+            "AGM"
+          ],
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 600 167\" width=\"600\" height=\"167\" role=\"img\" aria-label=\"单位换算也要有审计线索。原液浓度 × 所取体积 → 溶质的量 → 最终浓度\"><title>单位换算也要有审计线索</title><g font-family=\"'Microsoft YaHei', 'PingFang SC', sans-serif\"><rect x=\"17\" y=\"10\" width=\"563\" height=\"42\" rx=\"10\" fill=\"#E1F0EB\"/><rect x=\"17\" y=\"10\" width=\"7\" height=\"42\" rx=\"3\" fill=\"#006B64\"/><text x=\"299\" y=\"39\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">原液浓度 × 所取体积</text><path d=\"m294 55 5 4 5-4\" fill=\"none\" stroke=\"#006B64\" stroke-width=\"2\"/><rect x=\"17\" y=\"59\" width=\"563\" height=\"42\" rx=\"10\" fill=\"#E2EBF1\"/><rect x=\"17\" y=\"59\" width=\"7\" height=\"42\" rx=\"3\" fill=\"#407795\"/><text x=\"299\" y=\"88\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">溶质的量</text><path d=\"m294 104 5 4 5-4\" fill=\"none\" stroke=\"#006B64\" stroke-width=\"2\"/><rect x=\"17\" y=\"108\" width=\"563\" height=\"42\" rx=\"10\" fill=\"#F6EAD9\"/><rect x=\"17\" y=\"108\" width=\"7\" height=\"42\" rx=\"3\" fill=\"#92501F\"/><text x=\"299\" y=\"137\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">最终浓度</text></g></svg>",
+          "title": "单位换算也要有审计线索",
+          "type": "svg"
+        },
+        {
+          "markdown": "简单稀释且溶质守恒时，C₁V₁＝C₂V₂。区分最终总体积与加入的溶剂体积，用同一套单位计算。\n\n对着带教的记录核查样品来源、批次、日期、操作者和稀释步骤。课堂只用无生物活性的教学示例作纸上换算。",
+          "source_ids": [
+            "AGM"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**例子**　若 2 mmol/L 的有色示踪溶液取 1 mL 并定容到 10 mL，终浓度为 0.2 mmol/L。终体积已经包括原来取的 1 mL。",
+          "source_ids": [
+            "AGM"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**结论要能追到原始文件**",
+          "source_ids": [
+            "DataCN",
+            "Files",
+            "Git"
+          ],
+          "type": "prose"
+        },
+        {
+          "alt": "结论要能追到原始文件。原始文件 → 处理表与版本 → 图和结论",
+          "caption": "图 3　结论要能追到原始文件。箭头表示本节所述过程的顺序。",
+          "source_ids": [
+            "DataCN",
+            "Files",
+            "Git"
+          ],
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 600 92\" width=\"600\" height=\"92\" role=\"img\" aria-label=\"结论要能追到原始文件。原始文件 → 处理表与版本 → 图和结论\"><title>结论要能追到原始文件</title><g font-family=\"'Microsoft YaHei', 'PingFang SC', sans-serif\"><rect x=\"10\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"93\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">原始文件</text><path d=\"M181 46h28m-9 -7 9 7-9 7\" fill=\"none\" stroke=\"#006B64\" stroke-width=\"3\"/><rect x=\"215\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#DDE9EF\"/><text x=\"298\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">处理表与版本</text><path d=\"M386 46h28m-9 -7 9 7-9 7\" fill=\"none\" stroke=\"#006B64\" stroke-width=\"3\"/><rect x=\"420\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"503\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">图和结论</text></g></svg>",
+          "title": "结论要能追到原始文件",
+          "type": "svg"
+        },
+        {
+          "markdown": "仪器导出、清洗与图表分开保存。给每个处理步骤记输入、筛选规则、原因、输出和版本，留下失败与异常记录。\n\n发给同伴的交接说明应含打开顺序、定位方式和仍未解决的问题。涉及组内数据时按课题组约定的共享范围处理。",
+          "source_ids": [
+            "DataCN",
+            "Files",
+            "Git"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**例子**　一行可写“A-01，批次 b2，测定 run3，原表第 18 行，换算 nM 后见图 1”。同伴可用这条线索从图回到源。",
+          "source_ids": [
+            "DataCN",
+            "Files",
+            "Git"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**先自己判断**　两瓶来自同一合成路线，能用一个批号把测量合并吗？",
+          "tone": "tip",
+          "type": "callout"
+        },
+        {
+          "collapsed": true,
+          "markdown": "独立批次应保留。确认身份、纯度和测定条件后，再按研究问题决定是否、怎样汇总。",
+          "source_ids": [
+            "Files",
+            "Git",
+            "DataCN",
+            "ChEMBL",
+            "AGM",
+            "NMR",
+            "MS"
+          ],
+          "type": "prose"
+        },
+        {
+          "check_ids": [
+            "U2-Q3",
+            "U2-Q5"
+          ],
+          "expected": "两条可追溯的样品记录和一次复核结果。",
+          "steps": [
+            "用教学样品 A 的两个批次，各造一条明确标为练习的记录。",
+            "记录批次、测定号、单位、原始文件、处理版本和待核查项；完成示踪溶液换算。",
+            "让同伴或隔天的自己从图号逆向找到原始行。"
+          ],
+          "title": "模拟一次从样品到图的交接",
+          "type": "lab"
+        }
+      ],
+      "bloom": [
+        "understand",
+        "apply",
+        "evaluate"
+      ],
+      "estimated_minutes": 30,
+      "id": "U2",
+      "objectives": [
+        "说清计算、药化、药理各自交付什么",
+        "用样品编号串联批次、身份、原始读数和版本",
+        "做一次浓度换算并列出需带教确认的事项"
+      ],
+      "practice": {
+        "apply": [
+          {
+            "answer": [
+              "0.2",
+              "0.20"
+            ],
+            "bloom": "apply",
+            "difficulty": "apply",
+            "explanation": "按物质的量守恒，2×1/10＝0.2。",
+            "id": "U2-Q3",
+            "source_ids": [
+              "Files",
+              "Git",
+              "DataCN",
+              "ChEMBL",
+              "AGM",
+              "NMR",
+              "MS"
+            ],
+            "stem": "2 mmol/L 溶液取 1 mL 定容到 10 mL，终浓度是多少 mmol/L？",
+            "type": "fill_blank"
+          },
+          {
+            "answer": [
+              "B"
+            ],
+            "bloom": "apply",
+            "difficulty": "apply",
+            "explanation": "应先解决身份和来源不清的问题。",
+            "id": "U2-Q4",
+            "options": [
+              {
+                "key": "A",
+                "text": "图标题的颜色"
+              },
+              {
+                "key": "B",
+                "text": "结构、样品批次、测定和原表路径"
+              },
+              {
+                "key": "C",
+                "text": "电脑的屏幕尺寸"
+              }
+            ],
+            "source_ids": [
+              "Files",
+              "Git",
+              "DataCN",
+              "ChEMBL",
+              "AGM",
+              "NMR",
+              "MS"
+            ],
+            "stem": "上游只给了化合物昵称和一张图，最想补什么？",
+            "type": "single_choice"
+          }
+        ],
+        "basic": [
+          {
+            "answer": [
+              "B"
+            ],
+            "bloom": "understand",
+            "difficulty": "basic",
+            "explanation": "同结构的样品仍可有不同纯度或处理史。",
+            "id": "U2-Q1",
+            "options": [
+              {
+                "key": "A",
+                "text": "元素周期表"
+              },
+              {
+                "key": "B",
+                "text": "批次号"
+              },
+              {
+                "key": "C",
+                "text": "课题组名称"
+              }
+            ],
+            "source_ids": [
+              "Files",
+              "Git",
+              "DataCN",
+              "ChEMBL",
+              "AGM",
+              "NMR",
+              "MS"
+            ],
+            "stem": "同一个结构的不同制备应至少分开什么？",
+            "type": "single_choice"
+          },
+          {
+            "answer": [
+              "C"
+            ],
+            "bloom": "remember",
+            "difficulty": "basic",
+            "explanation": "原文件提供回查的起点。",
+            "id": "U2-Q2",
+            "options": [
+              {
+                "key": "A",
+                "text": "消除全部系统误差"
+              },
+              {
+                "key": "B",
+                "text": "代替样品标签"
+              },
+              {
+                "key": "C",
+                "text": "使处理结果能独立复核"
+              }
+            ],
+            "source_ids": [
+              "Files",
+              "Git",
+              "DataCN",
+              "ChEMBL",
+              "AGM",
+              "NMR",
+              "MS"
+            ],
+            "stem": "看图，保留仪器原文件的目的是什么？",
+            "type": "single_choice"
+          }
+        ],
+        "challenge": [
+          {
+            "answer": [],
+            "bloom": "evaluate",
+            "difficulty": "challenge",
+            "explanation": "同伴应可从处理值推回原始记录。",
+            "id": "U2-Q5",
+            "reference_answer": "记录样品 A-01、原始 1 μM、乘以 1000 得 1000 nM、来源行与处理版本。",
+            "rubric": [
+              "保留原值和规则",
+              "有来源或版本"
+            ],
+            "source_ids": [
+              "Files",
+              "Git",
+              "DataCN",
+              "ChEMBL",
+              "AGM",
+              "NMR",
+              "MS"
+            ],
+            "stem": "写一条可复核的单位转换记录。",
+            "type": "short_answer"
+          },
+          {
+            "answer": [],
+            "bloom": "analyze",
+            "difficulty": "challenge",
+            "explanation": "带教能据此分配合适任务。",
+            "id": "U2-Q6",
+            "reference_answer": "提前说清只做已培训环节，向带教核对样品、单位和设备操作，并请其审阅原始记录。",
+            "rubric": [
+              "界定已会或待学操作",
+              "给出具体复核点"
+            ],
+            "source_ids": [
+              "Files",
+              "Git",
+              "DataCN",
+              "ChEMBL",
+              "AGM",
+              "NMR",
+              "MS"
+            ],
+            "stem": "第一次跟实验时，如何表明哪里需要带教？",
+            "type": "short_answer"
+          }
+        ]
+      },
+      "prerequisites": [
+        "U1"
+      ],
+      "source_ids": [
+        "Files",
+        "Git",
+        "DataCN",
+        "ChEMBL",
+        "AGM",
+        "NMR",
+        "MS"
+      ],
+      "source_refs": [],
+      "title": "样品、实验记录与组内交接"
+    },
+    {
+      "blocks": [
+        {
+          "markdown": "你下周将第一次组会汇报。只有三分钟和一张图，听众需要据此做一个决定。",
+          "type": "prose"
+        },
+        {
+          "markdown": "**把大目标改成小问题**",
+          "source_ids": [
+            "Stokes",
+            "Design"
+          ],
+          "type": "prose"
+        },
+        {
+          "alt": "把大目标改成小问题。研究问题 → 比较方法 → 可判定结果",
+          "caption": "图 1　把大目标改成小问题。箭头表示本节所述过程的顺序。",
+          "source_ids": [
+            "Stokes",
+            "Design"
+          ],
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 600 92\" width=\"600\" height=\"92\" role=\"img\" aria-label=\"把大目标改成小问题。研究问题 → 比较方法 → 可判定结果\"><title>把大目标改成小问题</title><g font-family=\"'Microsoft YaHei', 'PingFang SC', sans-serif\"><rect x=\"10\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"93\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">研究问题</text><path d=\"M181 46h28m-9 -7 9 7-9 7\" fill=\"none\" stroke=\"#006B64\" stroke-width=\"3\"/><rect x=\"215\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#DDE9EF\"/><text x=\"298\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">比较方法</text><path d=\"M386 46h28m-9 -7 9 7-9 7\" fill=\"none\" stroke=\"#006B64\" stroke-width=\"3\"/><rect x=\"420\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"503\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">可判定结果</text></g></svg>",
+          "title": "把大目标改成小问题",
+          "type": "svg"
+        },
+        {
+          "markdown": "把“用 AI 找药”缩成在明确对象、实验预算和终点下的比较。例如，同一分子库中，优先名单的实测命中比例如何。\n\n事先规定选样方式、参照和读数，说明哪些样本未测试。带教能据此判断方案是否可行及交付物是否明确。",
+          "source_ids": [
+            "Stokes",
+            "Design"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**例子**　可把第一周任务定为复核一张图的分母和两个异常候选，下周交原表行号、计算与剩余疑问。",
+          "source_ids": [
+            "Stokes",
+            "Design"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**让一页图承担一个结论**",
+          "source_ids": [
+            "Stokes",
+            "Files"
+          ],
+          "type": "prose"
+        },
+        {
+          "alt": "让一页图承担一个结论。问题与方法 / 结果与来源 / 限制与下一步",
+          "caption": "图 2　让一页图承担一个结论。各栏并列，用来比较不同含义。",
+          "source_ids": [
+            "Stokes",
+            "Files"
+          ],
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 600 101\" width=\"600\" height=\"101\" role=\"img\" aria-label=\"让一页图承担一个结论。问题与方法 / 结果与来源 / 限制与下一步\"><title>让一页图承担一个结论</title><g font-family=\"'Microsoft YaHei', 'PingFang SC', sans-serif\"><rect x=\"11\" y=\"20\" width=\"185.33333333333334\" height=\"61\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"103.66666666666667\" y=\"59\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">问题与方法</text><rect x=\"204.33333333333334\" y=\"20\" width=\"185.33333333333334\" height=\"61\" rx=\"10\" fill=\"#E2EBF1\"/><text x=\"297\" y=\"59\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">结果与来源</text><rect x=\"397.6666666666667\" y=\"20\" width=\"185.33333333333334\" height=\"61\" rx=\"10\" fill=\"#F6EAD9\"/><text x=\"490.33333333333337\" y=\"59\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">限制与下一步</text></g></svg>",
+          "title": "让一页图承担一个结论",
+          "type": "svg"
+        },
+        {
+          "markdown": "图旁标出单位、对照、样本数和原始数据位置。负结果或与预测不一致的个例有助于定位模型适用范围。\n\n在同一页留一行自己的判断，并与原作者主张区分。附上版本和变换记录，便于带教直接复核。",
+          "source_ids": [
+            "Stokes",
+            "Files"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**例子**　Halicin 高分组可展示 51 个命中和 48 个未命中，图注写出总数 99。把未命中记录留在数据表内。",
+          "source_ids": [
+            "Stokes",
+            "Files"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**研究按结果回到下一轮**",
+          "source_ids": [
+            "Files",
+            "Git"
+          ],
+          "type": "prose"
+        },
+        {
+          "alt": "研究按结果回到下一轮。设计 → 获得与测试 → 分析并调整",
+          "caption": "图 3　研究按结果回到下一轮。箭头表示本节所述过程的顺序。",
+          "source_ids": [
+            "Files",
+            "Git"
+          ],
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 600 92\" width=\"600\" height=\"92\" role=\"img\" aria-label=\"研究按结果回到下一轮。设计 → 获得与测试 → 分析并调整\"><title>研究按结果回到下一轮</title><g font-family=\"'Microsoft YaHei', 'PingFang SC', sans-serif\"><rect x=\"10\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"93\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">设计</text><path d=\"M181 46h28m-9 -7 9 7-9 7\" fill=\"none\" stroke=\"#006B64\" stroke-width=\"3\"/><rect x=\"215\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#DDE9EF\"/><text x=\"298\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">获得与测试</text><path d=\"M386 46h28m-9 -7 9 7-9 7\" fill=\"none\" stroke=\"#006B64\" stroke-width=\"3\"/><rect x=\"420\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"503\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">分析并调整</text></g></svg>",
+          "title": "研究按结果回到下一轮",
+          "type": "svg"
+        },
+        {
+          "markdown": "设计候选、获得样品、测量和分析可以循环。每个环节都要问下一步会因什么结果而改变。\n\n若阳性对照异常，可先回到测定；若测定正常却多次预测失误，可回到数据、结构或选样规则。",
+          "source_ids": [
+            "Files",
+            "Git"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**例子**　一页交接末尾可写“我负责核对 10 条异常记录，周五交带行号的表。若集中在同类测定，分层重算误差”。",
+          "source_ids": [
+            "Files",
+            "Git"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**先自己判断**　把‘下周继续优化’改成一个可交接的任务，至少要补什么？",
+          "tone": "tip",
+          "type": "callout"
+        },
+        {
+          "collapsed": true,
+          "markdown": "写出负责人、要检查的具体对象、期限、交付物，以及哪种结果会改变下一步。",
+          "source_ids": [
+            "Stokes",
+            "Err",
+            "DataCN",
+            "Files",
+            "Git",
+            "Design"
+          ],
+          "type": "prose"
+        },
+        {
+          "check_ids": [
+            "U3-Q3",
+            "U3-Q5"
+          ],
+          "expected": "一页可复核的组会稿及一项可以交给带教讨论的任务。",
+          "steps": [
+            "在 Halicin 核查与 Delaney 预测中任选一个，挑出唯一要汇报的问题。",
+            "放一张带来源和分母或误差单位的图；写出一例不符合预期的观察和一个仍未知的问题。",
+            "写一份一周任务，包含负责人、可交付文件和判断下一步的条件。"
+          ],
+          "title": "做一页三分钟组会汇报",
+          "type": "lab"
+        }
+      ],
+      "bloom": [
+        "understand",
+        "apply",
+        "evaluate"
+      ],
+      "estimated_minutes": 35,
+      "id": "U3",
+      "objectives": [
+        "写出问题、对照和可判定的结果",
+        "组织一份附负结果的图表报告",
+        "提出有负责人、交付物和决策标准的下一步"
+      ],
+      "practice": {
+        "apply": [
+          {
+            "answer": [
+              "B"
+            ],
+            "bloom": "apply",
+            "difficulty": "apply",
+            "explanation": "先排查验证端失效的可能。",
+            "id": "U3-Q3",
+            "options": [
+              {
+                "key": "A",
+                "text": "立刻增加模型层数"
+              },
+              {
+                "key": "B",
+                "text": "核查测定和样品记录"
+              },
+              {
+                "key": "C",
+                "text": "删除未命中结果"
+              }
+            ],
+            "source_ids": [
+              "Stokes",
+              "Err",
+              "DataCN",
+              "Files",
+              "Git",
+              "Design"
+            ],
+            "stem": "阳性对照失效，下一步更有信息的是哪项？",
+            "type": "single_choice"
+          },
+          {
+            "answer": [
+              "C"
+            ],
+            "bloom": "apply",
+            "difficulty": "apply",
+            "explanation": "读者需要知道在哪些数据和尺度上比较。",
+            "id": "U3-Q4",
+            "options": [
+              {
+                "key": "A",
+                "text": "点阵背景"
+              },
+              {
+                "key": "B",
+                "text": "作者头像"
+              },
+              {
+                "key": "C",
+                "text": "任务、留出方式和误差单位"
+              }
+            ],
+            "source_ids": [
+              "Stokes",
+              "Err",
+              "DataCN",
+              "Files",
+              "Git",
+              "Design"
+            ],
+            "stem": "给一张 MAE 图写标题，优先补什么？",
+            "type": "single_choice"
+          }
+        ],
+        "basic": [
+          {
+            "answer": [
+              "C"
+            ],
+            "bloom": "remember",
+            "difficulty": "basic",
+            "explanation": "交付物、范围和时间使任务可核查。",
+            "id": "U3-Q1",
+            "options": [
+              {
+                "key": "A",
+                "text": "继续努力"
+              },
+              {
+                "key": "B",
+                "text": "了解一下 AI"
+              },
+              {
+                "key": "C",
+                "text": "周五交 10 条有来源行号和排除理由的记录"
+              }
+            ],
+            "source_ids": [
+              "Stokes",
+              "Err",
+              "DataCN",
+              "Files",
+              "Git",
+              "Design"
+            ],
+            "stem": "哪条任务最容易被带教验收？",
+            "type": "single_choice"
+          },
+          {
+            "answer": [
+              "48"
+            ],
+            "bloom": "understand",
+            "difficulty": "basic",
+            "explanation": "总数减命中数。",
+            "id": "U3-Q2",
+            "source_ids": [
+              "Stokes",
+              "Err",
+              "DataCN",
+              "Files",
+              "Git",
+              "Design"
+            ],
+            "stem": "高分组测了 99 个、命中 51 个，未命中几个？",
+            "type": "fill_blank"
+          }
+        ],
+        "challenge": [
+          {
+            "answer": [],
+            "bloom": "analyze",
+            "difficulty": "challenge",
+            "explanation": "把已测对象与推广边界放在一起。",
+            "id": "U3-Q5",
+            "reference_answer": "例如高分实测组 51/99 命中，低分实测组 2/63；未测部分的真实标签未知。",
+            "rubric": [
+              "有可核对数值",
+              "写清限制"
+            ],
+            "source_ids": [
+              "Stokes",
+              "Err",
+              "DataCN",
+              "Files",
+              "Git",
+              "Design"
+            ],
+            "stem": "写一句同时包含结果和限制的组会结论。",
+            "type": "short_answer"
+          },
+          {
+            "answer": [],
+            "bloom": "evaluate",
+            "difficulty": "challenge",
+            "explanation": "带教可以据结果作出具体决定。",
+            "id": "U3-Q6",
+            "reference_answer": "例：我在周五前核查 10 条高误差记录的单位和结构，交原表；若发现单位混用，按统一规则重算。",
+            "rubric": [
+              "负责人、对象与期限",
+              "交付物与结果分支"
+            ],
+            "source_ids": [
+              "Stokes",
+              "Err",
+              "DataCN",
+              "Files",
+              "Git",
+              "Design"
+            ],
+            "stem": "为自己的课题写下一周的可执行决定。",
+            "type": "short_answer"
+          }
+        ]
+      },
+      "prerequisites": [
+        "U2"
+      ],
+      "source_ids": [
+        "Stokes",
+        "Err",
+        "DataCN",
+        "Files",
+        "Git",
+        "Design"
+      ],
+      "source_refs": [],
+      "title": "组会一页报告与下一轮实验"
+    }
+  ],
+  "version": 1
+}

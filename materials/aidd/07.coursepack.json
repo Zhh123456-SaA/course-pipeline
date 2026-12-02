@@ -1,0 +1,1420 @@
+{
+  "assessment": {
+    "pass_threshold": 0.6,
+    "policy": "建议参考线为 60%，所有单元均可学习。简答题依要点评阅；学习清单以能独立完成作品为准。"
+  },
+  "course": {
+    "audience": "有有机化学基础、生物基础薄弱，希望参与小分子药物发现课题的本科生。",
+    "coverage": "先看可以直接核查的蛋白结构与配体，再理解从图学习表示，最后讨论生成候选后的可获得性和验证。",
+    "decisions": [
+      {
+        "choice": "3 个可分别完成的单元",
+        "field": "units",
+        "why": "课题需要结构筛选或生成时选学；用可核对的结构条目连接模型输出与实测。"
+      },
+      {
+        "choice": "按课题选修",
+        "field": "scope",
+        "why": "每单元配一次可在电脑或纸上独立完成的练习，留下一份可复核的成果。"
+      }
+    ],
+    "description": "当课题组开始讨论结构对接、图神经网络和生成模型时，判断每种工具需要什么输入、产出什么，以及应如何验证。 结课成果为一张选型表，为一个具体问题给出输入、比较方法、验证实验与停止条件。",
+    "estimated_minutes": 90,
+    "language": "zh-CN",
+    "learning_architecture": {
+      "primary": "Backward Design",
+      "source_ids": [
+        "Design"
+      ],
+      "supporting": [
+        "Bloom"
+      ],
+      "why": "交一张选型表，为一个具体问题给出输入、比较方法、验证实验与停止条件。 先规定这个成果，再用示意、算例和三档练习逐步准备。"
+    },
+    "level": "intermediate",
+    "prerequisites": [
+      "建议学过 01、02、03、05。此课可在遇到结构或生成课题时打开。"
+    ],
+    "subject": "AIDD 小分子药物发现",
+    "title": "AIDD 07 结构筛选与分子生成"
+  },
+  "created_at": "2026-11-16T00:00:00+08:00",
+  "diagnostic": {
+    "items": [
+      {
+        "answer": [
+          "B"
+        ],
+        "bloom": "understand",
+        "difficulty": "basic",
+        "explanation": "条目同时记录结构模型和实验元数据。",
+        "id": "D1",
+        "options": [
+          {
+            "key": "A",
+            "text": "一个临床剂量"
+          },
+          {
+            "key": "B",
+            "text": "一份生物大分子结构条目"
+          },
+          {
+            "key": "C",
+            "text": "一条专利权声明"
+          }
+        ],
+        "source_ids": [
+          "CADD",
+          "Teach",
+          "PDB",
+          "RD",
+          "GNN"
+        ],
+        "stem": "PDB 结构编号通常定位什么？",
+        "type": "single_choice"
+      },
+      {
+        "answer": [
+          "C"
+        ],
+        "bloom": "remember",
+        "difficulty": "basic",
+        "explanation": "分子图以原子和键表示连接关系。",
+        "id": "D2",
+        "options": [
+          {
+            "key": "A",
+            "text": "细胞浓度"
+          },
+          {
+            "key": "B",
+            "text": "样品编号"
+          },
+          {
+            "key": "C",
+            "text": "化学键"
+          }
+        ],
+        "source_ids": [
+          "CADD",
+          "Teach",
+          "PDB",
+          "RD",
+          "GNN"
+        ],
+        "stem": "分子图中的边通常代表什么？",
+        "type": "single_choice"
+      },
+      {
+        "answer": [
+          "0.5",
+          "1/2",
+          "50%"
+        ],
+        "bloom": "apply",
+        "difficulty": "apply",
+        "explanation": "它是二元指纹 Tanimoto 相似度的简化例。",
+        "id": "D3",
+        "source_ids": [
+          "CADD",
+          "Teach",
+          "PDB",
+          "RD",
+          "GNN"
+        ],
+        "stem": "两个集合共有 2 项、并集 4 项，用交集除以并集得到多少？",
+        "type": "fill_blank"
+      },
+      {
+        "answer": [
+          "B"
+        ],
+        "bloom": "remember",
+        "difficulty": "basic",
+        "explanation": "计算产生的是待检验结构。",
+        "id": "D4",
+        "options": [
+          {
+            "key": "A",
+            "text": "只数输出总数"
+          },
+          {
+            "key": "B",
+            "text": "获得实物后测定目标性质"
+          },
+          {
+            "key": "C",
+            "text": "直接记录为药品"
+          }
+        ],
+        "source_ids": [
+          "CADD",
+          "Teach",
+          "PDB",
+          "RD",
+          "GNN"
+        ],
+        "stem": "生成模型输出的结构需要什么验证？",
+        "type": "single_choice"
+      },
+      {
+        "answer": [],
+        "bloom": "evaluate",
+        "difficulty": "challenge",
+        "explanation": "选方法从研究决策的需要出发。",
+        "id": "D5",
+        "reference_answer": "先说明已有的是蛋白结构、带标签分子还是设计约束，再说明需要姿势、预测值还是新候选。",
+        "rubric": [
+          "列出已有输入",
+          "写明所需输出"
+        ],
+        "source_ids": [
+          "CADD",
+          "Teach",
+          "PDB",
+          "RD",
+          "GNN"
+        ],
+        "stem": "如何判断选择对接、性质预测或生成中的哪一种？",
+        "type": "short_answer"
+      }
+    ]
+  },
+  "format": "coursepack",
+  "generator": {
+    "model": "GPT-6（本次所选主模型；未提供更细的型号标识）",
+    "prompt_version": "coursepack-v1",
+    "search_used": true,
+    "tool": "Codex"
+  },
+  "path": {
+    "conflicts": [],
+    "edges": [
+      {
+        "from": "U1",
+        "reason": "先分清结构模型、配体与输出，再讨论分子表示可保留什么。",
+        "source_ids": [
+          "CADD",
+          "RD"
+        ],
+        "to": "U2"
+      },
+      {
+        "from": "U2",
+        "reason": "了解打分的表示与局限后，再提出或挑选需要实测的新结构。",
+        "source_ids": [
+          "RD",
+          "CADD"
+        ],
+        "to": "U3"
+      }
+    ],
+    "sequence": [
+      "U1",
+      "U2",
+      "U3"
+    ]
+  },
+  "sources": [
+    {
+      "accessed_at": "2026-11-16",
+      "id": "CADD",
+      "language": "zh",
+      "publisher": "华东理工大学",
+      "title": "计算机辅助药物设计",
+      "type": "mooc",
+      "url": "https://mooc.s.ecust.edu.cn/course/441650000012286.html",
+      "used_for": [
+        "从结构与配体两类信息提出候选"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "Teach",
+      "language": "en",
+      "publisher": "Volkamer Lab",
+      "title": "TeachOpenCADD · Talktorials（按专题查找）",
+      "type": "oer",
+      "url": "https://projects.volkamerlab.org/teachopencadd/all_talktorials.html",
+      "used_for": [
+        "分子编码、相似性、筛选、结构获得与对接"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "PDB",
+      "language": "en",
+      "publisher": "RCSB PDB",
+      "title": "PDB-101 · Guide to Understanding PDB Data",
+      "type": "oer",
+      "url": "https://pdb101.rcsb.org/learn/guide-to-understanding-pdb-data/introduction",
+      "used_for": [
+        "结构条目、实验方法、配体和模型边界"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "Tryp",
+      "language": "en",
+      "publisher": "RCSB Protein Data Bank",
+      "title": "PDB 3PTB · Trypsin complex（查看小分子 BEN）",
+      "type": "reference",
+      "url": "https://www.rcsb.org/structure/3PTB",
+      "used_for": [
+        "结构观察和共同坐标中的配体实例"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "BEN",
+      "language": "en",
+      "publisher": "RCSB Protein Data Bank",
+      "title": "PDB Ligand BEN · Benzamidine",
+      "type": "reference",
+      "url": "https://www.rcsb.org/ligand/BEN",
+      "used_for": [
+        "配体身份与化学结构"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "Vina",
+      "language": "en",
+      "publisher": "AutoDock Vina 项目",
+      "title": "AutoDock Vina · Basic docking",
+      "type": "official_docs",
+      "url": "https://autodock-vina.readthedocs.io/en/latest/docking_basic.html",
+      "used_for": [
+        "对接姿势与打分的含义"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "AF",
+      "language": "en",
+      "publisher": "EMBL-EBI Training",
+      "title": "AlphaFold · An introduction and guide to the database",
+      "type": "mooc",
+      "url": "https://www.ebi.ac.uk/training/online/courses/alphafold/",
+      "used_for": [
+        "预测结构和置信度"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "RD",
+      "language": "en",
+      "publisher": "RDKit 项目",
+      "title": "Getting Started with the RDKit in Python",
+      "type": "official_docs",
+      "url": "https://www.rdkit.org/docs/GettingStartedInPython.html",
+      "used_for": [
+        "SMILES 解析、描述符和指纹"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "GNN",
+      "language": "en",
+      "publisher": "论文作者 / arXiv",
+      "title": "Yang 等 · Analyzing Learned Molecular Representations for Property Prediction",
+      "type": "reference",
+      "url": "https://arxiv.org/abs/1904.01561",
+      "used_for": [
+        "消息传递表示、指纹基线与适用范围"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "Bench",
+      "language": "en",
+      "publisher": "论文作者 / arXiv",
+      "title": "Wu 等 · MoleculeNet: A Benchmark for Molecular Machine Learning",
+      "type": "reference",
+      "url": "https://arxiv.org/abs/1703.00564",
+      "used_for": [
+        "数据划分、任务与参考模型"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "DDR",
+      "language": "en",
+      "publisher": "Nature Biotechnology / PubMed",
+      "title": "Zhavoronkov 等 · Deep learning enables rapid identification of potent DDR1 kinase inhibitors",
+      "type": "reference",
+      "url": "https://pubmed.ncbi.nlm.nih.gov/31477924/",
+      "used_for": [
+        "生成候选后的生化和细胞验证"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "MedCN",
+      "language": "zh",
+      "publisher": "西安交通大学医学部",
+      "title": "PHMA400842 药物化学",
+      "type": "university_syllabus",
+      "url": "https://yxbpyc.xjtu.edu.cn/info/1086/1755.htm",
+      "used_for": [
+        "理化性质、立体化学、构效关系"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "MOA",
+      "language": "en",
+      "publisher": "NCATS / NCBI Bookshelf",
+      "title": "Assay Guidance Manual · Mechanism of Action Assays for Enzymes",
+      "type": "official_docs",
+      "url": "https://www.ncbi.nlm.nih.gov/sites/books/NBK92001/",
+      "used_for": [
+        "机制证据、复测以及条件依赖"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "DDRfull",
+      "language": "en",
+      "publisher": "Nature Biotechnology（论文 PDF）",
+      "title": "DDR1 生成式设计研究原文，图 1（文后附相关评论，阅读前 3 页）",
+      "type": "reference",
+      "url": "https://gwern.net/doc/reinforcement-learning/model-free/2019-zhavoronkov.pdf",
+      "used_for": [
+        "候选获得、生化与细胞实验的证据"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "Design",
+      "language": "en",
+      "publisher": "Carnegie Mellon University Eberly Center",
+      "title": "Learning Objectives · Aligning objectives, assessments and instruction",
+      "type": "official_docs",
+      "url": "https://www.cmu.edu/teaching/designteach/design/learningobjectives.html",
+      "used_for": [
+        "先规定交付物，再设计练习和评估"
+      ]
+    }
+  ],
+  "units": [
+    {
+      "blocks": [
+        {
+          "markdown": "组会投出一张“分子卡进口袋”的彩图。先确认这幅图的坐标究竟从哪里来。",
+          "type": "prose"
+        },
+        {
+          "markdown": "**先核查结构和配体身份**",
+          "source_ids": [
+            "PDB",
+            "Tryp",
+            "BEN",
+            "AF"
+          ],
+          "type": "prose"
+        },
+        {
+          "alt": "先核查结构和配体身份。PDB 记录 → 实验方法 → 配体与链",
+          "caption": "图 1　先核查结构和配体身份。箭头表示本节所述过程的顺序。",
+          "source_ids": [
+            "PDB",
+            "Tryp",
+            "BEN",
+            "AF"
+          ],
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 600 92\" width=\"600\" height=\"92\" role=\"img\" aria-label=\"先核查结构和配体身份。PDB 记录 → 实验方法 → 配体与链\"><title>先核查结构和配体身份</title><g font-family=\"'Microsoft YaHei', 'PingFang SC', sans-serif\"><rect x=\"10\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"93\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">PDB 记录</text><path d=\"M181 46h28m-9 -7 9 7-9 7\" fill=\"none\" stroke=\"#006B64\" stroke-width=\"3\"/><rect x=\"215\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#DDE9EF\"/><text x=\"298\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">实验方法</text><path d=\"M386 46h28m-9 -7 9 7-9 7\" fill=\"none\" stroke=\"#006B64\" stroke-width=\"3\"/><rect x=\"420\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"503\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">配体与链</text></g></svg>",
+          "title": "先核查结构和配体身份",
+          "type": "svg"
+        },
+        {
+          "markdown": "实验结构条目报告实验方法、模型和相关数据。读结构时定位蛋白链、非聚合物配体与配体编号，并注意缺失区域。\n\n预测结构有自己的置信度；蛋白整体可信时，局部口袋、结合姿势和质子化状态仍值得核查。",
+          "source_ids": [
+            "PDB",
+            "Tryp",
+            "BEN",
+            "AF"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**例子**　打开 3PTB，找到 X 射线衍射方法及 BEN。由 BEN 的配体页可核对它是 benzamidine。",
+          "source_ids": [
+            "PDB",
+            "Tryp",
+            "BEN",
+            "AF"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**对接给出空间假设**",
+          "source_ids": [
+            "Vina",
+            "Tryp"
+          ],
+          "type": "prose"
+        },
+        {
+          "alt": "对接给出空间假设。准备受体与配体 → 搜索姿势 → 打分排序",
+          "caption": "图 2　对接给出空间假设。箭头表示本节所述过程的顺序。",
+          "source_ids": [
+            "Vina",
+            "Tryp"
+          ],
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 600 92\" width=\"600\" height=\"92\" role=\"img\" aria-label=\"对接给出空间假设。准备受体与配体 → 搜索姿势 → 打分排序\"><title>对接给出空间假设</title><g font-family=\"'Microsoft YaHei', 'PingFang SC', sans-serif\"><rect x=\"10\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"93\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">准备受体与配体</text><path d=\"M181 46h28m-9 -7 9 7-9 7\" fill=\"none\" stroke=\"#006B64\" stroke-width=\"3\"/><rect x=\"215\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#DDE9EF\"/><text x=\"298\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">搜索姿势</text><path d=\"M386 46h28m-9 -7 9 7-9 7\" fill=\"none\" stroke=\"#006B64\" stroke-width=\"3\"/><rect x=\"420\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"503\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">打分排序</text></g></svg>",
+          "title": "对接给出空间假设",
+          "type": "svg"
+        },
+        {
+          "markdown": "分子对接在给定受体和搜索区域中提出可能姿势，用近似评分估计匹配程度。柔性、溶剂和结构选择会影响排序。\n\n实验共结构的配体姿势是可比较的参考。能否重现一个已知姿势和能否在新库里找到活性分子，是两种验证问题。",
+          "source_ids": [
+            "Vina",
+            "Tryp"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**例子**　某协议把两个候选打成 −8 与 −7 分，可以按该协议记录顺序。实际结合亲和力还要单独测量。",
+          "source_ids": [
+            "Vina",
+            "Tryp"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**给筛选方法设参照**",
+          "source_ids": [
+            "Teach",
+            "CADD"
+          ],
+          "type": "prose"
+        },
+        {
+          "alt": "给筛选方法设参照。结构排序 / 简单相似性排序 / 实验读数",
+          "caption": "图 3　给筛选方法设参照。各栏并列，用来比较不同含义。",
+          "source_ids": [
+            "Teach",
+            "CADD"
+          ],
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 600 101\" width=\"600\" height=\"101\" role=\"img\" aria-label=\"给筛选方法设参照。结构排序 / 简单相似性排序 / 实验读数\"><title>给筛选方法设参照</title><g font-family=\"'Microsoft YaHei', 'PingFang SC', sans-serif\"><rect x=\"11\" y=\"20\" width=\"185.33333333333334\" height=\"61\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"103.66666666666667\" y=\"59\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">结构排序</text><rect x=\"204.33333333333334\" y=\"20\" width=\"185.33333333333334\" height=\"61\" rx=\"10\" fill=\"#E2EBF1\"/><text x=\"297\" y=\"59\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">简单相似性排序</text><rect x=\"397.6666666666667\" y=\"20\" width=\"185.33333333333334\" height=\"61\" rx=\"10\" fill=\"#F6EAD9\"/><text x=\"490.33333333333337\" y=\"59\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">实验读数</text></g></svg>",
+          "title": "给筛选方法设参照",
+          "type": "svg"
+        },
+        {
+          "markdown": "在相同候选库、相同可得样品数和一致的测定条件下比较排序。基线可以是与已知配体相似度或预设抽样规则。\n\n选样前写清固定预算、重复选择、不可购分子的处理办法。报告命中同时保留阴性与未测候选。",
+          "source_ids": [
+            "Teach",
+            "CADD"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**例子**　教学方案设每种方法最多提交 10 个候选，重合的结构只测一次，但按预先约定分别计入方法的结果。",
+          "source_ids": [
+            "Teach",
+            "CADD"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**先自己判断**　一个对接分数很好，能否直接写成 Kd？",
+          "tone": "tip",
+          "type": "callout"
+        },
+        {
+          "collapsed": true,
+          "markdown": "二者来源和尺度不同。可以作为选择实验对象的理由，再用结合测定获得亲和力。",
+          "source_ids": [
+            "CADD",
+            "Teach",
+            "PDB",
+            "Tryp",
+            "BEN",
+            "Vina",
+            "AF"
+          ],
+          "type": "prose"
+        },
+        {
+          "check_ids": [
+            "U1-Q3",
+            "U1-Q5"
+          ],
+          "expected": "一张含 PDB 编号、实验方法、配体和验证读数的结构卡。",
+          "steps": [
+            "在 3PTB 的条目页找实验方法、配体编号和配体名。",
+            "在旁边画一个对接候选，把实测结构来源与计算姿势分开标记。",
+            "为固定数量候选设一个基准和一个可测终点。"
+          ],
+          "title": "给一张口袋图做来源卡",
+          "type": "lab"
+        }
+      ],
+      "bloom": [
+        "understand",
+        "apply",
+        "evaluate"
+      ],
+      "estimated_minutes": 30,
+      "id": "U1",
+      "objectives": [
+        "在 PDB 条目定位蛋白、配体和实验方法",
+        "区分实验结构模型、预测结构和对接姿势",
+        "设计一个检验虚拟筛选排序的实验比较"
+      ],
+      "practice": {
+        "apply": [
+          {
+            "answer": [
+              "A"
+            ],
+            "bloom": "apply",
+            "difficulty": "apply",
+            "explanation": "有参考坐标才可作姿势比较。",
+            "id": "U1-Q3",
+            "options": [
+              {
+                "key": "A",
+                "text": "将预测姿势与已知共结构位置比较"
+              },
+              {
+                "key": "B",
+                "text": "比较两张封面"
+              },
+              {
+                "key": "C",
+                "text": "统计分子名长度"
+              }
+            ],
+            "source_ids": [
+              "CADD",
+              "Teach",
+              "PDB",
+              "Tryp",
+              "BEN",
+              "Vina",
+              "AF"
+            ],
+            "stem": "哪种做法能检验重现一个已知姿势？",
+            "type": "single_choice"
+          },
+          {
+            "answer": [
+              "B"
+            ],
+            "bloom": "apply",
+            "difficulty": "apply",
+            "explanation": "对齐预算和测定才能解释比较。",
+            "id": "U1-Q4",
+            "options": [
+              {
+                "key": "A",
+                "text": "一种可测十倍候选"
+              },
+              {
+                "key": "B",
+                "text": "同一库、相同预算和测定"
+              },
+              {
+                "key": "C",
+                "text": "只保留各自阳性"
+              }
+            ],
+            "source_ids": [
+              "CADD",
+              "Teach",
+              "PDB",
+              "Tryp",
+              "BEN",
+              "Vina",
+              "AF"
+            ],
+            "stem": "不同排序方法的实测命中率如何更公平比较？",
+            "type": "single_choice"
+          }
+        ],
+        "basic": [
+          {
+            "answer": [
+              "BEN"
+            ],
+            "bloom": "understand",
+            "difficulty": "basic",
+            "explanation": "RCSB 的 ligand 页面将 BEN 标为 benzamidine。",
+            "id": "U1-Q1",
+            "source_ids": [
+              "CADD",
+              "Teach",
+              "PDB",
+              "Tryp",
+              "BEN",
+              "Vina",
+              "AF"
+            ],
+            "stem": "3PTB 中本课追踪的小分子三字母代码是什么？",
+            "type": "fill_blank"
+          },
+          {
+            "answer": [
+              "C"
+            ],
+            "bloom": "remember",
+            "difficulty": "basic",
+            "explanation": "对接模型以结构假设和计算评分输出。",
+            "id": "U1-Q2",
+            "options": [
+              {
+                "key": "A",
+                "text": "实测 Kd"
+              },
+              {
+                "key": "B",
+                "text": "人体药效"
+              },
+              {
+                "key": "C",
+                "text": "候选姿势和评分"
+              }
+            ],
+            "source_ids": [
+              "CADD",
+              "Teach",
+              "PDB",
+              "Tryp",
+              "BEN",
+              "Vina",
+              "AF"
+            ],
+            "stem": "看图，对接程序首先提供什么？",
+            "type": "single_choice"
+          }
+        ],
+        "challenge": [
+          {
+            "answer": [],
+            "bloom": "evaluate",
+            "difficulty": "challenge",
+            "explanation": "局部准确性影响配体模型。",
+            "id": "U1-Q5",
+            "reference_answer": "标出结构与版本，查看口袋区域的置信度、局部构象或实验依据。",
+            "rubric": [
+              "来源与版本",
+              "局部而非只看整体"
+            ],
+            "source_ids": [
+              "CADD",
+              "Teach",
+              "PDB",
+              "Tryp",
+              "BEN",
+              "Vina",
+              "AF"
+            ],
+            "stem": "若蛋白来自预测结构，做对接前写下两项核查。",
+            "type": "short_answer"
+          },
+          {
+            "answer": [],
+            "bloom": "analyze",
+            "difficulty": "challenge",
+            "explanation": "近似打分无法替代独立测量。",
+            "id": "U1-Q6",
+            "reference_answer": "注明评分和结构来源，同协议内作为排序假设，用独立的结合实验检验实际亲和力。",
+            "rubric": [
+              "明确计算假设",
+              "提出实测验证"
+            ],
+            "source_ids": [
+              "CADD",
+              "Teach",
+              "PDB",
+              "Tryp",
+              "BEN",
+              "Vina",
+              "AF"
+            ],
+            "stem": "给声称“对接分越低必然结合越强”的图写一句审阅意见。",
+            "type": "short_answer"
+          }
+        ]
+      },
+      "prerequisites": [],
+      "source_ids": [
+        "CADD",
+        "Teach",
+        "PDB",
+        "Tryp",
+        "BEN",
+        "Vina",
+        "AF"
+      ],
+      "source_refs": [],
+      "title": "看懂蛋白结构与对接姿势"
+    },
+    {
+      "blocks": [
+        {
+          "markdown": "面对一个带标签的小分子表，你要决定是否值得尝试一个图神经网络。先让简单方法有发言权。",
+          "type": "prose"
+        },
+        {
+          "markdown": "**二元指纹用片段的有无比较分子**",
+          "source_ids": [
+            "RD"
+          ],
+          "type": "prose"
+        },
+        {
+          "alt": "左、右分别是 A、B 独有的位，中间是共有的位。2 种共有，4 种至少出现一次。",
+          "caption": "图 1　二元指纹用片段的有无比较分子。左、右分别是 A、B 独有的位，中间是共有的位。2 种共有，4 种至少出现一次。",
+          "source_ids": [
+            "RD"
+          ],
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 600 163\" width=\"600\" height=\"163\" role=\"img\" aria-label=\"左、右分别是 A、B 独有的位，中间是共有的位。2 种共有，4 种至少出现一次。\"><title>二元指纹用片段的有无比较分子</title><g font-family=\"'Microsoft YaHei', 'PingFang SC', sans-serif\"><rect x=\"12\" y=\"25\" width=\"185\" height=\"96\" rx=\"10\" fill=\"#DCEFE9\"/><text x=\"105\" y=\"56\" font-size=\"17\" fill=\"#153344\" text-anchor=\"middle\">仅 A</text><text x=\"105\" y=\"100\" font-size=\"29\" fill=\"#153344\" text-anchor=\"middle\">1</text><rect x=\"208\" y=\"25\" width=\"185\" height=\"96\" rx=\"10\" fill=\"#E1E9F0\"/><text x=\"301\" y=\"56\" font-size=\"17\" fill=\"#153344\" text-anchor=\"middle\">A 与 B 共有</text><text x=\"301\" y=\"100\" font-size=\"29\" fill=\"#153344\" text-anchor=\"middle\">2，4</text><rect x=\"404\" y=\"25\" width=\"185\" height=\"96\" rx=\"10\" fill=\"#F5E8D7\"/><text x=\"497\" y=\"56\" font-size=\"17\" fill=\"#153344\" text-anchor=\"middle\">仅 B</text><text x=\"497\" y=\"100\" font-size=\"29\" fill=\"#153344\" text-anchor=\"middle\">5</text><text x=\"300\" y=\"146\" font-size=\"18\" fill=\"#006B64\" text-anchor=\"middle\">相似度 ＝ 2 ÷ 4 ＝ 0.5</text></g></svg>",
+          "title": "二元指纹用片段的有无比较分子",
+          "type": "svg"
+        },
+        {
+          "markdown": "二元指纹用 0 和 1 表示相应特征是否出现。Tanimoto 相似度可写成交集大小除以并集大小。\n\n相似度取决于指纹定义与参数。单一的相似度数值对具体活性的解释仍要回到同一实验里的标签。",
+          "source_ids": [
+            "RD"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**例子**　教学例中 A＝{1,2,4}，B＝{2,4,5}，交集有 2 项，并集有 4 项，相似度 0.5。",
+          "source_ids": [
+            "RD"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**图模型从相邻原子聚合信息**",
+          "source_ids": [
+            "GNN"
+          ],
+          "type": "prose"
+        },
+        {
+          "alt": "图模型从相邻原子聚合信息。原子与键 → 邻域消息汇总 → 分子表示",
+          "caption": "图 2　图模型从相邻原子聚合信息。箭头表示本节所述过程的顺序。",
+          "source_ids": [
+            "GNN"
+          ],
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 600 92\" width=\"600\" height=\"92\" role=\"img\" aria-label=\"图模型从相邻原子聚合信息。原子与键 → 邻域消息汇总 → 分子表示\"><title>图模型从相邻原子聚合信息</title><g font-family=\"'Microsoft YaHei', 'PingFang SC', sans-serif\"><rect x=\"10\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"93\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">原子与键</text><path d=\"M181 46h28m-9 -7 9 7-9 7\" fill=\"none\" stroke=\"#006B64\" stroke-width=\"3\"/><rect x=\"215\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#DDE9EF\"/><text x=\"298\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">邻域消息汇总</text><path d=\"M386 46h28m-9 -7 9 7-9 7\" fill=\"none\" stroke=\"#006B64\" stroke-width=\"3\"/><rect x=\"420\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"503\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">分子表示</text></g></svg>",
+          "title": "图模型从相邻原子聚合信息",
+          "type": "svg"
+        },
+        {
+          "markdown": "图神经网络把原子和键作为输入，在若干层中更新原子或键的表示，再汇总出分子向量用于预测。\n\n从数据学习表示也会学习到数据的偏差。二维连接并不自动提供真实结合构象或实验条件。",
+          "source_ids": [
+            "GNN"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**例子**　两个同分异构体可以产生不同邻域表示。若输入完全遗漏了立体信息，一些立体异构体可能难以区分。",
+          "source_ids": [
+            "GNN"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**比较模型时把条件对齐**",
+          "source_ids": [
+            "Bench",
+            "GNN"
+          ],
+          "type": "prose"
+        },
+        {
+          "alt": "比较模型时把条件对齐。固定训练数据 / 固定外部划分 / 固定评价指标",
+          "caption": "图 3　比较模型时把条件对齐。各栏并列，用来比较不同含义。",
+          "source_ids": [
+            "Bench",
+            "GNN"
+          ],
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 600 101\" width=\"600\" height=\"101\" role=\"img\" aria-label=\"比较模型时把条件对齐。固定训练数据 / 固定外部划分 / 固定评价指标\"><title>比较模型时把条件对齐</title><g font-family=\"'Microsoft YaHei', 'PingFang SC', sans-serif\"><rect x=\"11\" y=\"20\" width=\"185.33333333333334\" height=\"61\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"103.66666666666667\" y=\"59\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">固定训练数据</text><rect x=\"204.33333333333334\" y=\"20\" width=\"185.33333333333334\" height=\"61\" rx=\"10\" fill=\"#E2EBF1\"/><text x=\"297\" y=\"59\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">固定外部划分</text><rect x=\"397.6666666666667\" y=\"20\" width=\"185.33333333333334\" height=\"61\" rx=\"10\" fill=\"#F6EAD9\"/><text x=\"490.33333333333337\" y=\"59\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">固定评价指标</text></g></svg>",
+          "title": "比较模型时把条件对齐",
+          "type": "svg"
+        },
+        {
+          "markdown": "可先用最近邻或指纹加简单模型做基准，再与图模型比较。记录任务、划分、模型选择规则和计算成本。\n\n若深模型只在随机划分有优势，检查是否由近邻分布带来。较小样本上的差异还可能受随机种子影响。",
+          "source_ids": [
+            "Bench",
+            "GNN"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**例子**　Yang 等比较多种分子表示与预测方案。本课借其评估问题，不把某个任务上的表现直接移植到你的数据。",
+          "source_ids": [
+            "Bench",
+            "GNN"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**先自己判断**　相似度为 1 时，两个分子一定是同一结构吗？",
+          "tone": "tip",
+          "type": "callout"
+        },
+        {
+          "collapsed": true,
+          "markdown": "给定指纹完全一致可得到 1。表示可能丢失立体差异或发生碰撞，还需核对原始结构。",
+          "source_ids": [
+            "RD",
+            "GNN",
+            "Bench",
+            "Teach",
+            "CADD"
+          ],
+          "type": "prose"
+        },
+        {
+          "check_ids": [
+            "U2-Q3",
+            "U2-Q5"
+          ],
+          "expected": "一组相似度验算和一份公平比较草案。",
+          "steps": [
+            "手算课内两组片段的交并集，再给 A 增加一个 B 没有的片段。",
+            "画出三原子链，把中间原子的邻居标出，解释一轮消息能看到谁。",
+            "列一张指纹基准与图模型的对照表，固定划分、标签和指标。"
+          ],
+          "title": "比较两个预测方案",
+          "type": "lab"
+        }
+      ],
+      "bloom": [
+        "understand",
+        "apply",
+        "evaluate"
+      ],
+      "estimated_minutes": 30,
+      "id": "U2",
+      "objectives": [
+        "手算一对二元指纹的 Tanimoto 相似度",
+        "解释图消息传递如何形成分子表示",
+        "设计与简单相似性方法的同条件对比"
+      ],
+      "practice": {
+        "apply": [
+          {
+            "answer": [
+              "0.5",
+              "1/2",
+              "50%"
+            ],
+            "bloom": "apply",
+            "difficulty": "apply",
+            "explanation": "交集 2、并集 4。",
+            "id": "U2-Q3",
+            "source_ids": [
+              "RD",
+              "GNN",
+              "Bench",
+              "Teach",
+              "CADD"
+            ],
+            "stem": "A＝{1,2,4}、B＝{2,4,5} 的 Tanimoto 为多少？",
+            "type": "fill_blank"
+          },
+          {
+            "answer": [
+              "0.4",
+              "2/5",
+              "40%"
+            ],
+            "bloom": "apply",
+            "difficulty": "apply",
+            "explanation": "2÷5＝0.4。",
+            "id": "U2-Q4",
+            "source_ids": [
+              "RD",
+              "GNN",
+              "Bench",
+              "Teach",
+              "CADD"
+            ],
+            "stem": "在 A 中增加一个 B 没有的片段后，交集 2、并集 5，相似度是多少？",
+            "type": "fill_blank"
+          }
+        ],
+        "basic": [
+          {
+            "answer": [
+              "C"
+            ],
+            "bloom": "remember",
+            "difficulty": "basic",
+            "explanation": "指纹以位表示结构特征。",
+            "id": "U2-Q1",
+            "options": [
+              {
+                "key": "A",
+                "text": "一定有活性"
+              },
+              {
+                "key": "B",
+                "text": "一个电子"
+              },
+              {
+                "key": "C",
+                "text": "相应特征存在"
+              }
+            ],
+            "source_ids": [
+              "RD",
+              "GNN",
+              "Bench",
+              "Teach",
+              "CADD"
+            ],
+            "stem": "二元指纹的 1 在本例代表什么？",
+            "type": "single_choice"
+          },
+          {
+            "answer": [
+              "A"
+            ],
+            "bloom": "understand",
+            "difficulty": "basic",
+            "explanation": "局部图结构定义邻域。",
+            "id": "U2-Q2",
+            "options": [
+              {
+                "key": "A",
+                "text": "原子邻接与键"
+              },
+              {
+                "key": "B",
+                "text": "临床剂量表"
+              },
+              {
+                "key": "C",
+                "text": "样品库存号"
+              }
+            ],
+            "source_ids": [
+              "RD",
+              "GNN",
+              "Bench",
+              "Teach",
+              "CADD"
+            ],
+            "stem": "看图，消息传递首先依靠什么结构？",
+            "type": "single_choice"
+          }
+        ],
+        "challenge": [
+          {
+            "answer": [],
+            "bloom": "analyze",
+            "difficulty": "challenge",
+            "explanation": "改变数据与模型会混淆比较。",
+            "id": "U2-Q5",
+            "reference_answer": "可选指纹最近邻，使用同一训练集、同一留出集和同一任务指标。",
+            "rubric": [
+              "选定基准",
+              "固定数据和指标"
+            ],
+            "source_ids": [
+              "RD",
+              "GNN",
+              "Bench",
+              "Teach",
+              "CADD"
+            ],
+            "stem": "给图模型选一个明确基准，并说明如何公平比较。",
+            "type": "short_answer"
+          },
+          {
+            "answer": [],
+            "bloom": "evaluate",
+            "difficulty": "challenge",
+            "explanation": "表示方式决定可学习的信息上限。",
+            "id": "U2-Q6",
+            "reference_answer": "立体异构体可能得到相同指纹，模型无法利用其空间差异解释不同活性。",
+            "rubric": [
+              "指出丢失信息",
+              "连接到预测后果"
+            ],
+            "source_ids": [
+              "RD",
+              "GNN",
+              "Bench",
+              "Teach",
+              "CADD"
+            ],
+            "stem": "一种指纹忽略立体信息，可能带来什么失败？",
+            "type": "short_answer"
+          }
+        ]
+      },
+      "prerequisites": [
+        "U1"
+      ],
+      "source_ids": [
+        "RD",
+        "GNN",
+        "Bench",
+        "Teach",
+        "CADD"
+      ],
+      "source_refs": [],
+      "title": "分子指纹、相似性与图神经网络"
+    },
+    {
+      "blocks": [
+        {
+          "markdown": "一个模型给出一千个新结构，组里只够测几个。如何把输出变成有用的实验选择？",
+          "type": "prose"
+        },
+        {
+          "markdown": "**确定模型在任务中的角色**",
+          "source_ids": [
+            "DDR",
+            "GNN"
+          ],
+          "type": "prose"
+        },
+        {
+          "alt": "确定模型在任务中的角色。打分已有分子 / 生成结构 / 决定实测顺序",
+          "caption": "图 1　确定模型在任务中的角色。各栏并列，用来比较不同含义。",
+          "source_ids": [
+            "DDR",
+            "GNN"
+          ],
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 600 101\" width=\"600\" height=\"101\" role=\"img\" aria-label=\"确定模型在任务中的角色。打分已有分子 / 生成结构 / 决定实测顺序\"><title>确定模型在任务中的角色</title><g font-family=\"'Microsoft YaHei', 'PingFang SC', sans-serif\"><rect x=\"11\" y=\"20\" width=\"185.33333333333334\" height=\"61\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"103.66666666666667\" y=\"59\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">打分已有分子</text><rect x=\"204.33333333333334\" y=\"20\" width=\"185.33333333333334\" height=\"61\" rx=\"10\" fill=\"#E2EBF1\"/><text x=\"297\" y=\"59\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">生成结构</text><rect x=\"397.6666666666667\" y=\"20\" width=\"185.33333333333334\" height=\"61\" rx=\"10\" fill=\"#F6EAD9\"/><text x=\"490.33333333333337\" y=\"59\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">决定实测顺序</text></g></svg>",
+          "title": "确定模型在任务中的角色",
+          "type": "svg"
+        },
+        {
+          "markdown": "性质模型预测给定分子的标签。生成模型依照训练规律和目标提出结构；一个评分器还可以给新生成分子排序。\n\n模型会偏向能取得高分的结构。若评分器适用范围窄，优化它可能产生高分但难以验证的结构。",
+          "source_ids": [
+            "DDR",
+            "GNN"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**例子**　若目标只奖励一个亲脂性相关分数，模型可能偏向更疏水的结构。可把溶解度和样品可获得性列为单独的考虑。",
+          "source_ids": [
+            "DDR",
+            "GNN"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**从候选名单到实验预算**",
+          "source_ids": [
+            "MedCN",
+            "Teach"
+          ],
+          "type": "prose"
+        },
+        {
+          "alt": "从候选名单到实验预算。结构与样品可得 / 化学多样性 / 可测终点",
+          "caption": "图 2　从候选名单到实验预算。各栏并列，用来比较不同含义。",
+          "source_ids": [
+            "MedCN",
+            "Teach"
+          ],
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 600 101\" width=\"600\" height=\"101\" role=\"img\" aria-label=\"从候选名单到实验预算。结构与样品可得 / 化学多样性 / 可测终点\"><title>从候选名单到实验预算</title><g font-family=\"'Microsoft YaHei', 'PingFang SC', sans-serif\"><rect x=\"11\" y=\"20\" width=\"185.33333333333334\" height=\"61\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"103.66666666666667\" y=\"59\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">结构与样品可得</text><rect x=\"204.33333333333334\" y=\"20\" width=\"185.33333333333334\" height=\"61\" rx=\"10\" fill=\"#E2EBF1\"/><text x=\"297\" y=\"59\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">化学多样性</text><rect x=\"397.6666666666667\" y=\"20\" width=\"185.33333333333334\" height=\"61\" rx=\"10\" fill=\"#F6EAD9\"/><text x=\"490.33333333333337\" y=\"59\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">可测终点</text></g></svg>",
+          "title": "从候选名单到实验预算",
+          "type": "svg"
+        },
+        {
+          "markdown": "先检查结构表示、重复、立体信息、获取或合成可能性，再与实验同伴确认测什么和每批预算。按研究目标决定保留多个系列还是聚焦一对类似物。\n\n对“新颖性”明确对比的是哪个数据集和什么相似标准，保留被过滤的理由，不能直接把未在训练集出现写成世界首次。",
+          "source_ids": [
+            "MedCN",
+            "Teach"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**例子**　教学例有三个名额，两个候选几乎相同、另一个来自不同系列。想检验跨系列命中时给第三个名额留给不同系列更有信息。",
+          "source_ids": [
+            "MedCN",
+            "Teach"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**把每个验证层级分开计数**",
+          "source_ids": [
+            "DDR",
+            "DDRfull"
+          ],
+          "type": "prose"
+        },
+        {
+          "alt": "把每个验证层级分开计数。生成与挑选 → 生化测定 → 细胞验证",
+          "caption": "图 3　把每个验证层级分开计数。箭头表示本节所述过程的顺序。",
+          "source_ids": [
+            "DDR",
+            "DDRfull"
+          ],
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 600 92\" width=\"600\" height=\"92\" role=\"img\" aria-label=\"把每个验证层级分开计数。生成与挑选 → 生化测定 → 细胞验证\"><title>把每个验证层级分开计数</title><g font-family=\"'Microsoft YaHei', 'PingFang SC', sans-serif\"><rect x=\"10\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"93\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">生成与挑选</text><path d=\"M181 46h28m-9 -7 9 7-9 7\" fill=\"none\" stroke=\"#006B64\" stroke-width=\"3\"/><rect x=\"215\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#DDE9EF\"/><text x=\"298\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">生化测定</text><path d=\"M386 46h28m-9 -7 9 7-9 7\" fill=\"none\" stroke=\"#006B64\" stroke-width=\"3\"/><rect x=\"420\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"503\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">细胞验证</text></g></svg>",
+          "title": "把每个验证层级分开计数",
+          "type": "svg"
+        },
+        {
+          "markdown": "DDR1 研究报告有 4 个化合物在生化实验显示活性，其中 2 个在细胞测定获得验证。每一层都应交代进入该层的对象。\n\n阴性结果可用于修正规则。未获得样品与测了无活性必须分开记录，否则会扭曲命中率和路线选择。",
+          "source_ids": [
+            "DDR",
+            "DDRfull"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**例子**　汇报时可把候选分成已测阳性、已测阴性、未测三类。对照本研究的数据层级写一句支持范围明确的结论。",
+          "source_ids": [
+            "DDR",
+            "DDRfull"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**先自己判断**　有 1000 个生成结构，4 个测出有活性，能直接用 4/1000 作实验命中率吗？",
+          "tone": "tip",
+          "type": "callout"
+        },
+        {
+          "collapsed": true,
+          "markdown": "要先知道实际测试了多少以及按什么规则挑选。生成总数和实测分母属于不同阶段。",
+          "source_ids": [
+            "CADD",
+            "Teach",
+            "DDR",
+            "GNN",
+            "MedCN",
+            "MOA",
+            "DDRfull"
+          ],
+          "type": "prose"
+        },
+        {
+          "check_ids": [
+            "U3-Q3",
+            "U3-Q5"
+          ],
+          "expected": "一张候选选择表与一个如实计数的验证方案。",
+          "steps": [
+            "列出预期终点、可测试条件以及每个候选需要的结构与样品信息。",
+            "用一行写出追求多样性或研究构效的理由，说明将怎样记录未获得的样品。",
+            "把 DDR1 报道的生化与细胞结果分两行，写出自己还不能判断的事。"
+          ],
+          "title": "给三个测试名额写选择规则",
+          "type": "lab"
+        }
+      ],
+      "bloom": [
+        "understand",
+        "apply",
+        "evaluate"
+      ],
+      "estimated_minutes": 30,
+      "id": "U3",
+      "objectives": [
+        "区分性质预测与结构生成的输入输出",
+        "为候选设置活性、可获得性和多样性约束",
+        "使用已验证、失败和未测三类证据作决策"
+      ],
+      "practice": {
+        "apply": [
+          {
+            "answer": [
+              "2",
+              "两个"
+            ],
+            "bloom": "apply",
+            "difficulty": "apply",
+            "explanation": "作者报告 4 个有生化活性，其中 2 个在细胞测定得到验证。",
+            "id": "U3-Q3",
+            "source_ids": [
+              "CADD",
+              "Teach",
+              "DDR",
+              "GNN",
+              "MedCN",
+              "MOA",
+              "DDRfull"
+            ],
+            "stem": "DDR1 论文中报告在细胞测定得到验证的化合物数是多少？",
+            "type": "fill_blank"
+          },
+          {
+            "answer": [
+              "A"
+            ],
+            "bloom": "apply",
+            "difficulty": "apply",
+            "explanation": "根据问题和预算明确多样性约束。",
+            "id": "U3-Q4",
+            "options": [
+              {
+                "key": "A",
+                "text": "在可获得条件下保留结构差异"
+              },
+              {
+                "key": "B",
+                "text": "只按一个分数选同系列"
+              },
+              {
+                "key": "C",
+                "text": "只报告能买到的阳性"
+              }
+            ],
+            "source_ids": [
+              "CADD",
+              "Teach",
+              "DDR",
+              "GNN",
+              "MedCN",
+              "MOA",
+              "DDRfull"
+            ],
+            "stem": "目标是探索多样骨架，哪项选择规则更贴合？",
+            "type": "single_choice"
+          }
+        ],
+        "basic": [
+          {
+            "answer": [
+              "A"
+            ],
+            "bloom": "understand",
+            "difficulty": "basic",
+            "explanation": "结构要经过获取和独立实验。",
+            "id": "U3-Q1",
+            "options": [
+              {
+                "key": "A",
+                "text": "待检查的结构建议"
+              },
+              {
+                "key": "B",
+                "text": "已验证活性样品"
+              },
+              {
+                "key": "C",
+                "text": "人体安全数据"
+              }
+            ],
+            "source_ids": [
+              "CADD",
+              "Teach",
+              "DDR",
+              "GNN",
+              "MedCN",
+              "MOA",
+              "DDRfull"
+            ],
+            "stem": "生成模型的直接产物是什么？",
+            "type": "single_choice"
+          },
+          {
+            "answer": [
+              "B"
+            ],
+            "bloom": "remember",
+            "difficulty": "basic",
+            "explanation": "没有实测读数。",
+            "id": "U3-Q2",
+            "options": [
+              {
+                "key": "A",
+                "text": "无活性"
+              },
+              {
+                "key": "B",
+                "text": "未测，并注明原因"
+              },
+              {
+                "key": "C",
+                "text": "已验证"
+              }
+            ],
+            "source_ids": [
+              "CADD",
+              "Teach",
+              "DDR",
+              "GNN",
+              "MedCN",
+              "MOA",
+              "DDRfull"
+            ],
+            "stem": "面对没有买到的候选，结果状态记为什么？",
+            "type": "single_choice"
+          }
+        ],
+        "challenge": [
+          {
+            "answer": [],
+            "bloom": "evaluate",
+            "difficulty": "challenge",
+            "explanation": "用词应随可核查范围限定。",
+            "id": "U3-Q5",
+            "reference_answer": "前者依赖限定的数据集和表示。要主张更广的新颖性，还要核查已知结构、公开文献等范围。",
+            "rubric": [
+              "说明检索范围",
+              "说明额外证据"
+            ],
+            "source_ids": [
+              "CADD",
+              "Teach",
+              "DDR",
+              "GNN",
+              "MedCN",
+              "MOA",
+              "DDRfull"
+            ],
+            "stem": "请解释“训练数据未出现”和“新分子”之间的证据差距。",
+            "type": "short_answer"
+          },
+          {
+            "answer": [],
+            "bloom": "analyze",
+            "difficulty": "challenge",
+            "explanation": "验证链能指导下一轮，不必把所有结果压成一个成功率。",
+            "id": "U3-Q6",
+            "reference_answer": "记录两层结果，检查胞内暴露、靶点表达或读数条件，选择最能区分解释的测量。",
+            "rubric": [
+              "保留不同层级结果",
+              "提出可区分的复核"
+            ],
+            "source_ids": [
+              "CADD",
+              "Teach",
+              "DDR",
+              "GNN",
+              "MedCN",
+              "MOA",
+              "DDRfull"
+            ],
+            "stem": "若生化测定有活性、细胞测定未验证，下一步怎样选？",
+            "type": "short_answer"
+          }
+        ]
+      },
+      "prerequisites": [
+        "U2"
+      ],
+      "source_ids": [
+        "CADD",
+        "Teach",
+        "DDR",
+        "GNN",
+        "MedCN",
+        "MOA",
+        "DDRfull"
+      ],
+      "source_refs": [],
+      "title": "从生成分子到可验证候选"
+    }
+  ],
+  "version": 1
+}

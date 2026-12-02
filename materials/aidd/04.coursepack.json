@@ -1,0 +1,1363 @@
+{
+  "assessment": {
+    "pass_threshold": 0.6,
+    "policy": "建议参考线为 60%，所有单元均可学习。简答题依要点评阅；学习清单以能独立完成作品为准。"
+  },
+  "course": {
+    "audience": "有有机化学基础、生物基础薄弱，希望参与小分子药物发现课题的本科生。",
+    "coverage": "先读一行记录，再处理异质测量，最后按真正的实验单位汇总作图。电子表格和 Python 使用同一份数据。",
+    "decisions": [
+      {
+        "choice": "3 个可分别完成的单元",
+        "field": "units",
+        "why": "用可手算的表和标准库演示，学习库本机笔记本可运行，减少初学时的环境依赖。"
+      },
+      {
+        "choice": "入组基础",
+        "field": "scope",
+        "why": "每单元配一次可在电脑或纸上独立完成的练习，留下一份可复核的成果。"
+      }
+    ],
+    "description": "从一个单元格开始，把化合物、结构、实验测量和来源整理成别人可以复查的表。每单元有可独立运行的短实验。 结课成果为一张含来源、结构、终点、比较符、单位与样品编号的数据表，一幅图和一份保留理由的清洗记录。",
+    "estimated_minutes": 105,
+    "language": "zh-CN",
+    "learning_architecture": {
+      "primary": "Backward Design",
+      "source_ids": [
+        "Design"
+      ],
+      "supporting": [
+        "Bloom"
+      ],
+      "why": "交一张含来源、结构、终点、比较符、单位与样品编号的数据表，一幅图和一份保留理由的清洗记录。 先规定这个成果，再用示意、算例和三档练习逐步准备。"
+    },
+    "level": "intro",
+    "prerequisites": [
+      "会打开电子表格。Python 从列表、字典、循环与转换数值开始。"
+    ],
+    "subject": "AIDD 小分子药物发现",
+    "title": "AIDD 04 用 Python 整理分子数据"
+  },
+  "created_at": "2026-11-16T00:00:00+08:00",
+  "diagnostic": {
+    "items": [
+      {
+        "answer": [
+          "B"
+        ],
+        "bloom": "remember",
+        "difficulty": "basic",
+        "explanation": "每列一种含义便于筛选、换算和审计。",
+        "id": "D1",
+        "options": [
+          {
+            "key": "A",
+            "text": "一篇完整论文"
+          },
+          {
+            "key": "B",
+            "text": "一种变量"
+          },
+          {
+            "key": "C",
+            "text": "多个意义不同的混合字段"
+          }
+        ],
+        "source_ids": [
+          "CSVCN",
+          "PyCN",
+          "Sheet",
+          "Stats"
+        ],
+        "stem": "在整洁数据表中，一列最好存什么？",
+        "type": "single_choice"
+      },
+      {
+        "answer": [
+          "C"
+        ],
+        "bloom": "understand",
+        "difficulty": "basic",
+        "explanation": "字符串比较与数值运算语义不同。",
+        "id": "D2",
+        "options": [
+          {
+            "key": "A",
+            "text": "在右边拼接单位"
+          },
+          {
+            "key": "B",
+            "text": "比较字符个数"
+          },
+          {
+            "key": "C",
+            "text": "显式转换为数值"
+          }
+        ],
+        "source_ids": [
+          "CSVCN",
+          "PyCN",
+          "Sheet",
+          "Stats"
+        ],
+        "stem": "值是字符串 '2.0'，要做数值比较先怎样处理？",
+        "type": "single_choice"
+      },
+      {
+        "answer": [
+          "1000",
+          "1,000"
+        ],
+        "bloom": "apply",
+        "difficulty": "apply",
+        "explanation": "微摩尔与纳摩尔相差三个数量级。",
+        "id": "D3",
+        "source_ids": [
+          "CSVCN",
+          "PyCN",
+          "Sheet",
+          "Stats"
+        ],
+        "stem": "1 μM 等于多少 nM？",
+        "type": "fill_blank"
+      },
+      {
+        "answer": [
+          "B"
+        ],
+        "bloom": "understand",
+        "difficulty": "basic",
+        "explanation": "它是一种化学结构的线性表示。",
+        "id": "D4",
+        "options": [
+          {
+            "key": "A",
+            "text": "药物临床剂量"
+          },
+          {
+            "key": "B",
+            "text": "原子及其连接等结构信息"
+          },
+          {
+            "key": "C",
+            "text": "唯一的体内构象"
+          }
+        ],
+        "source_ids": [
+          "CSVCN",
+          "PyCN",
+          "Sheet",
+          "Stats"
+        ],
+        "stem": "SMILES 首先编码什么？",
+        "type": "single_choice"
+      },
+      {
+        "answer": [],
+        "bloom": "analyze",
+        "difficulty": "challenge",
+        "explanation": "出处与变换记录一起决定可追溯性。",
+        "id": "D5",
+        "reference_answer": "保存稳定的原文件名、来源或版本，并列出生成图的处理步骤。",
+        "rubric": [
+          "能定位原表",
+          "可还原处理步骤"
+        ],
+        "source_ids": [
+          "CSVCN",
+          "PyCN",
+          "Sheet",
+          "Stats"
+        ],
+        "stem": "两个文件名都叫 final.csv，怎样让同伴找到图的数据？",
+        "type": "short_answer"
+      }
+    ]
+  },
+  "format": "coursepack",
+  "generator": {
+    "model": "GPT-6（本次所选主模型；未提供更细的型号标识）",
+    "prompt_version": "coursepack-v1",
+    "search_used": true,
+    "tool": "Codex"
+  },
+  "path": {
+    "conflicts": [],
+    "edges": [
+      {
+        "from": "U1",
+        "reason": "先正确读取字段和结构，才能转换或清洗记录。",
+        "source_ids": [
+          "CSVCN"
+        ],
+        "to": "U2"
+      },
+      {
+        "from": "U2",
+        "reason": "只有界限、单位和实验层级明确，组间汇总才有意义。",
+        "source_ids": [
+          "CSVCN",
+          "Stats"
+        ],
+        "to": "U3"
+      }
+    ],
+    "sequence": [
+      "U1",
+      "U2",
+      "U3"
+    ]
+  },
+  "sources": [
+    {
+      "accessed_at": "2026-11-16",
+      "id": "CSVCN",
+      "language": "zh",
+      "publisher": "Python 软件基金会",
+      "title": "Python 标准库 · csv 文件读写（中文）",
+      "type": "official_docs",
+      "url": "https://docs.python.org/zh-cn/3/library/csv.html",
+      "used_for": [
+        "DictReader 与表头、字段的数据类型"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "PyCN",
+      "language": "zh",
+      "publisher": "Python 软件基金会",
+      "title": "Python 教程 5 · 数据结构（中文）",
+      "type": "official_docs",
+      "url": "https://docs.python.org/zh-cn/3/tutorial/datastructures.html",
+      "used_for": [
+        "列表、字典及迭代"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "Sheet",
+      "language": "en",
+      "publisher": "Data Carpentry",
+      "title": "Data Organization in Spreadsheets",
+      "type": "oer",
+      "url": "https://datacarpentry.github.io/spreadsheets-socialsci/",
+      "used_for": [
+        "整洁表格、原始值与可复查的修改"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "RD",
+      "language": "en",
+      "publisher": "RDKit 项目",
+      "title": "Getting Started with the RDKit in Python",
+      "type": "official_docs",
+      "url": "https://www.rdkit.org/docs/GettingStartedInPython.html",
+      "used_for": [
+        "SMILES 解析、描述符和指纹"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "ESData",
+      "language": "en",
+      "publisher": "DeepChem 项目",
+      "title": "DeepChem · datasets/delaney-processed.csv",
+      "type": "github",
+      "url": "https://github.com/deepchem/deepchem/blob/master/datasets/delaney-processed.csv",
+      "used_for": [
+        "公开数据表、实测列与参考模型列。数据来源为 Delaney，仓库代码许可证与数据权利分开"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "ChEMBL",
+      "language": "en",
+      "publisher": "EMBL-EBI Training",
+      "title": "ChEMBL · Quick tour",
+      "type": "mooc",
+      "url": "https://www.ebi.ac.uk/training/online/courses/chembl-quick-tour/",
+      "used_for": [
+        "从化合物、靶点、assay 回到活性记录"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "AGM",
+      "language": "en",
+      "publisher": "NCATS / NCBI Bookshelf",
+      "title": "Assay Guidance Manual · Basics of Enzymatic Assays for HTS（含图 7）",
+      "type": "official_docs",
+      "url": "https://www.ncbi.nlm.nih.gov/sites/books/NBK92007/",
+      "used_for": [
+        "初速、对照、浓度–效应与 IC50"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "DataCN",
+      "language": "zh",
+      "publisher": "中国科学院大学",
+      "title": "科学数据管理与利用课程大纲",
+      "type": "university_syllabus",
+      "url": "https://jwba.ucas.ac.cn/sc/course/courseplan/314057",
+      "used_for": [
+        "数据获取、质量控制、描述和保存"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "Stats",
+      "language": "en",
+      "publisher": "OpenStax",
+      "title": "Introductory Statistics 2e §2.7 · Measures of the Spread of the Data",
+      "type": "textbook",
+      "url": "https://openstax.org/books/introductory-statistics-2e/pages/2-7-measures-of-the-spread-of-the-data",
+      "used_for": [
+        "均值周围的离散程度和样本标准差"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "Design",
+      "language": "en",
+      "publisher": "Carnegie Mellon University Eberly Center",
+      "title": "Learning Objectives · Aligning objectives, assessments and instruction",
+      "type": "official_docs",
+      "url": "https://www.cmu.edu/teaching/designteach/design/learningobjectives.html",
+      "used_for": [
+        "先规定交付物，再设计练习和评估"
+      ]
+    }
+  ],
+  "units": [
+    {
+      "blocks": [
+        {
+          "markdown": "你拿到一张溶解度表，第一步是让自己和电脑对“每一行是什么”达成一致。",
+          "type": "prose"
+        },
+        {
+          "markdown": "**给每列一个明确身份**",
+          "source_ids": [
+            "ESData",
+            "Sheet"
+          ],
+          "type": "prose"
+        },
+        {
+          "alt": "给每列一个明确身份。样品编号 / 结构表示 / 实测标签",
+          "caption": "图 1　给每列一个明确身份。各栏并列，用来比较不同含义。",
+          "source_ids": [
+            "ESData",
+            "Sheet"
+          ],
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 600 101\" width=\"600\" height=\"101\" role=\"img\" aria-label=\"给每列一个明确身份。样品编号 / 结构表示 / 实测标签\"><title>给每列一个明确身份</title><g font-family=\"'Microsoft YaHei', 'PingFang SC', sans-serif\"><rect x=\"11\" y=\"20\" width=\"185.33333333333334\" height=\"61\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"103.66666666666667\" y=\"59\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">样品编号</text><rect x=\"204.33333333333334\" y=\"20\" width=\"185.33333333333334\" height=\"61\" rx=\"10\" fill=\"#E2EBF1\"/><text x=\"297\" y=\"59\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">结构表示</text><rect x=\"397.6666666666667\" y=\"20\" width=\"185.33333333333334\" height=\"61\" rx=\"10\" fill=\"#F6EAD9\"/><text x=\"490.33333333333337\" y=\"59\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">实测标签</text></g></svg>",
+          "title": "给每列一个明确身份",
+          "type": "svg"
+        },
+        {
+          "markdown": "CSV 把表格记成纯文本。一条观测用一行记录，同一分子在不同测定里可以占多行。ID 用来定位实物或记录。\n\n在 Delaney 表里同时有原模型预测值与实测 logS。训练新模型时先指明自己的预测目标，保留数据原列名。",
+          "source_ids": [
+            "ESData",
+            "Sheet"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**例子**　在原始表找到 citral 一行。其 measured log solubility 为 −2.06，邻近的 ESOL predicted 列是另一种量。",
+          "source_ids": [
+            "ESData",
+            "Sheet"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**让 Python 逐行给出数值**",
+          "source_ids": [
+            "CSVCN",
+            "PyCN"
+          ],
+          "type": "prose"
+        },
+        {
+          "alt": "让 Python 逐行给出数值。CSV 文本 → 字典记录 → 转成数值",
+          "caption": "图 2　让 Python 逐行给出数值。箭头表示本节所述过程的顺序。",
+          "source_ids": [
+            "CSVCN",
+            "PyCN"
+          ],
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 600 92\" width=\"600\" height=\"92\" role=\"img\" aria-label=\"让 Python 逐行给出数值。CSV 文本 → 字典记录 → 转成数值\"><title>让 Python 逐行给出数值</title><g font-family=\"'Microsoft YaHei', 'PingFang SC', sans-serif\"><rect x=\"10\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"93\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">CSV 文本</text><path d=\"M181 46h28m-9 -7 9 7-9 7\" fill=\"none\" stroke=\"#006B64\" stroke-width=\"3\"/><rect x=\"215\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#DDE9EF\"/><text x=\"298\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">字典记录</text><path d=\"M386 46h28m-9 -7 9 7-9 7\" fill=\"none\" stroke=\"#006B64\" stroke-width=\"3\"/><rect x=\"420\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"503\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">转成数值</text></g></svg>",
+          "title": "让 Python 逐行给出数值",
+          "type": "svg"
+        },
+        {
+          "markdown": "csv.DictReader 将表头作为字典的键。列表可以装多条记录，for 循环依次访问，float 把读入的字符串转成数字。\n\n表格中的逗号可能在带引号的化合物名内，使用 CSV 解析器可正确保留字段。空单元格要先识别再转换。",
+          "source_ids": [
+            "CSVCN",
+            "PyCN"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**例子**　若一行的 logS 为字符串 '-2.06'，float(row['logS']) 后就能与 −3 比较。保留原字典以便核对。",
+          "source_ids": [
+            "CSVCN",
+            "PyCN"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**把结构变成可比较的输入**",
+          "source_ids": [
+            "RD"
+          ],
+          "type": "prose"
+        },
+        {
+          "alt": "同为 C₂H₆O，羟基位于碳链末端与氧位于两个碳之间，会给出不同连接。",
+          "caption": "图 3　把结构变成可比较的输入。同为 C₂H₆O，羟基位于碳链末端与氧位于两个碳之间，会给出不同连接。",
+          "source_ids": [
+            "RD"
+          ],
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 600 132\" width=\"600\" height=\"132\" role=\"img\" aria-label=\"同为 C₂H₆O，羟基位于碳链末端与氧位于两个碳之间，会给出不同连接。\"><title>把结构变成可比较的输入</title><g font-family=\"'Microsoft YaHei', 'PingFang SC', sans-serif\"><rect x=\"14\" y=\"14\" width=\"276\" height=\"102\" rx=\"10\" fill=\"#E4F2ED\"/><rect x=\"310\" y=\"14\" width=\"276\" height=\"102\" rx=\"10\" fill=\"#F6EAD9\"/><text x=\"152\" y=\"57\" font-size=\"27\" fill=\"#153344\" text-anchor=\"middle\">CH₃—CH₂—OH</text><text x=\"448\" y=\"57\" font-size=\"27\" fill=\"#153344\" text-anchor=\"middle\">CH₃—O—CH₃</text><text x=\"152\" y=\"93\" font-size=\"20\" fill=\"#006B64\" text-anchor=\"middle\">乙醇 · CCO</text><text x=\"448\" y=\"93\" font-size=\"20\" fill=\"#92501F\" text-anchor=\"middle\">二甲醚 · COC</text></g></svg>",
+          "title": "把结构变成可比较的输入",
+          "type": "svg"
+        },
+        {
+          "markdown": "SMILES 是用字符串表达原子、键和连接关系的记法。分子式只给元素计数；同一分子可以有多种等价 SMILES。\n\n分子量是描述符的例子。分子指纹把结构片段编码成向量，可用于相似性或建模；一种表示保留的信息有限。",
+          "source_ids": [
+            "RD"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**例子**　CCO 和 COC 都有分子式 C₂H₆O，却有不同连接与官能团。把它们当成同一个分子会合并两种性质。",
+          "source_ids": [
+            "RD"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**先自己判断**　两条 SMILES 文本不同，一定对应两种不同化合物吗？",
+          "tone": "tip",
+          "type": "callout"
+        },
+        {
+          "collapsed": true,
+          "markdown": "同一结构可以从不同原子起笔。大量数据可用 RDKit 解析和归一化，再对盐型、立体信息制定规则。",
+          "source_ids": [
+            "CSVCN",
+            "PyCN",
+            "Sheet",
+            "RD",
+            "ESData"
+          ],
+          "type": "prose"
+        },
+        {
+          "check_ids": [
+            "U1-Q3",
+            "U1-Q5"
+          ],
+          "environment": "python",
+          "expected": "一份三列数据字典，能从一条打印结果回到原表。",
+          "steps": [
+            "运行下方短实验，观察一行的类型和两个被筛出的名称。",
+            "在条件中把 −3.0 改为 −2.0，先预测输出再运行。",
+            "打开来源中的 DeepChem 数据表，找任一分子的结构、参考模型列和实测列。"
+          ],
+          "title": "读取三条原表记录",
+          "type": "lab"
+        },
+        {
+          "code": "import csv\nfrom io import StringIO\n\ndata = \"\"\"name,smiles,logS\ncitral,CC(C)=CCCC(C)=CC(=O),-2.06\nThiophene,c1ccsc1,-1.33\nPicene,c1ccc2c(c1)ccc3c2ccc4c5ccccc5ccc43,-7.87\"\"\"\nrows = list(csv.DictReader(StringIO(data)))\nprint(type(rows[0][\"logS\"]).__name__)\nfor row in rows:\n    if float(row[\"logS\"]) > -3.0:\n        print(row[\"name\"])",
+          "debug_task": "如果忘记 float 而直接拿字符串和 −3.0 比较，Python 会报类型错误。试着找出需要转换的字段。",
+          "expected_output": "str\ncitral\nThiophene",
+          "explain": "三行名称、结构和实测 logS 节选自 DeepChem 的公开表。先运行，再逐行对应表头。",
+          "language": "python",
+          "source_ids": [
+            "CSVCN",
+            "PyCN",
+            "Sheet",
+            "RD",
+            "ESData"
+          ],
+          "type": "code"
+        }
+      ],
+      "bloom": [
+        "understand",
+        "apply",
+        "evaluate"
+      ],
+      "estimated_minutes": 35,
+      "id": "U1",
+      "objectives": [
+        "识别样品编号、结构、预测列和实测标签",
+        "用列表、字典和循环读取 CSV",
+        "区分 SMILES、分子式、指纹和描述符"
+      ],
+      "practice": {
+        "apply": [
+          {
+            "answer": [
+              "A"
+            ],
+            "bloom": "apply",
+            "difficulty": "apply",
+            "explanation": "−1.33 大于 −2.0，其余两个值更小。",
+            "id": "U1-Q3",
+            "options": [
+              {
+                "key": "A",
+                "text": "Thiophene"
+              },
+              {
+                "key": "B",
+                "text": "citral"
+              },
+              {
+                "key": "C",
+                "text": "Picene"
+              }
+            ],
+            "source_ids": [
+              "CSVCN",
+              "PyCN",
+              "Sheet",
+              "RD",
+              "ESData"
+            ],
+            "stem": "把阈值改为 > −2.0 会打印哪个分子名？",
+            "type": "single_choice"
+          },
+          {
+            "answer": [
+              "B"
+            ],
+            "bloom": "apply",
+            "difficulty": "apply",
+            "explanation": "明确类型转换才能进行数值比较。",
+            "id": "U1-Q4",
+            "options": [
+              {
+                "key": "A",
+                "text": "按 ID 排序"
+              },
+              {
+                "key": "B",
+                "text": "在比较前把 logS 转成数值"
+              },
+              {
+                "key": "C",
+                "text": "把分子名换英文"
+              }
+            ],
+            "source_ids": [
+              "CSVCN",
+              "PyCN",
+              "Sheet",
+              "RD",
+              "ESData"
+            ],
+            "stem": "代码报字符串不能与浮点数比较，改哪里？",
+            "type": "single_choice"
+          }
+        ],
+        "basic": [
+          {
+            "answer": [
+              "B"
+            ],
+            "bloom": "remember",
+            "difficulty": "basic",
+            "explanation": "SMILES 表达分子连接信息。",
+            "id": "U1-Q1",
+            "options": [
+              {
+                "key": "A",
+                "text": "实验终点"
+              },
+              {
+                "key": "B",
+                "text": "分子结构"
+              },
+              {
+                "key": "C",
+                "text": "样品质量"
+              }
+            ],
+            "source_ids": [
+              "CSVCN",
+              "PyCN",
+              "Sheet",
+              "RD",
+              "ESData"
+            ],
+            "stem": "看图，SMILES 最适合放在哪种字段里？",
+            "type": "single_choice"
+          },
+          {
+            "answer": [
+              "str"
+            ],
+            "bloom": "understand",
+            "difficulty": "basic",
+            "explanation": "CSV 字段默认是字符串。",
+            "id": "U1-Q2",
+            "source_ids": [
+              "CSVCN",
+              "PyCN",
+              "Sheet",
+              "RD",
+              "ESData"
+            ],
+            "stem": "短实验里 DictReader 直接读出的 logS 类型，Python 名称是什么？",
+            "type": "fill_blank"
+          }
+        ],
+        "challenge": [
+          {
+            "answer": [],
+            "bloom": "analyze",
+            "difficulty": "challenge",
+            "explanation": "元素计数不足以唯一确定结构。",
+            "id": "U1-Q5",
+            "reference_answer": "原子连接与官能团不同，可以具有不同性质。",
+            "rubric": [
+              "写出连接差别",
+              "指出对性质或身份的影响"
+            ],
+            "source_ids": [
+              "CSVCN",
+              "PyCN",
+              "Sheet",
+              "RD",
+              "ESData"
+            ],
+            "stem": "分子式相同的 CCO 和 COC 为什么要分开保留？",
+            "type": "short_answer"
+          },
+          {
+            "answer": [],
+            "bloom": "evaluate",
+            "difficulty": "challenge",
+            "explanation": "一条合格定义能让同伴正确使用该列。",
+            "id": "U1-Q6",
+            "reference_answer": "字段 measured log solubility 储存以 mol/L 为基础的实验溶解度常用对数，按数值读取，并保留来源行。",
+            "rubric": [
+              "含义和单位约定",
+              "类型或来源"
+            ],
+            "source_ids": [
+              "CSVCN",
+              "PyCN",
+              "Sheet",
+              "RD",
+              "ESData"
+            ],
+            "stem": "请写出一个分子性质表的数据字典条目。",
+            "type": "short_answer"
+          }
+        ]
+      },
+      "prerequisites": [],
+      "source_ids": [
+        "CSVCN",
+        "PyCN",
+        "Sheet",
+        "RD",
+        "ESData"
+      ],
+      "source_refs": [],
+      "title": "从一行 CSV 读到分子结构"
+    },
+    {
+      "blocks": [
+        {
+          "markdown": "表里同一个化合物有 1 μM、1000 nM 和 >1000 nM 三条。该保留哪几条，由实验身份和限定符决定。",
+          "type": "prose"
+        },
+        {
+          "markdown": "**每个测量带一组身份信息**",
+          "source_ids": [
+            "ChEMBL",
+            "DataCN"
+          ],
+          "type": "prose"
+        },
+        {
+          "alt": "每个测量带一组身份信息。化合物 → 测定与终点 → 测量记录",
+          "caption": "图 1　每个测量带一组身份信息。箭头表示本节所述过程的顺序。",
+          "source_ids": [
+            "ChEMBL",
+            "DataCN"
+          ],
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 600 92\" width=\"600\" height=\"92\" role=\"img\" aria-label=\"每个测量带一组身份信息。化合物 → 测定与终点 → 测量记录\"><title>每个测量带一组身份信息</title><g font-family=\"'Microsoft YaHei', 'PingFang SC', sans-serif\"><rect x=\"10\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"93\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">化合物</text><path d=\"M181 46h28m-9 -7 9 7-9 7\" fill=\"none\" stroke=\"#006B64\" stroke-width=\"3\"/><rect x=\"215\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#DDE9EF\"/><text x=\"298\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">测定与终点</text><path d=\"M386 46h28m-9 -7 9 7-9 7\" fill=\"none\" stroke=\"#006B64\" stroke-width=\"3\"/><rect x=\"420\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"503\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">测量记录</text></g></svg>",
+          "title": "每个测量带一组身份信息",
+          "type": "svg"
+        },
+        {
+          "markdown": "活性属于某次测定中的某个化合物。保留文献或数据库编号、assay ID、靶点或细胞、终点、数值、关系符和单位。\n\n结构相同的记录可能是独立复测，也可能是同条记录的重复收录。保留原始标识，处理结果另存。",
+          "source_ids": [
+            "ChEMBL",
+            "DataCN"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**例子**　ChEMBL 中可从活性回查 assay 与文献。若遇到同数值不同 assay，先分层检查。",
+          "source_ids": [
+            "ChEMBL",
+            "DataCN"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**统一单位，保留约束**",
+          "source_ids": [
+            "AGM",
+            "CSVCN"
+          ],
+          "type": "prose"
+        },
+        {
+          "alt": "统一单位，保留约束。1 μM＝1000 nM / >1 μM＝>1000 nM / 缺失值保留",
+          "caption": "图 2　统一单位，保留约束。各栏并列，用来比较不同含义。",
+          "source_ids": [
+            "AGM",
+            "CSVCN"
+          ],
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 600 101\" width=\"600\" height=\"101\" role=\"img\" aria-label=\"统一单位，保留约束。1 μM＝1000 nM / &gt;1 μM＝&gt;1000 nM / 缺失值保留\"><title>统一单位，保留约束</title><g font-family=\"'Microsoft YaHei', 'PingFang SC', sans-serif\"><rect x=\"11\" y=\"20\" width=\"185.33333333333334\" height=\"61\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"103.66666666666667\" y=\"59\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">1 μM＝1000 nM</text><rect x=\"204.33333333333334\" y=\"20\" width=\"185.33333333333334\" height=\"61\" rx=\"10\" fill=\"#E2EBF1\"/><text x=\"297\" y=\"59\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">&gt;1 μM＝&gt;1000 nM</text><rect x=\"397.6666666666667\" y=\"20\" width=\"185.33333333333334\" height=\"61\" rx=\"10\" fill=\"#F6EAD9\"/><text x=\"490.33333333333337\" y=\"59\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">缺失值保留</text></g></svg>",
+          "title": "统一单位，保留约束",
+          "type": "svg"
+        },
+        {
+          "markdown": "从 μM 换算成 nM 需乘 1000。大于号表示下界，小于号表示上界，换单位后比较符仍然有效。\n\n不能把下界当作精确观测用于普通回归。可以分开保存、用合适的删失方法分析，或写明此次精确值分析的纳入条件。",
+          "source_ids": [
+            "AGM",
+            "CSVCN"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**例子**　若原记录为 >5 μM，整理后保留 >5000 nM。把它改成精确的 5000 会制造原数据没有的精度。",
+          "source_ids": [
+            "AGM",
+            "CSVCN"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**原表和清洗记录各有用途**",
+          "source_ids": [
+            "Sheet",
+            "DataCN"
+          ],
+          "type": "prose"
+        },
+        {
+          "alt": "原表和清洗记录各有用途。原记录 → 处理决定 → 分析表",
+          "caption": "图 3　原表和清洗记录各有用途。箭头表示本节所述过程的顺序。",
+          "source_ids": [
+            "Sheet",
+            "DataCN"
+          ],
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 600 92\" width=\"600\" height=\"92\" role=\"img\" aria-label=\"原表和清洗记录各有用途。原记录 → 处理决定 → 分析表\"><title>原表和清洗记录各有用途</title><g font-family=\"'Microsoft YaHei', 'PingFang SC', sans-serif\"><rect x=\"10\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"93\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">原记录</text><path d=\"M181 46h28m-9 -7 9 7-9 7\" fill=\"none\" stroke=\"#006B64\" stroke-width=\"3\"/><rect x=\"215\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#DDE9EF\"/><text x=\"298\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">处理决定</text><path d=\"M386 46h28m-9 -7 9 7-9 7\" fill=\"none\" stroke=\"#006B64\" stroke-width=\"3\"/><rect x=\"420\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"503\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">分析表</text></g></svg>",
+          "title": "原表和清洗记录各有用途",
+          "type": "svg"
+        },
+        {
+          "markdown": "同靶点仍可能有不同测量机制、条件或构建体。先确定比较范围，再决定哪些记录可汇总。\n\n每条排除、换算、合并决定都留下理由和链接。缺失值与零不同；两者进入图表会带来不同结论。",
+          "source_ids": [
+            "Sheet",
+            "DataCN"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**例子**　同一来源同一测定同一测量 ID 的重复下载可去重。两个独立批次宜保留，并在分析阶段明确汇总方法。",
+          "source_ids": [
+            "Sheet",
+            "DataCN"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**先自己判断**　0.5 μM 与 500 nM 单位换算后相同，可以自动去掉一行吗？",
+          "tone": "tip",
+          "type": "callout"
+        },
+        {
+          "collapsed": true,
+          "markdown": "还须检查来源、测定、批次或记录 ID。数值相等只说明单位换算一致。",
+          "source_ids": [
+            "CSVCN",
+            "Sheet",
+            "ChEMBL",
+            "AGM",
+            "DataCN"
+          ],
+          "type": "prose"
+        },
+        {
+          "check_ids": [
+            "U2-Q3",
+            "U2-Q5"
+          ],
+          "environment": "python",
+          "expected": "清洗表保留原始编号、界限与缺失值。",
+          "steps": [
+            "运行下方短实验。用原编号、关系符、统一值三列写结果。",
+            "新增一条值为空的记录，按现有规则检查输出。",
+            "写下一个可以去重的条件，以及一个必须保留的差异。"
+          ],
+          "title": "整理四条教学记录",
+          "type": "lab"
+        },
+        {
+          "code": "records = [(\"a\", \"=\", 1, \"uM\"), (\"b\", \"=\", 1000, \"nM\"),\n           (\"c\", \">\", 1, \"uM\"), (\"d\", \"=\", None, \"uM\")]\nto_nm = {\"uM\": 1000, \"nM\": 1}\nfor sample, relation, value, unit in records:\n    result = \"missing\" if value is None else f\"{relation}{value * to_nm[unit]} nM\"\n    print(sample, result)",
+          "debug_task": "若把条件改成 if not value，真实的数值 0 会怎样？把 0 和 None 分别放入记录试验。",
+          "expected_output": "a =1000 nM\nb =1000 nM\nc >1000 nM\nd missing",
+          "explain": "四条教学记录保留所有原始行。字典给出单位倍数，空值单独处理。",
+          "language": "python",
+          "source_ids": [
+            "CSVCN",
+            "Sheet",
+            "ChEMBL",
+            "AGM",
+            "DataCN"
+          ],
+          "type": "code"
+        }
+      ],
+      "bloom": [
+        "understand",
+        "apply",
+        "evaluate"
+      ],
+      "estimated_minutes": 35,
+      "id": "U2",
+      "objectives": [
+        "把 nM 与 μM 换到同一单位",
+        "保留等号、不等号及缺失状态",
+        "按结构、测定和批次识别可比记录"
+      ],
+      "practice": {
+        "apply": [
+          {
+            "answer": [
+              "B"
+            ],
+            "bloom": "apply",
+            "difficulty": "apply",
+            "explanation": "换算浓度要保留不等号方向。",
+            "id": "U2-Q3",
+            "options": [
+              {
+                "key": "A",
+                "text": "=5000 nM"
+              },
+              {
+                "key": "B",
+                "text": ">5000 nM"
+              },
+              {
+                "key": "C",
+                "text": "<5000 nM"
+              }
+            ],
+            "source_ids": [
+              "CSVCN",
+              "Sheet",
+              "ChEMBL",
+              "AGM",
+              "DataCN"
+            ],
+            "stem": ">5 μM 换算后的正确记录是哪一个？",
+            "type": "single_choice"
+          },
+          {
+            "answer": [
+              "C"
+            ],
+            "bloom": "apply",
+            "difficulty": "apply",
+            "explanation": "应显式判断 None 或预先规定的缺失标记。",
+            "id": "U2-Q4",
+            "options": [
+              {
+                "key": "A",
+                "text": "所有字符变大写"
+              },
+              {
+                "key": "B",
+                "text": "环状分子会被删除"
+              },
+              {
+                "key": "C",
+                "text": "数值 0 也会被当作缺失"
+              }
+            ],
+            "source_ids": [
+              "CSVCN",
+              "Sheet",
+              "ChEMBL",
+              "AGM",
+              "DataCN"
+            ],
+            "stem": "代码中使用 if not value 排查空值，有什么问题？",
+            "type": "single_choice"
+          }
+        ],
+        "basic": [
+          {
+            "answer": [
+              "2000",
+              "2,000"
+            ],
+            "bloom": "understand",
+            "difficulty": "basic",
+            "explanation": "μM 换 nM 乘 1000。",
+            "id": "U2-Q1",
+            "source_ids": [
+              "CSVCN",
+              "Sheet",
+              "ChEMBL",
+              "AGM",
+              "DataCN"
+            ],
+            "stem": "2 μM 等于多少 nM？",
+            "type": "fill_blank"
+          },
+          {
+            "answer": [
+              "A"
+            ],
+            "bloom": "remember",
+            "difficulty": "basic",
+            "explanation": "真实值高于给出的界限。",
+            "id": "U2-Q2",
+            "options": [
+              {
+                "key": "A",
+                "text": "下界"
+              },
+              {
+                "key": "B",
+                "text": "均值"
+              },
+              {
+                "key": "C",
+                "text": "缺失值"
+              }
+            ],
+            "source_ids": [
+              "CSVCN",
+              "Sheet",
+              "ChEMBL",
+              "AGM",
+              "DataCN"
+            ],
+            "stem": "符号 > 表达什么？",
+            "type": "single_choice"
+          }
+        ],
+        "challenge": [
+          {
+            "answer": [],
+            "bloom": "evaluate",
+            "difficulty": "challenge",
+            "explanation": "数值相同不等同于来源相同。",
+            "id": "U2-Q5",
+            "reference_answer": "先核对来源、测定和记录编号，区分重复下载与独立测量，再记录决定。",
+            "rubric": [
+              "核查身份",
+              "区分独立测量与重复收录"
+            ],
+            "source_ids": [
+              "CSVCN",
+              "Sheet",
+              "ChEMBL",
+              "AGM",
+              "DataCN"
+            ],
+            "stem": "两条同分子同数值记录应保留还是合并？",
+            "type": "short_answer"
+          },
+          {
+            "answer": [],
+            "bloom": "analyze",
+            "difficulty": "challenge",
+            "explanation": "上界无法直接视为实测点值。",
+            "id": "U2-Q6",
+            "reference_answer": "原表保存比较符和数值。分析中分开处理或说明未纳入精确值模型的原因。",
+            "rubric": [
+              "原始界限保留",
+              "记录分析决定"
+            ],
+            "source_ids": [
+              "CSVCN",
+              "Sheet",
+              "ChEMBL",
+              "AGM",
+              "DataCN"
+            ],
+            "stem": "普通精确值回归遇到 <100 nM，怎么记录？",
+            "type": "short_answer"
+          }
+        ]
+      },
+      "prerequisites": [
+        "U1"
+      ],
+      "source_ids": [
+        "CSVCN",
+        "Sheet",
+        "ChEMBL",
+        "AGM",
+        "DataCN"
+      ],
+      "source_refs": [],
+      "title": "活性表的单位、限定符与去重"
+    },
+    {
+      "blocks": [
+        {
+          "markdown": "两批数据平均值相同，一批很稳定，另一批摇摆很大。把原始点画出来，差别立刻可见。",
+          "type": "prose"
+        },
+        {
+          "markdown": "**分组先于汇总**",
+          "source_ids": [
+            "Stats"
+          ],
+          "type": "prose"
+        },
+        {
+          "alt": "教学点图。每个点是一个独立批次，两组均值为 5，B 的观测更分散。",
+          "caption": "图 1　分组先于汇总。教学点图。每个点是一个独立批次，两组均值为 5，B 的观测更分散。",
+          "source_ids": [
+            "Stats"
+          ],
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 600 185\" width=\"600\" height=\"185\" role=\"img\" aria-label=\"教学点图。每个点是一个独立批次，两组均值为 5，B 的观测更分散。\"><title>分组先于汇总</title><g font-family=\"'Microsoft YaHei', 'PingFang SC', sans-serif\"><line x1=\"112\" y1=\"36\" x2=\"112\" y2=\"141\" stroke=\"#D3E1DE\" stroke-width=\"1\"/><text x=\"112\" y=\"165\" font-size=\"16\" fill=\"#415868\" text-anchor=\"middle\">1</text><line x1=\"164\" y1=\"36\" x2=\"164\" y2=\"141\" stroke=\"#D3E1DE\" stroke-width=\"1\"/><text x=\"164\" y=\"165\" font-size=\"16\" fill=\"#415868\" text-anchor=\"middle\">2</text><line x1=\"216\" y1=\"36\" x2=\"216\" y2=\"141\" stroke=\"#D3E1DE\" stroke-width=\"1\"/><text x=\"216\" y=\"165\" font-size=\"16\" fill=\"#415868\" text-anchor=\"middle\">3</text><line x1=\"268\" y1=\"36\" x2=\"268\" y2=\"141\" stroke=\"#D3E1DE\" stroke-width=\"1\"/><text x=\"268\" y=\"165\" font-size=\"16\" fill=\"#415868\" text-anchor=\"middle\">4</text><line x1=\"320\" y1=\"36\" x2=\"320\" y2=\"141\" stroke=\"#D3E1DE\" stroke-width=\"1\"/><text x=\"320\" y=\"165\" font-size=\"16\" fill=\"#415868\" text-anchor=\"middle\">5</text><line x1=\"372\" y1=\"36\" x2=\"372\" y2=\"141\" stroke=\"#D3E1DE\" stroke-width=\"1\"/><text x=\"372\" y=\"165\" font-size=\"16\" fill=\"#415868\" text-anchor=\"middle\">6</text><line x1=\"424\" y1=\"36\" x2=\"424\" y2=\"141\" stroke=\"#D3E1DE\" stroke-width=\"1\"/><text x=\"424\" y=\"165\" font-size=\"16\" fill=\"#415868\" text-anchor=\"middle\">7</text><line x1=\"476\" y1=\"36\" x2=\"476\" y2=\"141\" stroke=\"#D3E1DE\" stroke-width=\"1\"/><text x=\"476\" y=\"165\" font-size=\"16\" fill=\"#415868\" text-anchor=\"middle\">8</text><line x1=\"528\" y1=\"36\" x2=\"528\" y2=\"141\" stroke=\"#D3E1DE\" stroke-width=\"1\"/><text x=\"528\" y=\"165\" font-size=\"16\" fill=\"#415868\" text-anchor=\"middle\">9</text><text x=\"44\" y=\"65\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">A</text><text x=\"44\" y=\"118\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">B</text><circle cx=\"268\" cy=\"58\" r=\"7\" fill=\"#006B64\"/><circle cx=\"320\" cy=\"58\" r=\"7\" fill=\"#006B64\"/><circle cx=\"372\" cy=\"58\" r=\"7\" fill=\"#006B64\"/><circle cx=\"112\" cy=\"111\" r=\"7\" fill=\"#92501F\"/><circle cx=\"320\" cy=\"111\" r=\"7\" fill=\"#92501F\"/><circle cx=\"528\" cy=\"111\" r=\"7\" fill=\"#92501F\"/><text x=\"303\" y=\"26\" font-size=\"17\" fill=\"#153344\" text-anchor=\"middle\">独立批次观测值（教学单位）</text></g></svg>",
+          "title": "分组先于汇总",
+          "type": "svg"
+        },
+        {
+          "markdown": "先问一行代表哪个实验单位。相同样品的技术复测和独立批次不应混为同一种 n。\n\n样本标准差用 n−1 作分母。少量样本时给出全部点和样本数，使读者知道分散程度来自哪些观测。",
+          "source_ids": [
+            "Stats"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**例子**　教学数据 A 为 4、5、6，B 为 1、5、9。两组均值都是 5，样本 SD 分别为 1 和 4。",
+          "source_ids": [
+            "Stats"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**根据问题选图**",
+          "source_ids": [
+            "Sheet",
+            "Stats"
+          ],
+          "type": "prose"
+        },
+        {
+          "alt": "根据问题选图。比较两组用点图 / 比较两个连续量用散点图 / 随时间用折线图",
+          "caption": "图 2　根据问题选图。各栏并列，用来比较不同含义。",
+          "source_ids": [
+            "Sheet",
+            "Stats"
+          ],
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 600 167\" width=\"600\" height=\"167\" role=\"img\" aria-label=\"根据问题选图。比较两组用点图 / 比较两个连续量用散点图 / 随时间用折线图\"><title>根据问题选图</title><g font-family=\"'Microsoft YaHei', 'PingFang SC', sans-serif\"><rect x=\"17\" y=\"10\" width=\"563\" height=\"42\" rx=\"10\" fill=\"#E1F0EB\"/><rect x=\"17\" y=\"10\" width=\"7\" height=\"42\" rx=\"3\" fill=\"#006B64\"/><text x=\"299\" y=\"39\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">比较两组用点图</text><rect x=\"17\" y=\"59\" width=\"563\" height=\"42\" rx=\"10\" fill=\"#E2EBF1\"/><rect x=\"17\" y=\"59\" width=\"7\" height=\"42\" rx=\"3\" fill=\"#407795\"/><text x=\"299\" y=\"88\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">比较两个连续量用散点图</text><rect x=\"17\" y=\"108\" width=\"563\" height=\"42\" rx=\"10\" fill=\"#F6EAD9\"/><rect x=\"17\" y=\"108\" width=\"7\" height=\"42\" rx=\"3\" fill=\"#92501F\"/><text x=\"299\" y=\"137\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">随时间用折线图</text></g></svg>",
+          "title": "根据问题选图",
+          "type": "svg"
+        },
+        {
+          "markdown": "点图显示单个观测，散点图显示成对变量的关系。一条数据缺少测量就保留缺失记录，不能当作零点画出。\n\n写明横纵轴变量、单位、各点含义和图例。对溶解度任务，可将分子量放横轴、实测 logS 放纵轴。",
+          "source_ids": [
+            "Sheet",
+            "Stats"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**例子**　若图上一个重分子溶解度较高，先找到对应结构与测量条件。该点可能是有价值的例外。",
+          "source_ids": [
+            "Sheet",
+            "Stats"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**数据波动与模型误差要分开**",
+          "source_ids": [
+            "Stats",
+            "DataCN"
+          ],
+          "type": "prose"
+        },
+        {
+          "alt": "数据波动与模型误差要分开。同次测量波动 / 不同批次差异 / 预测减实测",
+          "caption": "图 3　数据波动与模型误差要分开。各栏并列，用来比较不同含义。",
+          "source_ids": [
+            "Stats",
+            "DataCN"
+          ],
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 600 101\" width=\"600\" height=\"101\" role=\"img\" aria-label=\"数据波动与模型误差要分开。同次测量波动 / 不同批次差异 / 预测减实测\"><title>数据波动与模型误差要分开</title><g font-family=\"'Microsoft YaHei', 'PingFang SC', sans-serif\"><rect x=\"11\" y=\"20\" width=\"185.33333333333334\" height=\"61\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"103.66666666666667\" y=\"59\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">同次测量波动</text><rect x=\"204.33333333333334\" y=\"20\" width=\"185.33333333333334\" height=\"61\" rx=\"10\" fill=\"#E2EBF1\"/><text x=\"297\" y=\"59\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">不同批次差异</text><rect x=\"397.6666666666667\" y=\"20\" width=\"185.33333333333334\" height=\"61\" rx=\"10\" fill=\"#F6EAD9\"/><text x=\"490.33333333333337\" y=\"59\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">预测减实测</text></g></svg>",
+          "title": "数据波动与模型误差要分开",
+          "type": "svg"
+        },
+        {
+          "markdown": "重复测量的散布描述实验不确定性，模型残差描述一次预测与观察的偏离。两者都需要单位和具体样本。\n\n极端点先核对记录和单位。即使最后排除，也应留证据和有无该点时的结果。",
+          "source_ids": [
+            "Stats",
+            "DataCN"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**例子**　一条 logS 预测为 −2、实测 −4，按预测减实测算残差为 +2。这个数值本身不能说明谁录错了数据。",
+          "source_ids": [
+            "Stats",
+            "DataCN"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**先自己判断**　两组均值都是 5，哪组更稳定？",
+          "tone": "tip",
+          "type": "callout"
+        },
+        {
+          "collapsed": true,
+          "markdown": "A 的三个点相距较近，样本 SD 为 1；B 为 4。均值独自无法显示这一区别。",
+          "source_ids": [
+            "Stats",
+            "Sheet",
+            "DataCN",
+            "PyCN"
+          ],
+          "type": "prose"
+        },
+        {
+          "check_ids": [
+            "U3-Q3",
+            "U3-Q5"
+          ],
+          "environment": "python",
+          "expected": "一张保留全部观测的点图及正确的均值、SD、独立 n。",
+          "steps": [
+            "先手画两行点，把组 A、B 的各值放在同一数轴上。",
+            "运行下方短实验，用数字和文字点图核查。",
+            "给图补上一个变量名和自定义教学单位，另举一个不应直接删掉的异常点。"
+          ],
+          "title": "用六个点画两组波动",
+          "type": "lab"
+        },
+        {
+          "code": "from statistics import mean, stdev\n\ngroups = {\"A\": [4, 5, 6], \"B\": [1, 5, 9]}\nprint(\"    123456789\")\nfor group, values in groups.items():\n    dots = \"\".join(\"*\" if x in values else \".\" for x in range(1, 10))\n    print(f\"{group}   {dots}  mean={mean(values):.1f}  SD={stdev(values):.1f}\")",
+          "debug_task": "把 A 改为 [5, 5, 5]。文字图只出现一个星号，但样本数仍为 3，怎样在图上保留这个信息？",
+          "expected_output": "    123456789\nA   ...***...  mean=5.0  SD=1.0\nB   *...*...*  mean=5.0  SD=4.0",
+          "explain": "Python 标准库生成适用于本例的文字点图。同一位置若有重复点，应改写为计数或堆叠显示。",
+          "language": "python",
+          "source_ids": [
+            "Stats",
+            "Sheet",
+            "DataCN",
+            "PyCN"
+          ],
+          "type": "code"
+        }
+      ],
+      "bloom": [
+        "understand",
+        "apply",
+        "evaluate"
+      ],
+      "estimated_minutes": 35,
+      "id": "U3",
+      "objectives": [
+        "按独立实验单位求均值和样本标准差",
+        "保留原始点并标轴作图",
+        "区分数据波动、离群值与预测误差"
+      ],
+      "practice": {
+        "apply": [
+          {
+            "answer": [
+              "4",
+              "4.0"
+            ],
+            "bloom": "apply",
+            "difficulty": "apply",
+            "explanation": "离均差平方和为 32，除以 2 后开平方。",
+            "id": "U3-Q3",
+            "source_ids": [
+              "Stats",
+              "Sheet",
+              "DataCN",
+              "PyCN"
+            ],
+            "stem": "教学组 B＝1、5、9 的样本标准差是多少？",
+            "type": "fill_blank"
+          },
+          {
+            "answer": [
+              "A"
+            ],
+            "bloom": "apply",
+            "difficulty": "apply",
+            "explanation": "应标计数、堆叠或显示每一点。",
+            "id": "U3-Q4",
+            "options": [
+              {
+                "key": "A",
+                "text": "同一位置有重复观测的信息"
+              },
+              {
+                "key": "B",
+                "text": "横轴最大值"
+              },
+              {
+                "key": "C",
+                "text": "均值的定义"
+              }
+            ],
+            "source_ids": [
+              "Stats",
+              "Sheet",
+              "DataCN",
+              "PyCN"
+            ],
+            "stem": "把三个 5 画成一个星号，图丢了什么？",
+            "type": "single_choice"
+          }
+        ],
+        "basic": [
+          {
+            "answer": [
+              "A"
+            ],
+            "bloom": "remember",
+            "difficulty": "basic",
+            "explanation": "离散情况可以不同。",
+            "id": "U3-Q1",
+            "options": [
+              {
+                "key": "A",
+                "text": "样本标准差"
+              },
+              {
+                "key": "B",
+                "text": "均值本身"
+              },
+              {
+                "key": "C",
+                "text": "均值的计量单位必然改变"
+              }
+            ],
+            "source_ids": [
+              "Stats",
+              "Sheet",
+              "DataCN",
+              "PyCN"
+            ],
+            "stem": "两组均值相同，哪项仍可不同？",
+            "type": "single_choice"
+          },
+          {
+            "answer": [
+              "B"
+            ],
+            "bloom": "understand",
+            "difficulty": "basic",
+            "explanation": "每个点能同时定位两个数值。",
+            "id": "U3-Q2",
+            "options": [
+              {
+                "key": "A",
+                "text": "饼图"
+              },
+              {
+                "key": "B",
+                "text": "散点图"
+              },
+              {
+                "key": "C",
+                "text": "文字目录"
+              }
+            ],
+            "source_ids": [
+              "Stats",
+              "Sheet",
+              "DataCN",
+              "PyCN"
+            ],
+            "stem": "展示两个连续变量的关系，通常用哪种图？",
+            "type": "single_choice"
+          }
+        ],
+        "challenge": [
+          {
+            "answer": [],
+            "bloom": "analyze",
+            "difficulty": "challenge",
+            "explanation": "异常观察可能来自测量错误，也可能是真实现象。",
+            "id": "U3-Q5",
+            "reference_answer": "回查原始 ID、单位、结构和测定条件；记录核查结果，必要时并列含与不含该点的分析。",
+            "rubric": [
+              "回查来源",
+              "留存处理理由"
+            ],
+            "source_ids": [
+              "Stats",
+              "Sheet",
+              "DataCN",
+              "PyCN"
+            ],
+            "stem": "怎样检查一个非常偏离其他点的分子？",
+            "type": "short_answer"
+          },
+          {
+            "answer": [],
+            "bloom": "evaluate",
+            "difficulty": "challenge",
+            "explanation": "这两个量不能互相代替。",
+            "id": "U3-Q6",
+            "reference_answer": "误差比较预测和实测。批间标准差描述独立批次测量的离散情况。",
+            "rubric": [
+              "明确两个比较对象",
+              "说明各自用途"
+            ],
+            "source_ids": [
+              "Stats",
+              "Sheet",
+              "DataCN",
+              "PyCN"
+            ],
+            "stem": "预测误差与批间标准差各在回答什么？",
+            "type": "short_answer"
+          }
+        ]
+      },
+      "prerequisites": [
+        "U2"
+      ],
+      "source_ids": [
+        "Stats",
+        "Sheet",
+        "DataCN",
+        "PyCN"
+      ],
+      "source_refs": [],
+      "title": "分组汇总、误差与绘图"
+    }
+  ],
+  "version": 1
+}

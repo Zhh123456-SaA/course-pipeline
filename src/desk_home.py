@@ -145,7 +145,8 @@ def home_body(resume, cards, *, issues_html="", review_counts=None, topics_only=
                        "/_import", "导入第一份课件", "", esc)
     out = ['<section class="desk-home">',
            '<h1 class="desk-h1">学习台</h1>',
-           block]
+           block,
+           '<p class="desk-shortcuts"><a class="btn ghost" href="/_aidd">AIDD 学习与实验</a></p>']
     note = _note(review_counts, esc)
     if note:
         out.append(note)

@@ -1081,6 +1081,9 @@ class Handler(BaseHTTPRequestHandler):
         parsed = urllib.parse.urlparse(self.path)
         path = urllib.parse.unquote(parsed.path)
         try:
+            if path == '/_aidd' or path.startswith('/_aidd/assets/'):
+                import aidd_web
+                return aidd_web.get(self, path)
             if path == reader_figures.CROP_PATH:
                 params = {k: v[0] for k, v in urllib.parse.parse_qs(parsed.query).items()}
                 try:
@@ -1374,6 +1377,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self) -> None:  # noqa: N802
         path = urllib.parse.urlparse(self.path).path
+        if path.startswith('/api/aidd/'):
+            import aidd_web
+            return aidd_web.post(self, path)
         if path in ('/api/exercise-mark', '/api/drill', '/api/drill-update', '/api/figure-quiz',
                     '/api/reader-figure'):
             origin = self.headers.get('Origin')

@@ -182,6 +182,9 @@ def submit_answer(lib, data):
 
 
 def render(lib, title, uid=""):
+    import aidd_catalog
+    import aidd_web
+    aidd = title in aidd_catalog.titles()
     pack = cp.load(lib, title)
     saved = load_json(str(cp.course_dir(lib, title) / ".ledger" / "coursepack_answers.json"), {})
     course = pack["course"]
@@ -189,6 +192,11 @@ def render(lib, title, uid=""):
     out = [f'<div class="pack" data-course="{e(title)}" data-unit="{e(uid)}"><div class="crumbline">',
            _link("/_c", "课程库"), " / ", _link(cp.url(title), title) if uid else e(course["subject"]),
            f'</div><h1>{e(heading)}</h1>']
+    if aidd:
+        links = [_link(aidd_catalog.HUB, "AIDD 成长规划")]
+        if uid:
+            links.extend([_link("#aidd-study", "选段答疑与笔记"), _link("#aidd-lab", "本机实验")])
+        out.append('<nav class="actions">' + '　'.join(links) + '</nav>')
     if not uid:
         out.append('<div id="diagnostic-path" aria-live="polite">' +
                    diagnostic_path.render(pack, saved) + '</div>')
@@ -211,7 +219,13 @@ def render(lib, title, uid=""):
             out.append('<section class="pack-section"><h2>回到教材与视频</h2><ul class="source-list">' +
                        "".join("<li>" + _reference(lib, ref) + "</li>" for ref in unit["source_refs"]) + "</ul></section>")
         question_titles = {q["id"]: q["stem"] for q in cp.questions(unit)}
-        out.append('<section class="pack-section">' + "".join(_block(b, question_titles) for b in unit["blocks"]) + "</section>")
+        blocks = [_block(b, question_titles) for b in unit["blocks"]]
+        if aidd:
+            blocks = [aidd_web.block(index, html, b["type"]) for index, (b, html) in
+                      enumerate(zip(unit["blocks"], blocks), 1)]
+        out.append('<section class="pack-section">' + "".join(blocks) + "</section>")
+        if aidd:
+            out.append(aidd_web.section(title, uid, unit))
         if cp.python_blocks(unit):
             query = urlencode({"course": title, "unit": uid})
             cmd = "python &quot;" + e(str(Path(__file__).resolve().parents[1] / "scripts" / "course_lab.py")) + "&quot; "

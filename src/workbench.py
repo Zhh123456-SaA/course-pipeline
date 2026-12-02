@@ -851,6 +851,15 @@ def _resume_of(c: dict) -> dict:
          "event": c.get("last_kind") or "",
          "unit": "", "unit_label": "", "lesson_title": "", "url": "",
          "anchor": False, "home": ""}
+    if kind == "pack":
+        import aidd_catalog
+        uid = study.stem_of(c.get("last_lesson") or "")
+        r["home"] = coursepack.url(c["name"])
+        label = next((u["label"] for u in c["units"] if u["id"] == uid), "")
+        r.update(unit=uid, unit_label=label, anchor=bool(label), url=(
+            aidd_catalog.return_link(c["name"], uid, page, c.get("last_tid") or "")
+            if label else r["home"]))
+        return r
     if kind == "topic":
         r["home"] = "/_t/" + _q(c["name"])
         uid = "W%d" % page if page else ""

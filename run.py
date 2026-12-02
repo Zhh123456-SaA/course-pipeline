@@ -456,7 +456,8 @@ def cmd_cards(course: str, sync: bool = False, rebuild: bool = False,
         else:
             report.append(f"[warn] AI 出题不可用：{why} —— 无提问的批注会被跳过")
 
-    all_cards: list[dict] = []
+    import aidd_learn
+    all_cards = aidd_learn.review_cards(root, course)
     all_skipped: list[dict] = []
     for sha, rec in sorted(arch.get("by_sha1", {}).items()):
         lec = rec.get("lecture_id")

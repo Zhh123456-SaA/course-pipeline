@@ -337,6 +337,11 @@ def _home_of(r: dict) -> str:
     c = course_of(r)
     if not c:
         return ""
+    if str(r.get("lesson", "")).endswith(":aidd:pack"):
+        import aidd_catalog
+        uid = r["lesson"].split(":")[1]
+        href = aidd_catalog.return_link(c, uid) + "#q-" + urllib.parse.quote(str(r["qid"]), safe="")
+        return ' · <a href="%s">回到课程原题</a>' % _esc(href)
     return ' · 归属 <a href="%s">%s</a>' % (page_url(c), _esc(c))
 
 

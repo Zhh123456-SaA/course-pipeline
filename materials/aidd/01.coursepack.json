@@ -1,0 +1,1455 @@
+{
+  "assessment": {
+    "pass_threshold": 0.6,
+    "policy": "建议参考线为 60%，所有单元均可学习。简答题依要点评阅；学习清单以能独立完成作品为准。"
+  },
+  "course": {
+    "audience": "有有机化学基础、生物基础薄弱，希望参与小分子药物发现课题的本科生。",
+    "coverage": "沿着蛋白质形成、发挥功能、进入细胞环境的顺序学习，把库内生物课第 3、4、5 章分别用于膜、细胞器和翻译的复习。",
+    "decisions": [
+      {
+        "choice": "3 个可分别完成的单元",
+        "field": "units",
+        "why": "结合你已有的有机化学基础，先从侧链入手，把细胞课程中可直接复用的章节放回同一条路径。"
+      },
+      {
+        "choice": "入组基础",
+        "field": "scope",
+        "why": "每单元配一次可在电脑或纸上独立完成的练习，留下一份可复核的成果。"
+      }
+    ],
+    "description": "从你熟悉的氨基、羧基和氢键出发，读懂一个小分子要面对的蛋白质、细胞膜和细胞读数。 结课成果为一张小分子从培养液到胞内靶点的示意图，标出至少两个可以分别检验的环节。",
+    "estimated_minutes": 80,
+    "language": "zh-CN",
+    "learning_architecture": {
+      "primary": "Backward Design",
+      "source_ids": [
+        "Design"
+      ],
+      "supporting": [
+        "Bloom"
+      ],
+      "why": "交一张小分子从培养液到胞内靶点的示意图，标出至少两个可以分别检验的环节。 先规定这个成果，再用示意、算例和三档练习逐步准备。"
+    },
+    "level": "intro",
+    "prerequisites": [
+      "会读基本有机结构式，认识常见官能团。"
+    ],
+    "subject": "AIDD 小分子药物发现",
+    "title": "AIDD 01 从蛋白质到细胞"
+  },
+  "created_at": "2026-11-16T00:00:00+08:00",
+  "diagnostic": {
+    "items": [
+      {
+        "answer": [
+          "B"
+        ],
+        "bloom": "understand",
+        "difficulty": "basic",
+        "explanation": "肽键把氨基酸连接成多肽链。",
+        "id": "D1",
+        "options": [
+          {
+            "key": "A",
+            "text": "核苷酸"
+          },
+          {
+            "key": "B",
+            "text": "氨基酸"
+          },
+          {
+            "key": "C",
+            "text": "脂肪酸"
+          }
+        ],
+        "source_ids": [
+          "BioCN",
+          "Prot",
+          "Expr",
+          "Enz",
+          "Mem",
+          "Signal"
+        ],
+        "stem": "蛋白质的基本组成单位是什么？",
+        "type": "single_choice"
+      },
+      {
+        "answer": [
+          "C"
+        ],
+        "bloom": "remember",
+        "difficulty": "basic",
+        "explanation": "几何与环境会影响相互作用，功能还需测量。",
+        "id": "D2",
+        "options": [
+          {
+            "key": "A",
+            "text": "这个分子一定能口服"
+          },
+          {
+            "key": "B",
+            "text": "蛋白质一定失活"
+          },
+          {
+            "key": "C",
+            "text": "两者可能在合适位置相互作用"
+          }
+        ],
+        "source_ids": [
+          "BioCN",
+          "Prot",
+          "Expr",
+          "Enz",
+          "Mem",
+          "Signal"
+        ],
+        "stem": "一分子与蛋白质形成氢键，能直接判断什么？",
+        "type": "single_choice"
+      },
+      {
+        "answer": [
+          "核糖体",
+          "ribosome"
+        ],
+        "bloom": "apply",
+        "difficulty": "apply",
+        "explanation": "核糖体读取密码子，参与延长肽链。",
+        "id": "D3",
+        "source_ids": [
+          "BioCN",
+          "Prot",
+          "Expr",
+          "Enz",
+          "Mem",
+          "Signal"
+        ],
+        "stem": "把 mRNA 翻译成多肽的细胞结构叫什么？",
+        "type": "fill_blank"
+      },
+      {
+        "answer": [
+          "B"
+        ],
+        "bloom": "remember",
+        "difficulty": "basic",
+        "explanation": "胞外与细胞质之间隔着质膜。",
+        "id": "D4",
+        "options": [
+          {
+            "key": "A",
+            "text": "细胞培养记录表"
+          },
+          {
+            "key": "B",
+            "text": "质膜"
+          },
+          {
+            "key": "C",
+            "text": "酶的一级结构"
+          }
+        ],
+        "source_ids": [
+          "BioCN",
+          "Prot",
+          "Expr",
+          "Enz",
+          "Mem",
+          "Signal"
+        ],
+        "stem": "分子的靶点在细胞质，加入培养液后还隔着什么？",
+        "type": "single_choice"
+      },
+      {
+        "answer": [],
+        "bloom": "evaluate",
+        "difficulty": "challenge",
+        "explanation": "读数描述是继续讨论机制的起点。",
+        "id": "D5",
+        "reference_answer": "在给定条件下，处理组的生长读数低于对照组。",
+        "rubric": [
+          "限定条件",
+          "写出测量对象或参照"
+        ],
+        "source_ids": [
+          "BioCN",
+          "Prot",
+          "Expr",
+          "Enz",
+          "Mem",
+          "Signal"
+        ],
+        "stem": "你看到一张细胞生长变慢的图。写出图直接支持的一句话。",
+        "type": "short_answer"
+      }
+    ]
+  },
+  "format": "coursepack",
+  "generator": {
+    "model": "GPT-6（本次所选主模型；未提供更细的型号标识）",
+    "prompt_version": "coursepack-v1",
+    "search_used": true,
+    "tool": "Codex"
+  },
+  "path": {
+    "conflicts": [],
+    "edges": [
+      {
+        "from": "U1",
+        "reason": "先知道多肽怎样形成结合口袋，才能区分结合与功能。",
+        "source_ids": [
+          "BioCN"
+        ],
+        "to": "U2"
+      },
+      {
+        "from": "U2",
+        "reason": "已能区分结合与功能，进一步把读数放回细胞区室。",
+        "source_ids": [
+          "BioCN",
+          "Mem"
+        ],
+        "to": "U3"
+      }
+    ],
+    "sequence": [
+      "U1",
+      "U2",
+      "U3"
+    ]
+  },
+  "sources": [
+    {
+      "accessed_at": "2026-11-16",
+      "id": "BioCN",
+      "language": "zh",
+      "publisher": "武汉轻工大学",
+      "title": "《生物化学》课程教学大纲",
+      "type": "university_syllabus",
+      "url": "https://shenggong.whpu.edu.cn/info/1015/1153.htm",
+      "used_for": [
+        "蛋白质、酶的先修顺序"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "Prot",
+      "language": "en",
+      "publisher": "OpenStax",
+      "title": "Biology 2e §3.4 · Proteins",
+      "type": "oer",
+      "url": "https://openstax.org/books/biology-2e/pages/3-4-proteins",
+      "used_for": [
+        "氨基酸、折叠与结构层次"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "Expr",
+      "language": "en",
+      "publisher": "OpenStax",
+      "title": "Biology 2e §15.5 · Ribosomes and Protein Synthesis",
+      "type": "oer",
+      "url": "https://openstax.org/books/biology-2e/pages/15-5-ribosomes-and-protein-synthesis",
+      "used_for": [
+        "从编码信息到蛋白质"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "PDB",
+      "language": "en",
+      "publisher": "RCSB PDB",
+      "title": "PDB-101 · Guide to Understanding PDB Data",
+      "type": "oer",
+      "url": "https://pdb101.rcsb.org/learn/guide-to-understanding-pdb-data/introduction",
+      "used_for": [
+        "结构条目、实验方法、配体和模型边界"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "Tryp",
+      "language": "en",
+      "publisher": "RCSB Protein Data Bank",
+      "title": "PDB 3PTB · Trypsin complex（查看小分子 BEN）",
+      "type": "reference",
+      "url": "https://www.rcsb.org/structure/3PTB",
+      "used_for": [
+        "结构观察和共同坐标中的配体实例"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "LocRib",
+      "language": "zh",
+      "publisher": "学习库 · 生物 · 细胞生物学导论",
+      "title": "本机学习库 · 第5章-核糖体和非编码RNA（课件第 8–9 页）",
+      "type": "reference",
+      "url": "http://127.0.0.1:8021/_c/%E7%94%9F%E7%89%A9/%E7%BB%86%E8%83%9E%E7%94%9F%E7%89%A9%E5%AD%A6%E5%AF%BC%E8%AE%BA/%E7%AC%AC5%E7%AB%A0-%E6%A0%B8%E7%B3%96%E4%BD%93%E5%92%8C%E9%9D%9E%E7%BC%96%E7%A0%81RNA%EF%BC%882026%E8%8D%AF%E5%AD%A6%EF%BC%89-V2",
+      "used_for": [
+        "核糖体、解码中心与蛋白质合成"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "Enz",
+      "language": "en",
+      "publisher": "OpenStax",
+      "title": "Biology 2e §6.5 · Enzymes",
+      "type": "oer",
+      "url": "https://openstax.org/books/biology-2e/pages/6-5-enzymes",
+      "used_for": [
+        "酶活性位点与催化"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "Signal",
+      "language": "en",
+      "publisher": "OpenStax",
+      "title": "Biology 2e §9.1 · Signaling Molecules and Cellular Receptors",
+      "type": "oer",
+      "url": "https://openstax.org/books/biology-2e/pages/9-1-signaling-molecules-and-cellular-receptors",
+      "used_for": [
+        "受体与细胞反应"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "AGM",
+      "language": "en",
+      "publisher": "NCATS / NCBI Bookshelf",
+      "title": "Assay Guidance Manual · Basics of Enzymatic Assays for HTS（含图 7）",
+      "type": "official_docs",
+      "url": "https://www.ncbi.nlm.nih.gov/sites/books/NBK92007/",
+      "used_for": [
+        "初速、对照、浓度–效应与 IC50"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "MOA",
+      "language": "en",
+      "publisher": "NCATS / NCBI Bookshelf",
+      "title": "Assay Guidance Manual · Mechanism of Action Assays for Enzymes",
+      "type": "official_docs",
+      "url": "https://www.ncbi.nlm.nih.gov/sites/books/NBK92001/",
+      "used_for": [
+        "机制证据、复测以及条件依赖"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "Mem",
+      "language": "en",
+      "publisher": "OpenStax",
+      "title": "Biology 2e §5.2 · Passive Transport",
+      "type": "oer",
+      "url": "https://openstax.org/books/biology-2e/pages/5-2-passive-transport",
+      "used_for": [
+        "膜选择性与顺梯度转运"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "Cell",
+      "language": "en",
+      "publisher": "NCATS / NCBI Bookshelf",
+      "title": "Assay Guidance Manual · Cell Viability Assays",
+      "type": "official_docs",
+      "url": "https://www.ncbi.nlm.nih.gov/sites/books/NBK144065/",
+      "used_for": [
+        "细胞读数、干扰与正交验证"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "PK",
+      "language": "en",
+      "publisher": "OpenStax",
+      "title": "Pharmacology for Nurses §2.2 · Pharmacokinetics and Pharmacodynamics",
+      "type": "textbook",
+      "url": "https://openstax.org/books/pharmacology/pages/2-2-pharmacokinetics-and-pharmacodynamics",
+      "used_for": [
+        "吸收、分布、代谢、排泄和作用"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "LocMem",
+      "language": "zh",
+      "publisher": "学习库 · 生物 · 细胞生物学导论",
+      "title": "本机学习库 · 第3章-细胞膜与表面（课件第 57–59 页）",
+      "type": "reference",
+      "url": "http://127.0.0.1:8021/_c/%E7%94%9F%E7%89%A9/%E7%BB%86%E8%83%9E%E7%94%9F%E7%89%A9%E5%AD%A6%E5%AF%BC%E8%AE%BA/%E7%AC%AC3%E7%AB%A0-%E7%BB%86%E8%83%9E%E8%86%9C%E4%B8%8E%E8%A1%A8%E9%9D%A2%EF%BC%882026%E8%8D%AF%E5%AD%A6%EF%BC%89-V3",
+      "used_for": [
+        "跨膜转运"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "LocEnd",
+      "language": "zh",
+      "publisher": "学习库 · 生物 · 细胞生物学导论",
+      "title": "本机学习库 · 第 4 章内膜系统（课件第 6–8 页）",
+      "type": "reference",
+      "url": "http://127.0.0.1:8021/_c/%E7%94%9F%E7%89%A9/%E7%BB%86%E8%83%9E%E7%94%9F%E7%89%A9%E5%AD%A6%E5%AF%BC%E8%AE%BA/%E7%AC%AC4%E7%AB%A0_%E5%86%85%E8%86%9C%E7%B3%BB%E7%BB%9F%EF%BC%882026%E8%8D%AF%E5%AD%A6%EF%BC%89-V3",
+      "used_for": [
+        "细胞区室和内膜系统"
+      ]
+    },
+    {
+      "accessed_at": "2026-11-16",
+      "id": "Design",
+      "language": "en",
+      "publisher": "Carnegie Mellon University Eberly Center",
+      "title": "Learning Objectives · Aligning objectives, assessments and instruction",
+      "type": "official_docs",
+      "url": "https://www.cmu.edu/teaching/designteach/design/learningobjectives.html",
+      "used_for": [
+        "先规定交付物，再设计练习和评估"
+      ]
+    }
+  ],
+  "units": [
+    {
+      "blocks": [
+        {
+          "markdown": "你在一张蛋白质图上看到一个小分子。先认出四周是什么化学环境，再决定想测什么。",
+          "type": "prose"
+        },
+        {
+          "markdown": "**蛋白质也由你认识的化学基团组成**",
+          "source_ids": [
+            "Expr",
+            "Prot",
+            "LocRib"
+          ],
+          "type": "prose"
+        },
+        {
+          "alt": "蛋白质也由你认识的化学基团组成。DNA → mRNA → 多肽链",
+          "caption": "图 1　蛋白质也由你认识的化学基团组成。箭头表示本节所述过程的顺序。",
+          "source_ids": [
+            "Expr",
+            "Prot",
+            "LocRib"
+          ],
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 600 92\" width=\"600\" height=\"92\" role=\"img\" aria-label=\"蛋白质也由你认识的化学基团组成。DNA → mRNA → 多肽链\"><title>蛋白质也由你认识的化学基团组成</title><g font-family=\"'Microsoft YaHei', 'PingFang SC', sans-serif\"><rect x=\"10\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"93\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">DNA</text><path d=\"M181 46h28m-9 -7 9 7-9 7\" fill=\"none\" stroke=\"#006B64\" stroke-width=\"3\"/><rect x=\"215\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#DDE9EF\"/><text x=\"298\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">mRNA</text><path d=\"M386 46h28m-9 -7 9 7-9 7\" fill=\"none\" stroke=\"#006B64\" stroke-width=\"3\"/><rect x=\"420\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"503\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">多肽链</text></g></svg>",
+          "title": "蛋白质也由你认识的化学基团组成",
+          "type": "svg"
+        },
+        {
+          "markdown": "DNA 中的一段编码序列经转录产生 RNA。核糖体读取成熟 mRNA 上的密码子，把相应氨基酸连成肽链。\n\n侧链伸在重复的肽链骨架外侧。酸性、碱性、极性与疏水侧链的组合，影响折叠后的局部环境。",
+          "source_ids": [
+            "Expr",
+            "Prot",
+            "LocRib"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**例子**　把丝氨酸侧链的羟基圈出来，再找苯丙氨酸的苯环。前者可参与氢键，后者提供疏水表面。",
+          "source_ids": [
+            "Expr",
+            "Prot",
+            "LocRib"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**折叠让序列上相距很远的侧链相遇**",
+          "source_ids": [
+            "Prot",
+            "PDB",
+            "Tryp"
+          ],
+          "type": "prose"
+        },
+        {
+          "alt": "折叠让序列上相距很远的侧链相遇。一级序列 → 三维折叠 → 局部口袋",
+          "caption": "图 2　折叠让序列上相距很远的侧链相遇。箭头表示本节所述过程的顺序。",
+          "source_ids": [
+            "Prot",
+            "PDB",
+            "Tryp"
+          ],
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 600 92\" width=\"600\" height=\"92\" role=\"img\" aria-label=\"折叠让序列上相距很远的侧链相遇。一级序列 → 三维折叠 → 局部口袋\"><title>折叠让序列上相距很远的侧链相遇</title><g font-family=\"'Microsoft YaHei', 'PingFang SC', sans-serif\"><rect x=\"10\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"93\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">一级序列</text><path d=\"M181 46h28m-9 -7 9 7-9 7\" fill=\"none\" stroke=\"#006B64\" stroke-width=\"3\"/><rect x=\"215\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#DDE9EF\"/><text x=\"298\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">三维折叠</text><path d=\"M386 46h28m-9 -7 9 7-9 7\" fill=\"none\" stroke=\"#006B64\" stroke-width=\"3\"/><rect x=\"420\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"503\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">局部口袋</text></g></svg>",
+          "title": "折叠让序列上相距很远的侧链相遇",
+          "type": "svg"
+        },
+        {
+          "markdown": "口袋是蛋白表面的局部空间，大小、形状、柔性都会影响分子能否停留。\n\n蛋白质结构图是给定条件下得到的模型。图上的接近可帮你提出接触假设，实际亲和力需要独立测量。",
+          "source_ids": [
+            "Prot",
+            "PDB",
+            "Tryp"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**例子**　在 PDB 的 3PTB 条目定位配体 BEN。对照条目的配体清单，找出蛋白和小分子各是哪一部分。",
+          "source_ids": [
+            "Prot",
+            "PDB",
+            "Tryp"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**把熟悉的相互作用写成假设**",
+          "source_ids": [
+            "Prot",
+            "Enz"
+          ],
+          "type": "prose"
+        },
+        {
+          "alt": "把熟悉的相互作用写成假设。负电侧链 / 极性侧链 / 疏水侧链",
+          "caption": "图 3　把熟悉的相互作用写成假设。各栏并列，用来比较不同含义。",
+          "source_ids": [
+            "Prot",
+            "Enz"
+          ],
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 600 101\" width=\"600\" height=\"101\" role=\"img\" aria-label=\"把熟悉的相互作用写成假设。负电侧链 / 极性侧链 / 疏水侧链\"><title>把熟悉的相互作用写成假设</title><g font-family=\"'Microsoft YaHei', 'PingFang SC', sans-serif\"><rect x=\"11\" y=\"20\" width=\"185.33333333333334\" height=\"61\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"103.66666666666667\" y=\"59\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">负电侧链</text><rect x=\"204.33333333333334\" y=\"20\" width=\"185.33333333333334\" height=\"61\" rx=\"10\" fill=\"#E2EBF1\"/><text x=\"297\" y=\"59\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">极性侧链</text><rect x=\"397.6666666666667\" y=\"20\" width=\"185.33333333333334\" height=\"61\" rx=\"10\" fill=\"#F6EAD9\"/><text x=\"490.33333333333337\" y=\"59\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">疏水侧链</text></g></svg>",
+          "title": "把熟悉的相互作用写成假设",
+          "type": "svg"
+        },
+        {
+          "markdown": "带相反电荷的基团可能相吸。判断时要一起看质子化状态、间距和周围溶剂。\n\n结构改动常同时改变构象和溶剂作用。先提出变化方向，再指定与原分子同条件比较的读数。",
+          "source_ids": [
+            "Prot",
+            "Enz"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**例子**　假设一处羟基参与结合。可比较两个仅在该位置有差异的类似物，测同一蛋白的结合亲和力。",
+          "source_ids": [
+            "Prot",
+            "Enz"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**先自己判断**　结合图里两个氧原子离得很近，已经知道亲和力了吗？",
+          "tone": "tip",
+          "type": "callout"
+        },
+        {
+          "collapsed": true,
+          "markdown": "距离只提供一个几何线索。要判断氢键还需要供体、受体和方向；结合强弱可由结合实验检验。",
+          "source_ids": [
+            "BioCN",
+            "Prot",
+            "Expr",
+            "PDB",
+            "Tryp",
+            "LocRib",
+            "Enz"
+          ],
+          "type": "prose"
+        },
+        {
+          "check_ids": [
+            "U1-Q3",
+            "U1-Q5"
+          ],
+          "expected": "一张标出蛋白、配体和假设的图，附 PDB 编号。",
+          "steps": [
+            "打开单元资料中的 PDB 3PTB，点开结构并在小分子清单中找 BEN。",
+            "用两种颜色画蛋白边界和配体，标记一处你愿意进一步查看的接触。",
+            "在图下分别写“条目直接给出”和“我想检验”，各写一句。"
+          ],
+          "title": "画一张口袋草图",
+          "type": "lab"
+        }
+      ],
+      "bloom": [
+        "understand",
+        "apply",
+        "evaluate"
+      ],
+      "estimated_minutes": 25,
+      "id": "U1",
+      "objectives": [
+        "画出 DNA、mRNA、多肽之间的信息方向",
+        "用侧链性质标注一个结合口袋",
+        "写出一个可检验的结合假设"
+      ],
+      "practice": {
+        "apply": [
+          {
+            "answer": [
+              "A"
+            ],
+            "bloom": "apply",
+            "difficulty": "apply",
+            "explanation": "芳香烃表面通常能形成疏水接触。",
+            "id": "U1-Q3",
+            "options": [
+              {
+                "key": "A",
+                "text": "苯丙氨酸的苯环"
+              },
+              {
+                "key": "B",
+                "text": "离子化的羧酸根"
+              },
+              {
+                "key": "C",
+                "text": "质子化的铵基"
+              }
+            ],
+            "source_ids": [
+              "BioCN",
+              "Prot",
+              "Expr",
+              "PDB",
+              "Tryp",
+              "LocRib",
+              "Enz"
+            ],
+            "stem": "哪种侧链最适合用来讨论疏水接触？",
+            "type": "single_choice"
+          },
+          {
+            "answer": [
+              "B"
+            ],
+            "bloom": "apply",
+            "difficulty": "apply",
+            "explanation": "序列距离和空间距离描述不同维度。",
+            "id": "U1-Q4",
+            "options": [
+              {
+                "key": "A",
+                "text": "翻译打乱了序列"
+              },
+              {
+                "key": "B",
+                "text": "折叠让它们在空间中接近"
+              },
+              {
+                "key": "C",
+                "text": "配体改变了 DNA 密码"
+              }
+            ],
+            "source_ids": [
+              "BioCN",
+              "Prot",
+              "Expr",
+              "PDB",
+              "Tryp",
+              "LocRib",
+              "Enz"
+            ],
+            "stem": "图上两段序列相距很远，却共同围住配体，何以可能？",
+            "type": "single_choice"
+          }
+        ],
+        "basic": [
+          {
+            "answer": [
+              "B"
+            ],
+            "bloom": "understand",
+            "difficulty": "basic",
+            "explanation": "核糖体参与翻译。",
+            "id": "U1-Q1",
+            "options": [
+              {
+                "key": "A",
+                "text": "DNA 到 mRNA"
+              },
+              {
+                "key": "B",
+                "text": "mRNA 到多肽"
+              },
+              {
+                "key": "C",
+                "text": "多肽折叠"
+              }
+            ],
+            "source_ids": [
+              "BioCN",
+              "Prot",
+              "Expr",
+              "PDB",
+              "Tryp",
+              "LocRib",
+              "Enz"
+            ],
+            "stem": "看第一张图，哪一步需要核糖体？",
+            "type": "single_choice"
+          },
+          {
+            "answer": [
+              "肽键",
+              "peptide bond"
+            ],
+            "bloom": "remember",
+            "difficulty": "basic",
+            "explanation": "一个残基的羧基与另一个的氨基形成酰胺连接。",
+            "id": "U1-Q2",
+            "source_ids": [
+              "BioCN",
+              "Prot",
+              "Expr",
+              "PDB",
+              "Tryp",
+              "LocRib",
+              "Enz"
+            ],
+            "stem": "氨基酸相邻残基之间的主链共价键叫作什么？",
+            "type": "fill_blank"
+          }
+        ],
+        "challenge": [
+          {
+            "answer": [],
+            "bloom": "evaluate",
+            "difficulty": "challenge",
+            "explanation": "明确可观测的变化，才能检验解释。",
+            "id": "U1-Q5",
+            "reference_answer": "在其他结构尽量一致时，替换羟基可能改变同一蛋白的结合亲和力，可用同一测定比较。",
+            "rubric": [
+              "指定结构差异",
+              "给出可比较读数"
+            ],
+            "source_ids": [
+              "BioCN",
+              "Prot",
+              "Expr",
+              "PDB",
+              "Tryp",
+              "LocRib",
+              "Enz"
+            ],
+            "stem": "把“这个羟基很重要”改成一个可检验的陈述。",
+            "type": "short_answer"
+          },
+          {
+            "answer": [],
+            "bloom": "analyze",
+            "difficulty": "challenge",
+            "explanation": "一幅结构图的证据范围由方法和测量对象限定。",
+            "id": "U1-Q6",
+            "reference_answer": "注明条目和配体，写明观察到的相对位置，再把氢键或结合强弱单列为待验证假设。",
+            "rubric": [
+              "结构来源",
+              "观察与推断分列"
+            ],
+            "source_ids": [
+              "BioCN",
+              "Prot",
+              "Expr",
+              "PDB",
+              "Tryp",
+              "LocRib",
+              "Enz"
+            ],
+            "stem": "只看一张口袋图，该怎样记录模型的不确定性？",
+            "type": "short_answer"
+          }
+        ]
+      },
+      "prerequisites": [],
+      "source_ids": [
+        "BioCN",
+        "Prot",
+        "Expr",
+        "PDB",
+        "Tryp",
+        "LocRib",
+        "Enz"
+      ],
+      "source_refs": [],
+      "title": "从官能团读懂蛋白质口袋"
+    },
+    {
+      "blocks": [
+        {
+          "markdown": "组会上有人说“小分子对这个蛋白有效”。先让这句话落到一个能观察的量上。",
+          "type": "prose"
+        },
+        {
+          "markdown": "**酶能加快反应**",
+          "source_ids": [
+            "Enz",
+            "AGM"
+          ],
+          "type": "prose"
+        },
+        {
+          "alt": "酶能加快反应。底物结合 → 反应加速 → 产物释放",
+          "caption": "图 1　酶能加快反应。箭头表示本节所述过程的顺序。",
+          "source_ids": [
+            "Enz",
+            "AGM"
+          ],
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 600 92\" width=\"600\" height=\"92\" role=\"img\" aria-label=\"酶能加快反应。底物结合 → 反应加速 → 产物释放\"><title>酶能加快反应</title><g font-family=\"'Microsoft YaHei', 'PingFang SC', sans-serif\"><rect x=\"10\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"93\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">底物结合</text><path d=\"M181 46h28m-9 -7 9 7-9 7\" fill=\"none\" stroke=\"#006B64\" stroke-width=\"3\"/><rect x=\"215\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#DDE9EF\"/><text x=\"298\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">反应加速</text><path d=\"M386 46h28m-9 -7 9 7-9 7\" fill=\"none\" stroke=\"#006B64\" stroke-width=\"3\"/><rect x=\"420\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"503\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">产物释放</text></g></svg>",
+          "title": "酶能加快反应",
+          "type": "svg"
+        },
+        {
+          "markdown": "底物是酶催化反应时发生转化的分子。酶降低反应所需的活化能，产物释放后可进入下一轮催化。\n\n在合适的线性时间段内，单位时间生成的产物量反映反应速率。读数需要扣除背景，并保持条件可比。",
+          "source_ids": [
+            "Enz",
+            "AGM"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**例子**　教学例中，同一时间内有酶组生成 12 个单位产物，背景为 2，净生成量为 10 个单位。",
+          "source_ids": [
+            "Enz",
+            "AGM"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**结合、催化、信号是三个可测问题**",
+          "source_ids": [
+            "Signal",
+            "AGM"
+          ],
+          "type": "prose"
+        },
+        {
+          "alt": "结合、催化、信号是三个可测问题。结合量 / 反应速率 / 下游信号",
+          "caption": "图 2　结合、催化、信号是三个可测问题。各栏并列，用来比较不同含义。",
+          "source_ids": [
+            "Signal",
+            "AGM"
+          ],
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 600 101\" width=\"600\" height=\"101\" role=\"img\" aria-label=\"结合、催化、信号是三个可测问题。结合量 / 反应速率 / 下游信号\"><title>结合、催化、信号是三个可测问题</title><g font-family=\"'Microsoft YaHei', 'PingFang SC', sans-serif\"><rect x=\"11\" y=\"20\" width=\"185.33333333333334\" height=\"61\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"103.66666666666667\" y=\"59\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">结合量</text><rect x=\"204.33333333333334\" y=\"20\" width=\"185.33333333333334\" height=\"61\" rx=\"10\" fill=\"#E2EBF1\"/><text x=\"297\" y=\"59\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">反应速率</text><rect x=\"397.6666666666667\" y=\"20\" width=\"185.33333333333334\" height=\"61\" rx=\"10\" fill=\"#F6EAD9\"/><text x=\"490.33333333333337\" y=\"59\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">下游信号</text></g></svg>",
+          "title": "结合、催化、信号是三个可测问题",
+          "type": "svg"
+        },
+        {
+          "markdown": "配体是与蛋白结合的分子。酶可以催化化学变化，受体可将结合事件传成下游信号；有些受体自身也具有酶活性。\n\n同一种蛋白可以用多种方式测量。要说明结合，找结合实验；要说明催化改变，比较速率；要说明细胞响应，找下游读数。",
+          "source_ids": [
+            "Signal",
+            "AGM"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**例子**　假设某受体结合了配体，但细胞报告信号不变。两项观察可以并存，下一步可核查受体表达和检测灵敏度。",
+          "source_ids": [
+            "Signal",
+            "AGM"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**靶点假设需要一条能检验的因果链**",
+          "source_ids": [
+            "Signal",
+            "MOA"
+          ],
+          "type": "prose"
+        },
+        {
+          "alt": "靶点假设需要一条能检验的因果链。候选结合 → 功能改变 → 细胞响应",
+          "caption": "图 3　靶点假设需要一条能检验的因果链。箭头表示本节所述过程的顺序。",
+          "source_ids": [
+            "Signal",
+            "MOA"
+          ],
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 600 92\" width=\"600\" height=\"92\" role=\"img\" aria-label=\"靶点假设需要一条能检验的因果链。候选结合 → 功能改变 → 细胞响应\"><title>靶点假设需要一条能检验的因果链</title><g font-family=\"'Microsoft YaHei', 'PingFang SC', sans-serif\"><rect x=\"10\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"93\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">候选结合</text><path d=\"M181 46h28m-9 -7 9 7-9 7\" fill=\"none\" stroke=\"#006B64\" stroke-width=\"3\"/><rect x=\"215\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#DDE9EF\"/><text x=\"298\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">功能改变</text><path d=\"M386 46h28m-9 -7 9 7-9 7\" fill=\"none\" stroke=\"#006B64\" stroke-width=\"3\"/><rect x=\"420\" y=\"20\" width=\"166\" height=\"52\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"503\" y=\"54\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">细胞响应</text></g></svg>",
+          "title": "靶点假设需要一条能检验的因果链",
+          "type": "svg"
+        },
+        {
+          "markdown": "靶点是希望被干预以影响某个过程的生物分子。疾病相关性提供研究理由，不能单独确立作用机制。\n\n把链上的每一环配一个读数。候选蛋白表达高时，可进一步问改变它的功能是否也改变相关细胞表型。",
+          "source_ids": [
+            "Signal",
+            "MOA"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**例子**　教学推理中，蛋白水平和细胞增殖一起变化只能支持关联。另测蛋白功能并检查独立干预下的表型，证据会更具体。",
+          "source_ids": [
+            "Signal",
+            "MOA"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**先自己判断**　一份报告只有结合曲线。能在结论里写“抑制该酶催化”吗？",
+          "tone": "tip",
+          "type": "callout"
+        },
+        {
+          "collapsed": true,
+          "markdown": "结合曲线能回答是否存在可测结合。要写抑制催化，还需与背景和未处理组比较反应速率。",
+          "source_ids": [
+            "BioCN",
+            "Enz",
+            "Signal",
+            "AGM",
+            "MOA"
+          ],
+          "type": "prose"
+        },
+        {
+          "check_ids": [
+            "U2-Q3",
+            "U2-Q5"
+          ],
+          "expected": "一张三行的靶点—测量表，读数与陈述一一对应。",
+          "steps": [
+            "写下“能结合蛋白”“能降低酶活性”“能改变细胞信号”。",
+            "分别在右栏填入结合量、产物生成速率或信号强度，并写出参照组。",
+            "圈出仍需要新证据才能回答的一环。"
+          ],
+          "title": "给三种说法配读数",
+          "type": "lab"
+        }
+      ],
+      "bloom": [
+        "understand",
+        "apply",
+        "evaluate"
+      ],
+      "estimated_minutes": 25,
+      "id": "U2",
+      "objectives": [
+        "用底物和产物解释酶活性",
+        "区分结合、催化与下游信号",
+        "为一个靶点假设选合适的读数"
+      ],
+      "practice": {
+        "apply": [
+          {
+            "answer": [
+              "11",
+              "11个单位"
+            ],
+            "bloom": "apply",
+            "difficulty": "apply",
+            "explanation": "净读数为 14 减 3。",
+            "id": "U2-Q3",
+            "source_ids": [
+              "BioCN",
+              "Enz",
+              "Signal",
+              "AGM",
+              "MOA"
+            ],
+            "stem": "相同时间内读到 14 个单位产物，背景为 3，净生成量是多少？",
+            "type": "fill_blank"
+          },
+          {
+            "answer": [
+              "C"
+            ],
+            "bloom": "apply",
+            "difficulty": "apply",
+            "explanation": "不同层级的测量可以给出不同结论。",
+            "id": "U2-Q4",
+            "options": [
+              {
+                "key": "A",
+                "text": "把结合结果改成阴性"
+              },
+              {
+                "key": "B",
+                "text": "删除该样品"
+              },
+              {
+                "key": "C",
+                "text": "读数条件和受体到信号的环节"
+              }
+            ],
+            "source_ids": [
+              "BioCN",
+              "Enz",
+              "Signal",
+              "AGM",
+              "MOA"
+            ],
+            "stem": "结合可检测、下游信号不变，优先检查什么？",
+            "type": "single_choice"
+          }
+        ],
+        "basic": [
+          {
+            "answer": [
+              "底物",
+              "substrate"
+            ],
+            "bloom": "remember",
+            "difficulty": "basic",
+            "explanation": "反应速率可通过底物消耗或产物生成追踪。",
+            "id": "U2-Q1",
+            "source_ids": [
+              "BioCN",
+              "Enz",
+              "Signal",
+              "AGM",
+              "MOA"
+            ],
+            "stem": "酶催化时被转化的分子叫什么？",
+            "type": "fill_blank"
+          },
+          {
+            "answer": [
+              "A"
+            ],
+            "bloom": "understand",
+            "difficulty": "basic",
+            "explanation": "反应速率与酶的催化功能相关。",
+            "id": "U2-Q2",
+            "options": [
+              {
+                "key": "A",
+                "text": "产物生成速率"
+              },
+              {
+                "key": "B",
+                "text": "蛋白名字"
+              },
+              {
+                "key": "C",
+                "text": "配体的颜色"
+              }
+            ],
+            "source_ids": [
+              "BioCN",
+              "Enz",
+              "Signal",
+              "AGM",
+              "MOA"
+            ],
+            "stem": "看图，判断催化功能最直接的量是什么？",
+            "type": "single_choice"
+          }
+        ],
+        "challenge": [
+          {
+            "answer": [],
+            "bloom": "analyze",
+            "difficulty": "challenge",
+            "explanation": "表达差异可用于提出假设。",
+            "id": "U2-Q5",
+            "reference_answer": "指明适当细胞与功能读数，检验改变该蛋白功能后表型是否随之变化。",
+            "rubric": [
+              "提出功能性证据",
+              "指定表型与比较"
+            ],
+            "source_ids": [
+              "BioCN",
+              "Enz",
+              "Signal",
+              "AGM",
+              "MOA"
+            ],
+            "stem": "怎样补上“表达高，因此是治疗靶点”中缺少的证据？",
+            "type": "short_answer"
+          },
+          {
+            "answer": [],
+            "bloom": "evaluate",
+            "difficulty": "challenge",
+            "explanation": "三个实验各回答一个环节。",
+            "id": "U2-Q6",
+            "reference_answer": "结合实验测结合响应，酶测定测产物生成速率，细胞实验测与问题相关的信号或生长。",
+            "rubric": [
+              "对象与层级匹配",
+              "写出可观测量"
+            ],
+            "source_ids": [
+              "BioCN",
+              "Enz",
+              "Signal",
+              "AGM",
+              "MOA"
+            ],
+            "stem": "为蛋白、酶活性、细胞表型各写一种测量对象。",
+            "type": "short_answer"
+          }
+        ]
+      },
+      "prerequisites": [
+        "U1"
+      ],
+      "source_ids": [
+        "BioCN",
+        "Enz",
+        "Signal",
+        "AGM",
+        "MOA"
+      ],
+      "source_refs": [],
+      "title": "酶、受体与药物靶点"
+    },
+    {
+      "blocks": [
+        {
+          "markdown": "一项测定在纯化蛋白上成功，在细胞里信号却很弱。把两个体系画出来，看看多了哪些环节。",
+          "type": "prose"
+        },
+        {
+          "markdown": "**膜把水相隔开**",
+          "source_ids": [
+            "Mem",
+            "LocMem"
+          ],
+          "type": "prose"
+        },
+        {
+          "alt": "膜把水相隔开。胞外水相 → 脂质双层 → 细胞质",
+          "caption": "图 1　膜把水相隔开。从胞外到胞质需跨越脂质双层，箭头表示移动方向。",
+          "source_ids": [
+            "Mem",
+            "LocMem"
+          ],
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 600 156\" width=\"600\" height=\"156\" role=\"img\" aria-label=\"膜把水相隔开。胞外水相 → 脂质双层 → 细胞质\"><title>膜把水相隔开</title><g font-family=\"'Microsoft YaHei', 'PingFang SC', sans-serif\"><text x=\"83\" y=\"34\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">胞外水相</text><text x=\"300\" y=\"34\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">脂质双层</text><text x=\"504\" y=\"34\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">细胞质</text><circle cx=\"257\" cy=\"58\" r=\"6\" fill=\"#006B64\"/><line x1=\"264\" y1=\"58\" x2=\"286\" y2=\"62\" stroke=\"#639A8F\" stroke-width=\"2\"/><line x1=\"264\" y1=\"58\" x2=\"285\" y2=\"55\" stroke=\"#639A8F\" stroke-width=\"2\"/><circle cx=\"341\" cy=\"58\" r=\"6\" fill=\"#006B64\"/><line x1=\"334\" y1=\"58\" x2=\"312\" y2=\"62\" stroke=\"#639A8F\" stroke-width=\"2\"/><line x1=\"334\" y1=\"58\" x2=\"311\" y2=\"55\" stroke=\"#639A8F\" stroke-width=\"2\"/><circle cx=\"257\" cy=\"79\" r=\"6\" fill=\"#006B64\"/><line x1=\"264\" y1=\"79\" x2=\"286\" y2=\"83\" stroke=\"#639A8F\" stroke-width=\"2\"/><line x1=\"264\" y1=\"79\" x2=\"285\" y2=\"76\" stroke=\"#639A8F\" stroke-width=\"2\"/><circle cx=\"341\" cy=\"79\" r=\"6\" fill=\"#006B64\"/><line x1=\"334\" y1=\"79\" x2=\"312\" y2=\"83\" stroke=\"#639A8F\" stroke-width=\"2\"/><line x1=\"334\" y1=\"79\" x2=\"311\" y2=\"76\" stroke=\"#639A8F\" stroke-width=\"2\"/><circle cx=\"257\" cy=\"100\" r=\"6\" fill=\"#006B64\"/><line x1=\"264\" y1=\"100\" x2=\"286\" y2=\"104\" stroke=\"#639A8F\" stroke-width=\"2\"/><line x1=\"264\" y1=\"100\" x2=\"285\" y2=\"97\" stroke=\"#639A8F\" stroke-width=\"2\"/><circle cx=\"341\" cy=\"100\" r=\"6\" fill=\"#006B64\"/><line x1=\"334\" y1=\"100\" x2=\"312\" y2=\"104\" stroke=\"#639A8F\" stroke-width=\"2\"/><line x1=\"334\" y1=\"100\" x2=\"311\" y2=\"97\" stroke=\"#639A8F\" stroke-width=\"2\"/><circle cx=\"257\" cy=\"121\" r=\"6\" fill=\"#006B64\"/><line x1=\"264\" y1=\"121\" x2=\"286\" y2=\"125\" stroke=\"#639A8F\" stroke-width=\"2\"/><line x1=\"264\" y1=\"121\" x2=\"285\" y2=\"118\" stroke=\"#639A8F\" stroke-width=\"2\"/><circle cx=\"341\" cy=\"121\" r=\"6\" fill=\"#006B64\"/><line x1=\"334\" y1=\"121\" x2=\"312\" y2=\"125\" stroke=\"#639A8F\" stroke-width=\"2\"/><line x1=\"334\" y1=\"121\" x2=\"311\" y2=\"118\" stroke=\"#639A8F\" stroke-width=\"2\"/><circle cx=\"257\" cy=\"142\" r=\"6\" fill=\"#006B64\"/><line x1=\"264\" y1=\"142\" x2=\"286\" y2=\"146\" stroke=\"#639A8F\" stroke-width=\"2\"/><line x1=\"264\" y1=\"142\" x2=\"285\" y2=\"139\" stroke=\"#639A8F\" stroke-width=\"2\"/><circle cx=\"341\" cy=\"142\" r=\"6\" fill=\"#006B64\"/><line x1=\"334\" y1=\"142\" x2=\"312\" y2=\"146\" stroke=\"#639A8F\" stroke-width=\"2\"/><line x1=\"334\" y1=\"142\" x2=\"311\" y2=\"139\" stroke=\"#639A8F\" stroke-width=\"2\"/><circle cx=\"75\" cy=\"92\" r=\"9\" fill=\"#92501F\"/><text x=\"75\" y=\"132\" font-size=\"17\" fill=\"#153344\" text-anchor=\"middle\">候选分子</text><path d=\"M97 92H224 M361 92H468\" stroke=\"#92501F\" fill=\"none\" stroke-width=\"3\" stroke-dasharray=\"7 5\"/><path d=\"m462 83 13 9-13 9\" fill=\"none\" stroke=\"#92501F\" stroke-width=\"3\"/><text x=\"504\" y=\"132\" font-size=\"17\" fill=\"#153344\" text-anchor=\"middle\">胞内靶点</text></g></svg>",
+          "title": "膜把水相隔开",
+          "type": "svg"
+        },
+        {
+          "markdown": "双层内部较疏水。离子和许多强极性分子的自由跨膜受到限制，部分物质依赖通道或载体。\n\n被动扩散净方向沿相应梯度。转运蛋白和主动外排都会影响胞内浓度；化学结构只给出一部分线索。",
+          "source_ids": [
+            "Mem",
+            "LocMem"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**例子**　给两组细胞加同样浓度的分子，胞内测得的量可能不同。把“培养液浓度”和“胞内暴露”画在膜的两边。",
+          "source_ids": [
+            "Mem",
+            "LocMem"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**靶点的位置决定要跨过哪些边界**",
+          "source_ids": [
+            "Signal",
+            "LocEnd"
+          ],
+          "type": "prose"
+        },
+        {
+          "alt": "靶点的位置决定要跨过哪些边界。细胞表面 / 细胞质 / 细胞器",
+          "caption": "图 2　靶点的位置决定要跨过哪些边界。各栏并列，用来比较不同含义。",
+          "source_ids": [
+            "Signal",
+            "LocEnd"
+          ],
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 600 101\" width=\"600\" height=\"101\" role=\"img\" aria-label=\"靶点的位置决定要跨过哪些边界。细胞表面 / 细胞质 / 细胞器\"><title>靶点的位置决定要跨过哪些边界</title><g font-family=\"'Microsoft YaHei', 'PingFang SC', sans-serif\"><rect x=\"11\" y=\"20\" width=\"185.33333333333334\" height=\"61\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"103.66666666666667\" y=\"59\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">细胞表面</text><rect x=\"204.33333333333334\" y=\"20\" width=\"185.33333333333334\" height=\"61\" rx=\"10\" fill=\"#E2EBF1\"/><text x=\"297\" y=\"59\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">细胞质</text><rect x=\"397.6666666666667\" y=\"20\" width=\"185.33333333333334\" height=\"61\" rx=\"10\" fill=\"#F6EAD9\"/><text x=\"490.33333333333337\" y=\"59\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">细胞器</text></g></svg>",
+          "title": "靶点的位置决定要跨过哪些边界",
+          "type": "svg"
+        },
+        {
+          "markdown": "细胞表面受体可接触胞外配体。胞质靶点通常要求小分子进入细胞。某些靶点还位于有膜的细胞器中。\n\n已有细胞膜和内膜系统课程可用来画这张图。先定位靶点，再决定要解释哪个屏障。",
+          "source_ids": [
+            "Signal",
+            "LocEnd"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**例子**　两个靶点分别位于细胞表面和内质网腔内。后一条路径上还要考虑进入内膜区室。",
+          "source_ids": [
+            "Signal",
+            "LocEnd"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**把阴性结果拆成能区分的解释**",
+          "source_ids": [
+            "Cell",
+            "PK"
+          ],
+          "type": "prose"
+        },
+        {
+          "alt": "把阴性结果拆成能区分的解释。是否到达 / 靶点是否存在 / 读数是否灵敏",
+          "caption": "图 3　把阴性结果拆成能区分的解释。各栏并列，用来比较不同含义。",
+          "source_ids": [
+            "Cell",
+            "PK"
+          ],
+          "svg": "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"0 0 600 101\" width=\"600\" height=\"101\" role=\"img\" aria-label=\"把阴性结果拆成能区分的解释。是否到达 / 靶点是否存在 / 读数是否灵敏\"><title>把阴性结果拆成能区分的解释</title><g font-family=\"'Microsoft YaHei', 'PingFang SC', sans-serif\"><rect x=\"11\" y=\"20\" width=\"185.33333333333334\" height=\"61\" rx=\"10\" fill=\"#E1F0EB\"/><text x=\"103.66666666666667\" y=\"59\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">是否到达</text><rect x=\"204.33333333333334\" y=\"20\" width=\"185.33333333333334\" height=\"61\" rx=\"10\" fill=\"#E2EBF1\"/><text x=\"297\" y=\"59\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">靶点是否存在</text><rect x=\"397.6666666666667\" y=\"20\" width=\"185.33333333333334\" height=\"61\" rx=\"10\" fill=\"#F6EAD9\"/><text x=\"490.33333333333337\" y=\"59\" font-size=\"21\" fill=\"#153344\" text-anchor=\"middle\">读数是否灵敏</text></g></svg>",
+          "title": "把阴性结果拆成能区分的解释",
+          "type": "svg"
+        },
+        {
+          "markdown": "细胞读数由药物可达性、靶点状态和检测体系共同决定。给出阴性结论时，应说明实际测到了哪一层。\n\n独立测胞内暴露、查看靶点表达、检查已知阳性对照能区分部分解释。一次实验不能同时定位每个原因。",
+          "source_ids": [
+            "Cell",
+            "PK"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**例子**　若阳性对照工作正常而胞内暴露很低，下一步优先核查可达性。能否到达靶点仍取决于游离量和位置。",
+          "source_ids": [
+            "Cell",
+            "PK"
+          ],
+          "type": "prose"
+        },
+        {
+          "markdown": "**先自己判断**　纯化蛋白有效、细胞信号弱，可以直接断定分子不能穿膜吗？",
+          "tone": "tip",
+          "type": "callout"
+        },
+        {
+          "collapsed": true,
+          "markdown": "还可能是靶点表达低或细胞检测不敏感。细胞内暴露和阳性对照提供不同的信息。",
+          "source_ids": [
+            "Mem",
+            "Signal",
+            "Cell",
+            "PK",
+            "Expr",
+            "LocMem",
+            "LocEnd"
+          ],
+          "type": "prose"
+        },
+        {
+          "check_ids": [
+            "U3-Q3",
+            "U3-Q5"
+          ],
+          "expected": "一幅两种靶点路径图，标出两个可区分的失败原因。",
+          "steps": [
+            "从本单元“资料出处”打开本机生物课，读第 3 章第 57–59 页的跨膜运输、第 4 章第 6–8 页的细胞区室。",
+            "画培养液、膜、细胞质和靶点；给另一个表面受体画更短路径。",
+            "在两处写“如果这一步失败会看到什么”“哪项新测量可检验”。"
+          ],
+          "title": "画出一条到达胞内靶点的路径",
+          "type": "lab"
+        }
+      ],
+      "bloom": [
+        "understand",
+        "apply",
+        "evaluate"
+      ],
+      "estimated_minutes": 30,
+      "id": "U3",
+      "objectives": [
+        "画出胞外到胞内靶点的路径",
+        "解释被动扩散、转运和区室",
+        "列出试管有效而细胞响应弱的两种原因与检查方式"
+      ],
+      "practice": {
+        "apply": [
+          {
+            "answer": [
+              "C"
+            ],
+            "bloom": "apply",
+            "difficulty": "apply",
+            "explanation": "先确认体系能够报告已知反应。",
+            "id": "U3-Q3",
+            "options": [
+              {
+                "key": "A",
+                "text": "所有候选都失活"
+              },
+              {
+                "key": "B",
+                "text": "所有靶点都消失"
+              },
+              {
+                "key": "C",
+                "text": "测定体系是否按预期工作"
+              }
+            ],
+            "source_ids": [
+              "Mem",
+              "Signal",
+              "Cell",
+              "PK",
+              "Expr",
+              "LocMem",
+              "LocEnd"
+            ],
+            "stem": "阳性细胞对照也无响应，首先检查什么？",
+            "type": "single_choice"
+          },
+          {
+            "answer": [
+              "A"
+            ],
+            "bloom": "apply",
+            "difficulty": "apply",
+            "explanation": "跨膜与胞内过程共同决定暴露。",
+            "id": "U3-Q4",
+            "options": [
+              {
+                "key": "A",
+                "text": "因进入或外排情况而不同"
+              },
+              {
+                "key": "B",
+                "text": "必然完全相等"
+              },
+              {
+                "key": "C",
+                "text": "只由分子量唯一决定"
+              }
+            ],
+            "source_ids": [
+              "Mem",
+              "Signal",
+              "Cell",
+              "PK",
+              "Expr",
+              "LocMem",
+              "LocEnd"
+            ],
+            "stem": "同样的胞外浓度，两个分子的胞内浓度可能如何？",
+            "type": "single_choice"
+          }
+        ],
+        "basic": [
+          {
+            "answer": [
+              "A"
+            ],
+            "bloom": "understand",
+            "difficulty": "basic",
+            "explanation": "到达胞质前要考虑质膜边界。",
+            "id": "U3-Q1",
+            "options": [
+              {
+                "key": "A",
+                "text": "质膜"
+              },
+              {
+                "key": "B",
+                "text": "细胞核基因组"
+              },
+              {
+                "key": "C",
+                "text": "核糖体"
+              }
+            ],
+            "source_ids": [
+              "Mem",
+              "Signal",
+              "Cell",
+              "PK",
+              "Expr",
+              "LocMem",
+              "LocEnd"
+            ],
+            "stem": "看图，胞质靶点与培养液之间最先隔着什么？",
+            "type": "single_choice"
+          },
+          {
+            "answer": [
+              "B"
+            ],
+            "bloom": "remember",
+            "difficulty": "basic",
+            "explanation": "位置决定需要考虑的空间屏障。",
+            "id": "U3-Q2",
+            "options": [
+              {
+                "key": "A",
+                "text": "分子名称长度"
+              },
+              {
+                "key": "B",
+                "text": "它在细胞表面还是胞质"
+              },
+              {
+                "key": "C",
+                "text": "样本数奇偶"
+              }
+            ],
+            "source_ids": [
+              "Mem",
+              "Signal",
+              "Cell",
+              "PK",
+              "Expr",
+              "LocMem",
+              "LocEnd"
+            ],
+            "stem": "哪种信息能直接定位本题的靶点？",
+            "type": "single_choice"
+          }
+        ],
+        "challenge": [
+          {
+            "answer": [],
+            "bloom": "evaluate",
+            "difficulty": "challenge",
+            "explanation": "配套证据使阴性结果可继续研究。",
+            "id": "U3-Q5",
+            "reference_answer": "可能是胞内暴露低，也可能是靶点表达低。可分别看胞内定量和靶点表达。",
+            "rubric": [
+              "两种可区分解释",
+              "一项对应检查"
+            ],
+            "source_ids": [
+              "Mem",
+              "Signal",
+              "Cell",
+              "PK",
+              "Expr",
+              "LocMem",
+              "LocEnd"
+            ],
+            "stem": "写出两种解释，并为其中一种配一项检查。",
+            "type": "short_answer"
+          },
+          {
+            "answer": [],
+            "bloom": "analyze",
+            "difficulty": "challenge",
+            "explanation": "汇报要让下一位研究者知道数据支持到哪一步。",
+            "id": "U3-Q6",
+            "reference_answer": "注明细胞体系、处理条件和读数，说明对照表现，提出最想区分的一对解释。",
+            "rubric": [
+              "写明测量条件",
+              "列出对照和下一步"
+            ],
+            "source_ids": [
+              "Mem",
+              "Signal",
+              "Cell",
+              "PK",
+              "Expr",
+              "LocMem",
+              "LocEnd"
+            ],
+            "stem": "怎样向同伴汇报一项细胞无响应结果？",
+            "type": "short_answer"
+          }
+        ]
+      },
+      "prerequisites": [
+        "U2"
+      ],
+      "source_ids": [
+        "Mem",
+        "Signal",
+        "Cell",
+        "PK",
+        "Expr",
+        "LocMem",
+        "LocEnd"
+      ],
+      "source_refs": [],
+      "title": "细胞膜、区室与细胞读数"
+    }
+  ],
+  "version": 1
+}

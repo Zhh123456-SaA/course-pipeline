@@ -75,6 +75,9 @@ def collect(library_root: str, query: str = '', course: str = '',
                 url = reader_link(name, one_stem, lesson, thread['tid'], thread['page'])
         except (ValueError, OSError, KeyError):
             pass  # 原件暂缺，仍可在记录页读完整历史。
+        if not url and lesson.endswith(':aidd:pack'):
+            import aidd_catalog
+            url = aidd_catalog.return_link(name, one_stem, thread['page'], thread['tid'])
         if not url and lesson.endswith(':topic') and thread['tid'].startswith('tutor-'):
             url = '/_t/' + quote(name, safe='') + '/' + quote(one_stem, safe='')
             url += '?' + urlencode({'thread': thread['tid']}) + '#teaching'

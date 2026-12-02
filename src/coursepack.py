@@ -288,6 +288,12 @@ def answer(lib, data):
         if record != previous:
             saved[q["id"]] = record
             atomic_write_json(path, saved)
+        if result["correct"] is False:
+            import aidd_catalog
+            if title in aidd_catalog.titles():
+                import mistakes
+                mistakes.auto_from_grade(str(course_dir(lib, title)),
+                    aidd_catalog.lesson(title, uid or "diagnostic"), q["id"], "no")
         return dict(result, ok=True, history=pack_evidence.history_html(record),
                     revision=len(pack_evidence.events(record)))
 

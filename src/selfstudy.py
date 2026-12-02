@@ -208,6 +208,11 @@ def page_context(lib: str, payload: dict) -> tuple[Path, str, int, dict]:
     if lesson.split(':')[0] != course:
         raise ValueError('课程与学习页不一致')
     stem = study.stem_of(lesson)
+    if lesson == f'{course}:{stem}:aidd:pack':
+        import aidd_catalog
+        number = int(payload.get('page') or 0)
+        unit, block = aidd_catalog.unit_context(lib, course, stem, number)
+        return course_dir(lib, course), stem, number, {'no': number, 'text': aidd_catalog.block_text(block)}
     root, _rec, data = source(lib, course, stem)
     page = int(payload.get('page') or 0)
     p = next((p for p in data['pages'] if p['no'] == page), None)
